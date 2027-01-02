@@ -68,11 +68,7 @@ unsafe fn get_host_name() -> *mut c_char {
     if maximum > 0 && maximum as u64 >= usize::MAX as u64 {
         return null_mut();
     }
-    let capacity: usize = if maximum > 0 {
-        maximum as usize + 1
-    } else {
-        256
-    };
+    let capacity: usize = if maximum > 0 { maximum as usize + 1 } else { 256 };
     // SAFETY: the system allocator contract.
     let buffer = unsafe { unix_alloc::system_malloc(capacity) }.cast::<c_char>();
     // SAFETY: `buffer` is valid for `capacity` bytes.
@@ -99,11 +95,7 @@ unsafe fn get_login_name() -> *mut c_char {
     if maximum > 0 && maximum as u64 >= usize::MAX as u64 {
         return null_mut();
     }
-    let mut capacity: usize = if maximum > 0 {
-        maximum as usize + 1
-    } else {
-        256
-    };
+    let mut capacity: usize = if maximum > 0 { maximum as usize + 1 } else { 256 };
     // SAFETY: the system allocator contract.
     let mut buffer = unsafe { unix_alloc::system_malloc(capacity) }.cast::<c_char>();
     loop {
@@ -181,11 +173,7 @@ static USER_DIR: AtomicPtr<Tchar> = AtomicPtr::new(null_mut());
 
 fn dir_or_empty(cell: &AtomicPtr<Tchar>) -> *const Tchar {
     let current = cell.load(Ordering::SeqCst);
-    if current.is_null() {
-        EMPTY_DIR.as_ptr()
-    } else {
-        current as *const Tchar
-    }
+    if current.is_null() { EMPTY_DIR.as_ptr() } else { current as *const Tchar }
 }
 
 /// `appSetBaseDir`.
@@ -240,7 +228,6 @@ pub unsafe fn base_dir(services: &Hp2UnixTextServices) -> Result<*const Tchar, i
     Ok(dir_or_empty(&BASE_DIR))
 }
 
-
 /// `appUserDir`: a plain read, no auto-population.
 pub fn user_dir() -> *const Tchar {
     dir_or_empty(&USER_DIR)
@@ -260,11 +247,7 @@ pub unsafe fn computer_name(services: &Hp2UnixTextServices) -> Result<*const Tch
     }
     // SAFETY: this function's own contract.
     let utf8_name = unsafe { get_host_name() };
-    let source: *const c_char = if utf8_name.is_null() {
-        c"".as_ptr()
-    } else {
-        utf8_name
-    };
+    let source: *const c_char = if utf8_name.is_null() { c"".as_ptr() } else { utf8_name };
     // SAFETY: `source` is NUL-terminated (either a real hostname or the
     // empty-string literal); `services` is valid by contract.
     let decoded = unsafe { unix_text::from_utf8(services, source.cast()) };
@@ -287,11 +270,7 @@ pub unsafe fn user_name(services: &Hp2UnixTextServices) -> Result<*const Tchar, 
     }
     // SAFETY: this function's own contract.
     let utf8_name = unsafe { get_login_name() };
-    let source: *const c_char = if utf8_name.is_null() {
-        c"".as_ptr()
-    } else {
-        utf8_name
-    };
+    let source: *const c_char = if utf8_name.is_null() { c"".as_ptr() } else { utf8_name };
     // SAFETY: `source` is NUL-terminated; `services` is valid by contract.
     let decoded = unsafe { unix_text::from_utf8(services, source.cast()) };
     // SAFETY: `libc::free` on a null pointer is a no-op, matching the
@@ -314,10 +293,7 @@ static PACKAGE_RESULT: AtomicPtr<Tchar> = AtomicPtr::new(null_mut());
 /// `module` must be readable for exactly [`MODULE_LEN`] (32) bytes. `services`
 /// must satisfy its documented leaf contract. Single caller at a time: the
 /// cache is process-global.
-pub unsafe fn package(
-    services: &Hp2UnixTextServices,
-    module: *const u8,
-) -> Result<*const Tchar, i32> {
+pub unsafe fn package(services: &Hp2UnixTextServices, module: *const u8) -> Result<*const Tchar, i32> {
     // SAFETY: `module` is readable for `MODULE_LEN` bytes by contract.
     let live: [u8; MODULE_LEN] = unsafe { std::ptr::read(module.cast()) };
     let cached_result = PACKAGE_RESULT.load(Ordering::SeqCst);
@@ -380,11 +356,7 @@ pub unsafe fn get_local_ip() -> u32 {
             // SAFETY: an IPv4 `h_addr_list[0]` entry is at least 4 bytes;
             // `local_ip` is exactly 4 bytes.
             unsafe {
-                std::ptr::copy_nonoverlapping(
-                    first_address.cast::<u8>(),
-                    (&raw mut local_ip).cast::<u8>(),
-                    4,
-                )
+                std::ptr::copy_nonoverlapping(first_address.cast::<u8>(), (&raw mut local_ip).cast::<u8>(), 4)
             };
         }
     }

@@ -47,9 +47,7 @@ pub unsafe fn parse_guid(
         text[offset + 8] = 0;
         let mut parsed = 0i32;
         // SAFETY: the selected suffix is terminated, and parsed is writable.
-        if unsafe { (integer_services.strtoi)(text.as_ptr().add(offset).cast(), 16, &mut parsed) }
-            != 0
-        {
+        if unsafe { (integer_services.strtoi)(text.as_ptr().add(offset).cast(), 16, &mut parsed) } != 0 {
             return Err(Threw);
         }
         // SAFETY: each pointer denotes one writable DWORD output field.

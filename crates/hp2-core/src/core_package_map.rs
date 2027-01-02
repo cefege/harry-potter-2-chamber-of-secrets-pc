@@ -4,13 +4,14 @@ use crate::array_storage::Hp2ArraySlots;
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::core_records::PackageMapRecord;
 use hp2_abi::engine::generated::{
-    FGenerationInfo, FObjectImport, FPackageInfo, TArrayRaw, UPackageMap, UObject,
+    FGenerationInfo, FObjectImport, FPackageInfo, TArrayRaw, UObject, UPackageMap,
 };
 use std::{ffi::c_void, ptr};
 
-
 fn package_map(map: *mut UPackageMap) -> RuntimeResult<*mut PackageMapRecord> {
-    if map.is_null() { return Err(RuntimeError::new("Null package map")); }
+    if map.is_null() {
+        return Err(RuntimeError::new("Null package map"));
+    }
     Ok(map.cast())
 }
 
@@ -19,7 +20,9 @@ unsafe fn list_record(map: *mut PackageMapRecord, index: i32) -> RuntimeResult<*
     if list.num < 0 || list.max < list.num || (list.num != 0 && list.data.is_null()) {
         return Err(RuntimeError::new("Invalid PackageMap List storage"));
     }
-    if index < 0 || index >= list.num { return Err(RuntimeError::new("PackageMap List index out of range")); }
+    if index < 0 || index >= list.num {
+        return Err(RuntimeError::new("PackageMap List index out of range"));
+    }
     Ok(unsafe { list.data.cast::<FPackageInfo>().add(index as usize) })
 }
 
@@ -31,7 +34,9 @@ unsafe fn append_package(map: *mut PackageMapRecord, linker: *mut UObject) -> Ru
         return Err(RuntimeError::new("Invalid LinkerLoad filename"));
     }
     let root = raw.base.linker_root.cast::<UObject>();
-    if root.is_null() { return Err(RuntimeError::new("LinkerLoad has no package root")); }
+    if root.is_null() {
+        return Err(RuntimeError::new("LinkerLoad has no package root"));
+    }
     let file_size = crate::core_loader::linker_file_size(linker)?;
     let old = unsafe { ptr::addr_of!((*map).list).read_unaligned() };
     if old.num < 0 || old.max < old.num || (old.num != 0 && old.data.is_null()) {
@@ -39,12 +44,21 @@ unsafe fn append_package(map: *mut PackageMapRecord, linker: *mut UObject) -> Ru
     }
     let allow_download = raw.base.summary.package_flags & 0x0000_0001 != 0 && filename.num > 0;
     let url_bytes = if allow_download {
-        (filename.num as usize).checked_mul(std::mem::size_of::<u32>())
+        (filename.num as usize)
+            .checked_mul(std::mem::size_of::<u32>())
             .ok_or_else(|| RuntimeError::new("Package URL is too large"))?
-    } else { 0 };
+    } else {
+        0
+    };
     let url = if url_bytes == 0 { ptr::null_mut() } else { unsafe { libc::malloc(url_bytes) }.cast::<u32>() };
-    if url_bytes != 0 && url.is_null() { return Err(RuntimeError::new("Out of memory")); }
-    if url_bytes != 0 { unsafe { ptr::copy_nonoverlapping(filename.data.cast::<u32>(), url, filename.num as usize); } }
+    if url_bytes != 0 && url.is_null() {
+        return Err(RuntimeError::new("Out of memory"));
+    }
+    if url_bytes != 0 {
+        unsafe {
+            ptr::copy_nonoverlapping(filename.data.cast::<u32>(), url, filename.num as usize);
+        }
+    }
     let slots = crate::array_storage::Hp2ArraySlots {
         data: unsafe { ptr::addr_of_mut!((*map).list.data) },
         num: unsafe { ptr::addr_of_mut!((*map).list.num) },
@@ -87,17 +101,31 @@ unsafe fn append_package(map: *mut PackageMapRecord, linker: *mut UObject) -> Ru
 }
 
 unsafe fn package_name(linker: *mut UObject) -> RuntimeResult<i32> {
-    let root = unsafe { (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.linker_root.cast::<UObject>() };
-    if root.is_null() { return Err(RuntimeError::new("LinkerLoad has no package root")); }
+    let root = unsafe {
+        (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.linker_root.cast::<UObject>()
+    };
+    if root.is_null() {
+        return Err(RuntimeError::new("LinkerLoad has no package root"));
+    }
     Ok(i32::from_ne_bytes(unsafe { ptr::addr_of!((*root).name).read_unaligned() }))
 }
 
-unsafe fn append_linker(access: CoreAccess<'_>, map: *mut PackageMapRecord, linker: *mut UObject) -> RuntimeResult<i32> {
-    if linker.is_null() { return Err(RuntimeError::new("Null LinkerLoad")); }
+unsafe fn append_linker(
+    access: CoreAccess<'_>,
+    map: *mut PackageMapRecord,
+    linker: *mut UObject,
+) -> RuntimeResult<i32> {
+    if linker.is_null() {
+        return Err(RuntimeError::new("Null LinkerLoad"));
+    }
     let mut package_class = None;
     crate::package_map::add_linker_with(
         linker.cast(),
-        |linker| Ok(unsafe { (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.summary.package_flags }),
+        |linker| {
+            Ok(unsafe {
+                (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.summary.package_flags
+            })
+        },
         |linker| Ok(unsafe { (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.linker_root }),
         || Ok(unsafe { ptr::addr_of!((*map).list.num).read_unaligned() }),
         |index| {
@@ -106,7 +134,8 @@ unsafe fn append_linker(access: CoreAccess<'_>, map: *mut PackageMapRecord, link
         },
         |linker| unsafe { append_package(map, linker.cast()).map(|_| ()) },
         |linker| {
-            let imports = unsafe { (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.import_map };
+            let imports =
+                unsafe { (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.import_map };
             if imports.num < 0 || (imports.num > 0 && imports.data.is_null()) {
                 return Err(RuntimeError::new("Invalid LinkerLoad import map"));
             }
@@ -121,26 +150,30 @@ unsafe fn append_linker(access: CoreAccess<'_>, map: *mut PackageMapRecord, link
                     name
                 }
             };
-            let imports = unsafe { (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.import_map };
+            let imports =
+                unsafe { (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.import_map };
             if imports.num < 0 || index < 0 || index >= imports.num || imports.data.is_null() {
                 return Err(RuntimeError::new("Invalid LinkerLoad import map"));
             }
             let import = unsafe { imports.data.cast::<FObjectImport>().add(index as usize).read_unaligned() };
-            let is_package = i32::from_ne_bytes(import.class_name) == package_class && import.package_index == 0;
+            let is_package =
+                i32::from_ne_bytes(import.class_name) == package_class && import.package_index == 0;
             Ok((is_package, i32::from_ne_bytes(import.object_name)))
         },
-        || i32::try_from(unsafe {
-            let linkers = &(*access.loader_state()).linkers;
-            linkers.len()
-        })
-            .map_err(|_| RuntimeError::new("Too many Core linkers")),
+        || {
+            i32::try_from(unsafe {
+                let linkers = &(*access.loader_state()).linkers;
+                linkers.len()
+            })
+            .map_err(|_| RuntimeError::new("Too many Core linkers"))
+        },
         |index| {
             let index = usize::try_from(index).map_err(|_| RuntimeError::new("Invalid loader index"))?;
             let loader = unsafe {
                 let linkers = &(*access.loader_state()).linkers;
                 linkers.get(index).copied()
             }
-                .ok_or_else(|| RuntimeError::new("Loader index out of range"))?;
+            .ok_or_else(|| RuntimeError::new("Loader index out of range"))?;
             Ok(loader.cast())
         },
         |loader| unsafe { package_name(loader.cast()) },
@@ -182,18 +215,25 @@ impl crate::package_map::ComputePackageMapOps for CoreComputeOps<'_> {
         if old.num < 0 || (old.num > 0 && old.data.is_null()) {
             return Err(RuntimeError::new("Invalid PackageMap name indices"));
         }
-        let bytes = usize::try_from(count).ok()
+        let bytes = usize::try_from(count)
+            .ok()
             .and_then(|count| count.checked_mul(std::mem::size_of::<i32>()))
             .ok_or_else(|| RuntimeError::new("PackageMap name index table is too large"))?;
         let names = if bytes == 0 {
-            unsafe { libc::free(old.data); }
+            unsafe {
+                libc::free(old.data);
+            }
             ptr::null_mut()
         } else {
             let names = unsafe { libc::realloc(old.data, bytes) }.cast::<i32>();
-            if names.is_null() { return Err(RuntimeError::new("Out of memory")); }
+            if names.is_null() {
+                return Err(RuntimeError::new("Out of memory"));
+            }
             names
         };
-        unsafe { slot.write_unaligned(TArrayRaw { data: names.cast(), num: count, max: count }); }
+        unsafe {
+            slot.write_unaligned(TArrayRaw { data: names.cast(), num: count, max: count });
+        }
         Ok(())
     }
 
@@ -252,23 +292,33 @@ impl crate::package_map::ComputePackageMapOps for CoreComputeOps<'_> {
     }
 
     fn generation_count(&mut self, linker: *mut c_void) -> RuntimeResult<i32> {
-        Ok(unsafe { (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.summary.generations.num })
+        Ok(unsafe {
+            (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.summary.generations.num
+        })
     }
 
     fn generation_exports(&mut self, linker: *mut c_void, index: i32) -> RuntimeResult<i32> {
-        let generations = unsafe { (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.summary.generations };
+        let generations =
+            unsafe { (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.summary.generations };
         if index < 0 || index >= generations.num || generations.data.is_null() {
             return Err(RuntimeError::new("Invalid remote package generation"));
         }
-        Ok(unsafe { ptr::addr_of!((*generations.data.cast::<FGenerationInfo>().add(index as usize)).export_count).read_unaligned() })
+        Ok(unsafe {
+            ptr::addr_of!((*generations.data.cast::<FGenerationInfo>().add(index as usize)).export_count)
+                .read_unaligned()
+        })
     }
 
     fn generation_names(&mut self, linker: *mut c_void, index: i32) -> RuntimeResult<i32> {
-        let generations = unsafe { (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.summary.generations };
+        let generations =
+            unsafe { (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.summary.generations };
         if index < 0 || index >= generations.num || generations.data.is_null() {
             return Err(RuntimeError::new("Invalid remote package generation"));
         }
-        Ok(unsafe { ptr::addr_of!((*generations.data.cast::<FGenerationInfo>().add(index as usize)).name_count).read_unaligned() })
+        Ok(unsafe {
+            ptr::addr_of!((*generations.data.cast::<FGenerationInfo>().add(index as usize)).name_count)
+                .read_unaligned()
+        })
     }
 
     fn linker_name(&mut self, linker: *mut c_void, index: i32) -> RuntimeResult<i32> {
@@ -285,8 +335,14 @@ unsafe fn compute(access: CoreAccess<'_>, map: *mut PackageMapRecord) -> Runtime
     unsafe { crate::package_map::compute_with(&mut ops) }
 }
 
-unsafe fn copy_linkers(access: CoreAccess<'_>, destination: *mut PackageMapRecord, source: *mut UPackageMap) -> RuntimeResult<()> {
-    if source.is_null() { return Err(RuntimeError::new("Null source package map")); }
+unsafe fn copy_linkers(
+    access: CoreAccess<'_>,
+    destination: *mut PackageMapRecord,
+    source: *mut UPackageMap,
+) -> RuntimeResult<()> {
+    if source.is_null() {
+        return Err(RuntimeError::new("Null source package map"));
+    }
     let source = source.cast::<PackageMapRecord>();
     crate::package_map::copy_linkers_with(
         || {
@@ -301,7 +357,9 @@ unsafe fn copy_linkers(access: CoreAccess<'_>, destination: *mut PackageMapRecor
             if list.num < 0 || list.max < list.num || (list.num > 0 && list.data.is_null()) {
                 return Err(RuntimeError::new("Invalid source PackageMap List"));
             }
-            if index < 0 || index >= list.num { return Ok(None); }
+            if index < 0 || index >= list.num {
+                return Ok(None);
+            }
             let row = unsafe { list.data.cast::<FPackageInfo>().add(index as usize) };
             let linker = unsafe { ptr::addr_of!((*row).linker).read_unaligned().cast::<UObject>() };
             Ok((!linker.is_null()).then_some(linker.cast()))
@@ -316,7 +374,11 @@ impl CoreAccess<'_> {
     ///
     /// # Safety
     /// `map` is a live writable package map; `linker` is a live linker owned by this Core.
-    pub unsafe fn package_map_add_linker(self, map: *mut UPackageMap, linker: *mut UObject) -> RuntimeResult<i32> {
+    pub unsafe fn package_map_add_linker(
+        self,
+        map: *mut UPackageMap,
+        linker: *mut UObject,
+    ) -> RuntimeResult<i32> {
         let map = package_map(map)?;
         unsafe { append_linker(self, map, linker) }
     }
@@ -334,7 +396,11 @@ impl CoreAccess<'_> {
     ///
     /// # Safety
     /// Both maps are live; source entries and destination entries refer only to live Core-owned linkers.
-    pub unsafe fn package_map_copy_linkers(self, destination: *mut UPackageMap, source: *mut UPackageMap) -> RuntimeResult<()> {
+    pub unsafe fn package_map_copy_linkers(
+        self,
+        destination: *mut UPackageMap,
+        source: *mut UPackageMap,
+    ) -> RuntimeResult<()> {
         let destination = package_map(destination)?;
         unsafe { copy_linkers(self, destination, source) }
     }
@@ -378,11 +444,7 @@ pub unsafe fn package_map_index_to_object(
             },
             |package| {
                 let count = (*package).object_count;
-                if count < 0 {
-                    Err(RuntimeError::new("Invalid PackageMap object count"))
-                } else {
-                    Ok(count)
-                }
+                if count < 0 { Err(RuntimeError::new("Invalid PackageMap object count")) } else { Ok(count) }
             },
             |package, local_index| {
                 let linker = (*package).linker.cast::<UObject>();
@@ -390,10 +452,15 @@ pub unsafe fn package_map_index_to_object(
                     return Err(RuntimeError::new("PackageMap package has no linker"));
                 }
                 let exports = (*linker.cast::<crate::core_loader::OwnedLinkerLoad>()).raw.base.export_map;
-                if exports.num < 0 || (exports.num > 0 && exports.data.is_null()) || local_index >= exports.num {
+                if exports.num < 0
+                    || (exports.num > 0 && exports.data.is_null())
+                    || local_index >= exports.num
+                {
                     return Err(RuntimeError::new("PackageMap export index is out of range"));
                 }
-                let export = exports.data.cast::<hp2_abi::engine::generated::FObjectExport>()
+                let export = exports
+                    .data
+                    .cast::<hp2_abi::engine::generated::FObjectExport>()
                     .add(local_index as usize);
                 Ok((*export)._object.cast::<c_void>())
             },
@@ -416,10 +483,7 @@ pub unsafe fn package_map_index_to_object(
 ///
 /// # Safety
 /// `map` and any linked object/linker records must remain live for the operation.
-pub unsafe fn package_map_object_to_index(
-    map: *mut UPackageMap,
-    object: *mut UObject,
-) -> RuntimeResult<i32> {
+pub unsafe fn package_map_object_to_index(map: *mut UPackageMap, object: *mut UObject) -> RuntimeResult<i32> {
     let map = package_map(map)?;
     unsafe { crate::core_array::object_to_index(map, object) }
 }
@@ -496,7 +560,7 @@ unsafe fn class_net_cache(
     map: *mut PackageMapRecord,
     class: *mut hp2_abi::engine::generated::UClass,
 ) -> RuntimeResult<*mut hp2_abi::engine::generated::FClassNetCache> {
-    use hp2_abi::engine::generated::{FClassNetCache, FFieldNetCache, UField, UProperty, UClass};
+    use hp2_abi::engine::generated::{FClassNetCache, FFieldNetCache, UClass, UField, UProperty};
     let property_class = access.native_class("Core.Property")?;
     let cache_map = unsafe { ptr::addr_of_mut!((*map).class_field_indices) };
     let map_pairs = unsafe { ptr::addr_of!((*cache_map).pairs).read_unaligned() };
@@ -519,10 +583,14 @@ unsafe fn class_net_cache(
     if cache.is_null() {
         return Err(RuntimeError::new("Class replication cache allocation failed"));
     }
-    unsafe { (*cache).class = class.cast(); }
+    unsafe {
+        (*cache).class = class.cast();
+    }
     let field_map = unsafe { cache_field_map(cache) };
     if let Err(error) = unsafe { crate::map_storage::initialize_owned_pod(field_map.cast()) } {
-        unsafe { libc::free(cache.cast()); }
+        unsafe {
+            libc::free(cache.cast());
+        }
         return Err(error);
     }
     let slots = Hp2ArraySlots {
@@ -538,15 +606,11 @@ unsafe fn class_net_cache(
             ptr::null(),
             crate::array_storage::system_allocator(),
         )
-    }.map_err(|_| RuntimeError::new("Class replication cache map allocation failed"))?;
+    }
+    .map_err(|_| RuntimeError::new("Class replication cache map allocation failed"))?;
     let pair = unsafe { (*cache_map).pairs.data.cast::<ClassCachePair>().add(pair_index as usize) };
     unsafe {
-        pair.write_unaligned(ClassCachePair {
-            hash_next: -1,
-            _padding: 0,
-            key: class.cast(),
-            value: cache,
-        });
+        pair.write_unaligned(ClassCachePair { hash_next: -1, _padding: 0, key: class.cast(), value: cache });
         rehash_class_cache_map(cache_map)?;
     }
 
@@ -558,21 +622,31 @@ unsafe fn class_net_cache(
             (*cache).rep_condition_count = (*inherited).rep_condition_count;
             (*cache).fields_base = (*inherited).fields_base.wrapping_add((*inherited).fields.num);
             for index in 0..(*inherited).rep_properties.num {
-                let property = (*inherited).rep_properties.data.cast::<*mut c_void>().add(index as usize).read_unaligned();
+                let property = (*inherited)
+                    .rep_properties
+                    .data
+                    .cast::<*mut c_void>()
+                    .add(index as usize)
+                    .read_unaligned();
                 append_cache_ptr(ptr::addr_of_mut!((*cache).rep_properties), property)?;
             }
         }
     }
 
     let net_fields = unsafe { ptr::addr_of!((*class).net_fields).read_unaligned() };
-    if net_fields.num < 0 || net_fields.max < net_fields.num || (net_fields.num > 0 && net_fields.data.is_null()) {
+    if net_fields.num < 0
+        || net_fields.max < net_fields.num
+        || (net_fields.num > 0 && net_fields.data.is_null())
+    {
         return Err(RuntimeError::new("Invalid class NetFields array"));
     }
     let mut condition_count = unsafe { (*cache).rep_condition_count };
     for i in 0..net_fields.num {
         let field = unsafe { net_fields.data.cast::<*mut UField>().add(i as usize).read_unaligned() };
         let index = unsafe { crate::core_array::object_to_index(map, field.cast())? };
-        if index == -1 { continue; }
+        if index == -1 {
+            continue;
+        }
         let mut condition = -1;
         let is_property = unsafe { is_property_field(field, property_class) };
         if is_property {
@@ -601,30 +675,45 @@ unsafe fn class_net_cache(
                 ptr::null(),
                 crate::array_storage::system_allocator(),
             )
-        }.map_err(|_| RuntimeError::new("Class replication fields allocation failed"))?;
+        }
+        .map_err(|_| RuntimeError::new("Class replication fields allocation failed"))?;
         unsafe {
             (*cache).fields.data.cast::<FFieldNetCache>().add(added as usize).write_unaligned(
-                FFieldNetCache { field: field.cast(), field_net_index: field_index, condition_index: condition },
+                FFieldNetCache {
+                    field: field.cast(),
+                    field_net_index: field_index,
+                    condition_index: condition,
+                },
             );
         }
     }
-    unsafe { insert_cache_field_map(cache)?; }
+    unsafe {
+        insert_cache_field_map(cache)?;
+    }
     // Fill inherited owner conditions and the replicated-property list after all fields are indexed.
     for i in 0..unsafe { (*cache).fields.num } {
         let entry = unsafe { (*cache).fields.data.cast::<FFieldNetCache>().add(i as usize) };
         let field = unsafe { (*entry).field.cast::<UField>() };
-        if !unsafe { is_property_field(field, property_class) } { continue; }
+        if !unsafe { is_property_field(field, property_class) } {
+            continue;
+        }
         let owner = unsafe { (*field.cast::<UProperty>()).rep_owner };
         if unsafe { (*entry).condition_index } == -1 {
-            unsafe { (*entry).condition_index = find_owner_condition(cache, owner)?; }
+            unsafe {
+                (*entry).condition_index = find_owner_condition(cache, owner)?;
+            }
         }
         let owner_class = unsafe { (*owner.cast::<UObject>()).outer.cast::<UClass>() };
         if owner_class.is_null() || unsafe { (*owner_class).class_flags & 0x800 != 0 } {
             continue;
         }
-        unsafe { append_cache_ptr(ptr::addr_of_mut!((*cache).rep_properties), entry.cast())?; }
+        unsafe {
+            append_cache_ptr(ptr::addr_of_mut!((*cache).rep_properties), entry.cast())?;
+        }
     }
-    unsafe { (*cache).rep_condition_count = condition_count; }
+    unsafe {
+        (*cache).rep_condition_count = condition_count;
+    }
     Ok(cache)
 }
 
@@ -634,9 +723,13 @@ unsafe fn append_cache_ptr(array: *mut TArrayRaw, value: *mut c_void) -> Runtime
         num: unsafe { ptr::addr_of_mut!((*array).num) },
         max: unsafe { ptr::addr_of_mut!((*array).max) },
     };
-    let index = unsafe { crate::array_storage::add(slots, 1, 8, ptr::null(), crate::array_storage::system_allocator()) }
-        .map_err(|_| RuntimeError::new("Replication property array allocation failed"))?;
-    unsafe { (*array).data.cast::<*mut c_void>().add(index as usize).write_unaligned(value); }
+    let index = unsafe {
+        crate::array_storage::add(slots, 1, 8, ptr::null(), crate::array_storage::system_allocator())
+    }
+    .map_err(|_| RuntimeError::new("Replication property array allocation failed"))?;
+    unsafe {
+        (*array).data.cast::<*mut c_void>().add(index as usize).write_unaligned(value);
+    }
     Ok(())
 }
 
@@ -652,16 +745,25 @@ unsafe fn rehash_class_cache_map(map: *mut crate::core_records::MapStorageRaw) -
     let count = unsafe { (*map).hash_count };
     let hash = unsafe { (*map).hash };
     let pairs = unsafe { (*map).pairs };
-    if count <= 0 || !(count as u32).is_power_of_two() || hash.is_null() || pairs.num < 0 || (pairs.num > 0 && pairs.data.is_null()) {
+    if count <= 0
+        || !(count as u32).is_power_of_two()
+        || hash.is_null()
+        || pairs.num < 0
+        || (pairs.num > 0 && pairs.data.is_null())
+    {
         return Err(RuntimeError::new("Invalid class cache map hash"));
     }
     for bucket in 0..count {
-        unsafe { hash.add(bucket as usize).write_unaligned(-1); }
+        unsafe {
+            hash.add(bucket as usize).write_unaligned(-1);
+        }
     }
     for index in 0..pairs.num {
         let pair = unsafe { pairs.data.cast::<ClassCachePair>().add(index as usize) };
         let key = unsafe { (*pair).key };
-        if key.is_null() { return Err(RuntimeError::new("Null class cache key")); }
+        if key.is_null() {
+            return Err(RuntimeError::new("Null class cache key"));
+        }
         let bucket = (unsafe { (*key.cast::<UObject>()).index } & (count - 1)) as usize;
         unsafe {
             (*pair).hash_next = hash.add(bucket).read_unaligned();
@@ -671,19 +773,25 @@ unsafe fn rehash_class_cache_map(map: *mut crate::core_records::MapStorageRaw) -
     Ok(())
 }
 
-unsafe fn insert_cache_field_map(cache: *mut hp2_abi::engine::generated::FClassNetCache) -> RuntimeResult<()> {
+unsafe fn insert_cache_field_map(
+    cache: *mut hp2_abi::engine::generated::FClassNetCache,
+) -> RuntimeResult<()> {
     let map = unsafe { cache_field_map(cache) };
     let count = unsafe { (*cache).fields.num };
     for index in 0..count {
-        let field = unsafe { (*cache).fields.data.cast::<hp2_abi::engine::generated::FFieldNetCache>().add(index as usize) };
+        let field = unsafe {
+            (*cache).fields.data.cast::<hp2_abi::engine::generated::FFieldNetCache>().add(index as usize)
+        };
         let storage = unsafe { ptr::addr_of_mut!((*map).pairs) };
         let slots = Hp2ArraySlots {
             data: unsafe { ptr::addr_of_mut!((*storage).data).cast() },
             num: unsafe { ptr::addr_of_mut!((*storage).num) },
             max: unsafe { ptr::addr_of_mut!((*storage).max) },
         };
-        let added = unsafe { crate::array_storage::add(slots, 1, 24, ptr::null(), crate::array_storage::system_allocator()) }
-            .map_err(|_| RuntimeError::new("Class field map allocation failed"))?;
+        let added = unsafe {
+            crate::array_storage::add(slots, 1, 24, ptr::null(), crate::array_storage::system_allocator())
+        }
+        .map_err(|_| RuntimeError::new("Class field map allocation failed"))?;
         let pair = unsafe { (*storage).data.cast::<ClassCachePair>().add(added as usize) };
         unsafe {
             pair.write_unaligned(ClassCachePair {
@@ -701,10 +809,14 @@ unsafe fn is_property_field(
     field: *mut hp2_abi::engine::generated::UField,
     property_class: *mut hp2_abi::engine::generated::UClass,
 ) -> bool {
-    if field.is_null() || property_class.is_null() { return false; }
+    if field.is_null() || property_class.is_null() {
+        return false;
+    }
     let mut class = unsafe { (*field.cast::<UObject>()).class.cast::<hp2_abi::engine::generated::UClass>() };
     while !class.is_null() {
-        if class == property_class { return true; }
+        if class == property_class {
+            return true;
+        }
         class = unsafe { (*class).super_field.cast() };
     }
     false
@@ -718,7 +830,9 @@ unsafe fn find_owner_condition(
     while !current.is_null() {
         let fields = unsafe { (*current).fields };
         for index in 0..fields.num {
-            let entry = unsafe { fields.data.cast::<hp2_abi::engine::generated::FFieldNetCache>().add(index as usize) };
+            let entry = unsafe {
+                fields.data.cast::<hp2_abi::engine::generated::FFieldNetCache>().add(index as usize)
+            };
             if unsafe { (*entry).field } == owner {
                 return Ok(unsafe { (*entry).condition_index });
             }

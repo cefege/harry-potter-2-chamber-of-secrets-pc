@@ -95,18 +95,9 @@ fn install_signal_handlers() {
     // SAFETY: The callback is a static function. Registration does not borrow
     // game state, and the callback only uses the process-wide signal policy.
     if unsafe { SetConsoleCtrlHandler(handle_console_event, 1) } == 0 {
-        eprintln!(
-            "Cannot register Windows console handler: {}",
-            std::io::Error::last_os_error()
-        );
+        eprintln!("Cannot register Windows console handler: {}", std::io::Error::last_os_error());
     }
-    for signal in [
-        libc::SIGTERM,
-        libc::SIGILL,
-        libc::SIGABRT,
-        libc::SIGFPE,
-        libc::SIGSEGV,
-    ] {
+    for signal in [libc::SIGTERM, libc::SIGILL, libc::SIGABRT, libc::SIGFPE, libc::SIGSEGV] {
         // SAFETY: Each value is a CRT-supported signal and the handler is static.
         if unsafe { libc::signal(signal, handle_signal as *const () as libc::sighandler_t) }
             == libc::SIG_ERR as libc::sighandler_t

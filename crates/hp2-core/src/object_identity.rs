@@ -54,13 +54,7 @@ pub struct Hp2IdentityArgs {
 #[repr(C)]
 pub struct Hp2IdentityServices {
     pub context: *mut std::ffi::c_void,
-    pub call: unsafe extern "C" fn(
-        *mut std::ffi::c_void,
-        Hp2IdentityLeaf,
-        usize,
-        usize,
-        *mut usize,
-    ) -> i32,
+    pub call: unsafe extern "C" fn(*mut std::ffi::c_void, Hp2IdentityLeaf, usize, usize, *mut usize) -> i32,
 }
 
 struct Native<'a>(&'a Hp2IdentityServices);
@@ -113,7 +107,9 @@ pub(crate) fn unique<E>(
         let count = call(Counter, object_class, 0)? as i32;
         call(SetCounter, object_class, count.wrapping_add(1) as usize)?;
         call(FormatUnique, count as usize, 0)?;
-        if call(FindUnique, parent, 0)? == 0 { break; }
+        if call(FindUnique, parent, 0)? == 0 {
+            break;
+        }
     }
     call(InternUnique, 0, 0)
 }

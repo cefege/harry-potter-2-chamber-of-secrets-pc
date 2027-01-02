@@ -10,10 +10,16 @@ impl CoreAccess<'_> {
     /// # Safety
     /// Unless the input category is suppressed, receiver and node must be live canonical objects owned by this Core runtime.
     pub unsafe fn log_script(
-        self, receiver: *mut UObject, node: *mut UStruct, offset: u32,
-        event: &str, text: &[u32],
+        self,
+        receiver: *mut UObject,
+        node: *mut UStruct,
+        offset: u32,
+        event: &str,
+        text: &[u32],
     ) -> RuntimeResult<()> {
-        unsafe { self.log_script_message(receiver, node, offset, event, if text.len() < 4096 { text } else { &[] }) }
+        unsafe {
+            self.log_script_message(receiver, node, offset, event, if text.len() < 4096 { text } else { &[] })
+        }
     }
 
     /// Emits a script diagnostic without the intermediate Logf payload limit.
@@ -21,19 +27,27 @@ impl CoreAccess<'_> {
     /// # Safety
     /// Unless the input category is suppressed, receiver and node must be live canonical objects owned by this Core runtime.
     pub unsafe fn log_script_message(
-        self, receiver: *mut UObject, node: *mut UStruct, offset: u32,
-        event: &str, text: &[u32],
+        self,
+        receiver: *mut UObject,
+        node: *mut UStruct,
+        offset: u32,
+        event: &str,
+        text: &[u32],
     ) -> RuntimeResult<()> {
         log_with_context(self, event, text, || (receiver, node, offset))
     }
 }
 
 pub(crate) fn log_with_context(
-    access: CoreAccess<'_>, event: &str, text: &[u32],
+    access: CoreAccess<'_>,
+    event: &str,
+    text: &[u32],
     context: impl FnOnce() -> (*mut UObject, *mut UStruct, u32),
 ) -> RuntimeResult<()> {
     let input = access.intern_str(event, FindName::Find)?;
-    if access.name_suppressed(input) { return Ok(()); }
+    if access.name_suppressed(input) {
+        return Ok(());
+    }
     let (object, node, offset) = context();
     let mut message = crate::core_lifetime::object_full_name(access, object)?;
     message.extend(" (".chars().map(u32::from));
@@ -45,7 +59,9 @@ pub(crate) fn log_with_context(
     }
     message.extend(") ".chars().map(u32::from));
     message.extend_from_slice(text);
-    if message.len() >= 4096 { message.clear(); }
+    if message.len() >= 4096 {
+        message.clear();
+    }
     if event == "Critical" || access.is_strict() {
         return Err(RuntimeError::from_utf32(message));
     }

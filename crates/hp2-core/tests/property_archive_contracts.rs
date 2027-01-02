@@ -107,16 +107,16 @@ impl Context {
     }
 }
 struct Fixture {
-    #[expect(clippy::vec_box, reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows")]
+    #[expect(
+        clippy::vec_box,
+        reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows"
+    )]
     fields: Vec<Box<Field>>,
     context: Context,
 }
 impl Fixture {
     fn new(loading: bool) -> Self {
-        Self {
-            fields: vec![],
-            context: Context::new(loading),
-        }
+        Self { fields: vec![], context: Context::new(loading) }
     }
     fn field(&mut self, name: i32, offset: i32) -> P {
         let mut f = Box::new(Field::new(name, offset));
@@ -143,23 +143,10 @@ impl Fixture {
     }
 }
 fn empty_tag() -> Hp2PropertyArchiveTag {
-    Hp2PropertyArchiveTag {
-        property_type: 0,
-        info: 0,
-        name: 0,
-        item_name: 0,
-        size: 0,
-        array_index: 0,
-    }
+    Hp2PropertyArchiveTag { property_type: 0, info: 0, name: 0, item_name: 0, size: 0, array_index: 0 }
 }
 fn tag(name: i32, kind: u8, size: i32, index: i32) -> Hp2PropertyArchiveTag {
-    Hp2PropertyArchiveTag {
-        name,
-        property_type: kind,
-        size,
-        array_index: index,
-        ..empty_tag()
-    }
+    Hp2PropertyArchiveTag { name, property_type: kind, size, array_index: index, ..empty_tag() }
 }
 fn header(out: &mut Vec<u8>, t: &Hp2PropertyArchiveTag) {
     out.extend(t.name.to_le_bytes());
@@ -231,11 +218,7 @@ unsafe extern "C" fn defaults(p: P, out: *mut P, count: *mut i32) -> i32 {
         if c.defaults_error != 0 {
             return c.defaults_error;
         }
-        *out = if c.defaults.is_empty() {
-            ptr::null_mut()
-        } else {
-            c.defaults.as_mut_ptr().cast()
-        };
+        *out = if c.defaults.is_empty() { ptr::null_mut() } else { c.defaults.as_mut_ptr().cast() };
         *count = c.defaults.len() as i32;
     }
     0
@@ -263,8 +246,7 @@ unsafe extern "C" fn item(context: P, property: P, value: P) -> i32 {
             };
             ptr::write_unaligned(value.cast::<i32>(), word);
         } else {
-            c.wire
-                .extend(ptr::read_unaligned(value.cast::<i32>()).to_le_bytes());
+            c.wire.extend(ptr::read_unaligned(value.cast::<i32>()).to_le_bytes());
         }
         let f = &mut *property.cast::<Field>();
         if f.shrink_on_item {
@@ -290,12 +272,7 @@ unsafe extern "C" fn matches(property: P, data: P, default: P, index: i32, out: 
     }
     0
 }
-unsafe extern "C" fn stream(
-    context: P,
-    _: i32,
-    body: Hp2PropertyArchiveContinuation,
-    user: P,
-) -> i32 {
+unsafe extern "C" fn stream(context: P, _: i32, body: Hp2PropertyArchiveContinuation, user: P) -> i32 {
     unsafe { body(context, user) }
 }
 struct TagContext {
@@ -303,10 +280,7 @@ struct TagContext {
     tag: Hp2PropertyArchiveTag,
 }
 unsafe extern "C" fn load_scope(root: P, body: Hp2PropertyArchiveContinuation, user: P) -> i32 {
-    let mut c = TagContext {
-        root,
-        tag: empty_tag(),
-    };
+    let mut c = TagContext { root, tag: empty_tag() };
     unsafe { body((&raw mut c).cast(), user) }
 }
 unsafe extern "C" fn save_scope(
@@ -319,10 +293,7 @@ unsafe extern "C" fn save_scope(
 ) -> i32 {
     unsafe {
         let f = p.cast::<Field>();
-        let mut c = TagContext {
-            root,
-            tag: tag((*f).name, (*f).kind as u8, 4, index),
-        };
+        let mut c = TagContext { root, tag: tag((*f).name, (*f).kind as u8, 4, index) };
         if (*f).move_on_count {
             (*f).offset += 4;
         }
@@ -389,16 +360,13 @@ unsafe extern "C" fn assign_fixed_string(context: P, p: P, text: *const i32) -> 
             s.push(char::from_u32(ch as u32).unwrap());
             i += 1;
         }
-        c.strings
-            .push((f.offset + t.tag.array_index * f.size, s));
+        c.strings.push((f.offset + t.tag.array_index * f.size, s));
     }
     0
 }
 unsafe extern "C" fn warn(context: P, _: P, w: Hp2PropertyArchiveWarning) -> i32 {
     unsafe {
-        (*(*context.cast::<TagContext>()).root.cast::<Context>())
-            .warnings
-            .push(w);
+        (*(*context.cast::<TagContext>()).root.cast::<Context>()).warnings.push(w);
     }
     0
 }
@@ -461,18 +429,10 @@ fn binary_walks_live_children_then_inheritance_and_obeys_mutated_array_bounds() 
         (*ignored.cast::<Field>()).next = replaced;
         (*root.cast::<Field>()).super_ = parent;
     }
-    f.context.wire = [11i32, 33, 44]
-        .into_iter()
-        .flat_map(i32::to_le_bytes)
-        .collect();
+    f.context.wire = [11i32, 33, 44].into_iter().flat_map(i32::to_le_bytes).collect();
     assert_eq!(f.binary(root), Ok(()));
     assert_eq!(
-        [
-            f.context.value(0),
-            f.context.value(1),
-            f.context.value(2),
-            f.context.value(3)
-        ],
+        [f.context.value(0), f.context.value(1), f.context.value(2), f.context.value(3)],
         [11, 0, 33, 44]
     );
     assert_eq!((f.context.name, f.context.index, f.context.pos), (4, 1, 12));
@@ -491,10 +451,7 @@ fn binary_consumes_obsolete_max_before_skipped_rand_only_before_version_76() {
         f.context.version = version;
         f.context.wire = 123i32.to_le_bytes().to_vec();
         assert_eq!(f.binary(root), Ok(()));
-        assert_eq!(
-            (f.context.value(0), f.context.pos),
-            if version == 75 { (123, 4) } else { (0, 0) }
-        );
+        assert_eq!((f.context.value(0), f.context.pos), if version == 75 { (123, 4) } else { (0, 0) });
     }
 }
 #[test]
@@ -505,10 +462,7 @@ fn binary_error_keeps_completed_elements_and_current_diagnostic_index() {
     unsafe {
         (*p.cast::<Field>()).dim = 3;
     }
-    f.context.wire = [5i32, 6, 7]
-        .into_iter()
-        .flat_map(i32::to_le_bytes)
-        .collect();
+    f.context.wire = [5i32, 6, 7].into_iter().flat_map(i32::to_le_bytes).collect();
     f.context.fail_at = Some(6);
     assert_eq!(f.binary(root), Err(73));
     assert_eq!([f.context.value(0), f.context.value(1)], [5, 0]);
@@ -621,14 +575,7 @@ fn xlevel_suppresses_nonserializable_and_skip_warnings_but_not_missing_property(
         record(&mut f.context.wire, &tag(777, 2, 3, 0), &[1, 2, 3]);
         end(&mut f.context.wire);
         assert_eq!(f.tagged(root, false), Ok(()));
-        assert_eq!(
-            f.context.warnings,
-            if present {
-                vec![]
-            } else {
-                vec![ArchiveMissingProperty]
-            }
-        );
+        assert_eq!(f.context.warnings, if present { vec![] } else { vec![ArchiveMissingProperty] });
         assert_eq!(f.context.value(0), 0);
     }
 }
@@ -660,14 +607,8 @@ fn load_skip_error_stops_at_exact_archive_position_and_preserves_tag_diagnostic(
     end(&mut f.context.wire);
     f.context.fail_at = Some(19);
     assert_eq!(f.tagged(root, false), Err(73));
-    assert_eq!(
-        (f.context.pos, f.context.name, f.context.index),
-        (19, 32, -1)
-    );
-    assert_eq!(
-        f.context.warnings,
-        [ArchiveMissingProperty, ArchiveSkipping]
-    );
+    assert_eq!((f.context.pos, f.context.name, f.context.index), (19, 32, -1));
+    assert_eq!(f.context.warnings, [ArchiveMissingProperty, ArchiveSkipping]);
 }
 #[test]
 fn defaults_failure_precedes_tag_read_on_load_and_save() {

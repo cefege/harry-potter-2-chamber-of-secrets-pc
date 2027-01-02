@@ -29,11 +29,7 @@ impl<'a> RuntimeBufferArchive<'a> {
     pub fn writer() -> Self {
         Self {
             input: None,
-            bytes: TArrayRaw {
-                data: ptr::null_mut(),
-                num: 0,
-                max: 0,
-            },
+            bytes: TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 },
             position: 0,
             version: 79,
             error: None,
@@ -71,11 +67,7 @@ impl<'a> RuntimeBufferArchive<'a> {
     /// Writer seeks are unrestricted, as in FBufferWriter. A later serialization
     /// must satisfy its native signed-count and storage preconditions.
     pub fn seek(&mut self, position: i32) -> Result<(), i32> {
-        let action = if self.is_loading() {
-            action::BUFFER_SEEK_READ
-        } else {
-            action::BUFFER_SEEK_WRITE
-        };
+        let action = if self.is_loading() { action::BUFFER_SEEK_READ } else { action::BUFFER_SEEK_WRITE };
         unsafe { run(self, action, position, ptr::null_mut()) }
     }
 
@@ -171,10 +163,9 @@ unsafe fn run(
     if let Some(error) = unsafe { (*raw).error } {
         return Err(error);
     }
-    let status =
-        unsafe { array_archive::run(raw.cast(), ptr::null_mut(), buffer_leaf, action, arg, value) }
-            .err()
-            .unwrap_or(0);
+    let status = unsafe { array_archive::run(raw.cast(), ptr::null_mut(), buffer_leaf, action, arg, value) }
+        .err()
+        .unwrap_or(0);
     match unsafe { record_status(raw, status) } {
         0 => Ok(()),
         error => Err(error),
@@ -272,11 +263,7 @@ unsafe extern "C" fn buffer_leaf(
 }
 
 unsafe fn serialize_raw(raw: *mut RuntimeBufferArchive<'_>, data: *mut c_void, bytes: i32) -> i32 {
-    let action = if unsafe { (*raw).input.is_some() } {
-        action::BUFFER_READ
-    } else {
-        action::BUFFER_WRITE
-    };
+    let action = if unsafe { (*raw).input.is_some() } { action::BUFFER_READ } else { action::BUFFER_WRITE };
     unsafe { run(raw, action, bytes, data) }.err().unwrap_or(0)
 }
 unsafe extern "C" fn loading(ar: *mut c_void) -> i32 {
@@ -388,11 +375,7 @@ unsafe extern "C" fn wire_allocate(context: *mut c_void, count: i32, output: *mu
     0
 }
 unsafe extern "C" fn to_ansi(value: i32) -> u8 {
-    if (0..=255).contains(&value) {
-        value as u8
-    } else {
-        b'?'
-    }
+    if (0..=255).contains(&value) { value as u8 } else { b'?' }
 }
 unsafe extern "C" fn from_ansi(value: u8) -> i32 {
     value as i32

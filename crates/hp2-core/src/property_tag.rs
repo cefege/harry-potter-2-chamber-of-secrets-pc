@@ -30,8 +30,7 @@ pub struct Hp2PropertyTagServices {
     pub struct_property: i32,
     pub integer: unsafe extern "C" fn(Object, Hp2PropertyTagInteger, *mut i32) -> i32,
     pub kind: unsafe extern "C" fn(Object, Hp2PropertyTagKind) -> i32,
-    pub count_scope:
-        unsafe extern "C" fn(Object, Hp2PropertyTagCountContinuation, Object, *mut i32) -> i32,
+    pub count_scope: unsafe extern "C" fn(Object, Hp2PropertyTagCountContinuation, Object, *mut i32) -> i32,
     pub name: unsafe extern "C" fn(Object, *mut i32, Object) -> i32,
     pub byte: unsafe extern "C" fn(Object, *mut u8) -> i32,
     pub word: unsafe extern "C" fn(Object, *mut u16) -> i32,
@@ -74,7 +73,13 @@ fn index_header(index: i32) -> (u8, [u8; 3], usize) {
 }
 
 fn index_byte_count(first: u8) -> usize {
-    if first & 0x80 == 0 { 0 } else if first & 0xc0 == 0x80 { 1 } else { 3 }
+    if first & 0x80 == 0 {
+        0
+    } else if first & 0xc0 == 0x80 {
+        1
+    } else {
+        3
+    }
 }
 
 fn decode_index(first: u8, rest: [u8; 3]) -> (i32, usize) {
@@ -83,20 +88,19 @@ fn decode_index(first: u8, rest: [u8; 3]) -> (i32, usize) {
     } else if first & 0xc0 == 0x80 {
         (((i32::from(first) & 0x7f) << 8) + i32::from(rest[0]), 1)
     } else {
-        (((i32::from(first) & 0x3f) << 24)
-            + (i32::from(rest[0]) << 16)
-            + (i32::from(rest[1]) << 8)
-            + i32::from(rest[2]), 3)
+        (
+            ((i32::from(first) & 0x3f) << 24)
+                + (i32::from(rest[0]) << 16)
+                + (i32::from(rest[1]) << 8)
+                + i32::from(rest[2]),
+            3,
+        )
     }
 }
 fn status(code: i32) -> Result {
     if code == 0 { Ok(()) } else { Err(code) }
 }
-unsafe fn integer(
-    s: &Hp2PropertyTagServices,
-    property: Object,
-    field: Hp2PropertyTagInteger,
-) -> Result<i32> {
+unsafe fn integer(s: &Hp2PropertyTagServices, property: Object, field: Hp2PropertyTagInteger) -> Result<i32> {
     let mut result = 0;
     status(unsafe { (s.integer)(property, field, &mut result) })?;
     Ok(result)
@@ -109,17 +113,9 @@ struct CountContext<'a> {
 }
 unsafe extern "C" fn count_body(context: Object, archive: Object) -> i32 {
     let context = unsafe { &*context.cast::<CountContext<'_>>() };
-    unsafe {
-        payload(
-            context.tag,
-            archive,
-            context.property,
-            context.value,
-            context.services,
-        )
-    }
-    .err()
-    .unwrap_or(0)
+    unsafe { payload(context.tag, archive, context.property, context.value, context.services) }
+        .err()
+        .unwrap_or(0)
 }
 
 /// # Safety
@@ -152,20 +148,10 @@ pub unsafe fn construct(
             (*tag).item_name = integer(s, property, Hp2PropertyTagInteger::TagStructName)?;
         }
     }
-    let mut context = CountContext {
-        tag,
-        property,
-        value,
-        services: s,
-    };
+    let mut context = CountContext { tag, property, value, services: s };
     let mut size = 0;
     status(unsafe {
-        (s.count_scope)(
-            archive,
-            count_body,
-            (&mut context as *mut CountContext<'_>).cast(),
-            &mut size,
-        )
+        (s.count_scope)(archive, count_body, (&mut context as *mut CountContext<'_>).cast(), &mut size)
     })?;
     unsafe {
         (*tag).size = size;
@@ -178,9 +164,7 @@ pub unsafe fn construct(
     if unsafe { (*tag).array_index } != 0
         || (is_bool
             && unsafe {
-                *value.cast::<u32>()
-                    & integer(s, property, Hp2PropertyTagInteger::TagBitMask)? as u32
-                    != 0
+                *value.cast::<u32>() & integer(s, property, Hp2PropertyTagInteger::TagBitMask)? as u32 != 0
             })
     {
         unsafe {
@@ -229,22 +213,14 @@ pub unsafe fn wire(
             (*tag).size = 16;
         },
         0x50 => {
-            let mut size = if loading {
-                0
-            } else {
-                (unsafe { (*tag).size }) as u8
-            };
+            let mut size = if loading { 0 } else { (unsafe { (*tag).size }) as u8 };
             status(unsafe { (s.byte)(archive, &mut size) })?;
             unsafe {
                 (*tag).size = size as i32;
             }
         }
         0x60 => {
-            let mut size = if loading {
-                0
-            } else {
-                (unsafe { (*tag).size }) as u16
-            };
+            let mut size = if loading { 0 } else { (unsafe { (*tag).size }) as u16 };
             status(unsafe { (s.word)(archive, &mut size) })?;
             unsafe {
                 (*tag).size = size as i32;
@@ -258,9 +234,7 @@ pub unsafe fn wire(
             }
         }
     }
-    if unsafe { (*tag).info } & 0x80 != 0
-        && unsafe { (*tag).property_type } as i32 != s.bool_property
-    {
+    if unsafe { (*tag).info } & 0x80 != 0 && unsafe { (*tag).property_type } as i32 != s.bool_property {
         let original = if loading { 0 } else { unsafe { (*tag).array_index } };
         let (mut first, mut rest, mut count) = index_header(original);
         status(unsafe { (s.byte)(archive, &mut first) })?;
@@ -271,9 +245,13 @@ pub unsafe fn wire(
             status(unsafe { (s.byte)(archive, byte) })?;
         }
         let (index, _) = decode_index(first, rest);
-        unsafe { (*tag).array_index = index; }
+        unsafe {
+            (*tag).array_index = index;
+        }
     } else {
-        unsafe { (*tag).array_index = 0; }
+        unsafe {
+            (*tag).array_index = 0;
+        }
     }
     Ok(())
 }
@@ -295,11 +273,7 @@ pub unsafe fn payload(
         if unsafe { (s.loading)(archive) } != 0 {
             unsafe {
                 let bits = value.cast::<u32>();
-                *bits = if (*tag).info & 0x80 != 0 {
-                    *bits | mask
-                } else {
-                    *bits & !mask
-                };
+                *bits = if (*tag).info & 0x80 != 0 { *bits | mask } else { *bits & !mask };
             }
         }
         Ok(())
@@ -322,20 +296,47 @@ pub(crate) unsafe fn construct_core(
     let class_index = unsafe { crate::core_property::property_id(access, property)? };
     let name = unsafe { i32::from_ne_bytes((*property.cast::<hp2_abi::engine::generated::UObject>()).name) };
     let kind = unsafe { crate::core_property::value_kind(access, property)? };
-    let mut tag = Hp2PropertyArchiveTag { property_type: class_index as u8, info: class_index as u8, name, item_name: 0, size: 0, array_index: index };
+    let mut tag = Hp2PropertyArchiveTag {
+        property_type: class_index as u8,
+        info: class_index as u8,
+        name,
+        item_name: 0,
+        size: 0,
+        array_index: index,
+    };
     if kind == crate::property_value::Hp2ValueKind::ValueStruct {
         let structure = unsafe { (*property.cast::<hp2_abi::engine::generated::UStructProperty>()).r#struct };
-        if structure.is_null() { return Err(crate::core_access::RuntimeError::new("Null struct property type")); }
-        tag.item_name = unsafe { i32::from_ne_bytes((*structure.cast::<hp2_abi::engine::generated::UObject>()).name) };
+        if structure.is_null() {
+            return Err(crate::core_access::RuntimeError::new("Null struct property type"));
+        }
+        tag.item_name =
+            unsafe { i32::from_ne_bytes((*structure.cast::<hp2_abi::engine::generated::UObject>()).name) };
     }
     let counter = archive.counting();
-    let result = unsafe { access.property_value(crate::property_value::Hp2ValueOperation::ValueSerialize, property, value, ptr::null_mut(), 0, Some(&counter))? };
-    if result == 0 { return Err(crate::core_access::RuntimeError::new("Property size counting failed")); }
-    tag.size = i32::try_from(counter.tell()?).map_err(|_| crate::core_access::RuntimeError::new("Property payload size overflow"))?;
+    let result = unsafe {
+        access.property_value(
+            crate::property_value::Hp2ValueOperation::ValueSerialize,
+            property,
+            value,
+            ptr::null_mut(),
+            0,
+            Some(&counter),
+        )?
+    };
+    if result == 0 {
+        return Err(crate::core_access::RuntimeError::new("Property size counting failed"));
+    }
+    tag.size = i32::try_from(counter.tell()?)
+        .map_err(|_| crate::core_access::RuntimeError::new("Property payload size overflow"))?;
     tag.info |= size_info(tag.size);
-    if index != 0 { tag.info |= 0x80; }
+    if index != 0 {
+        tag.info |= 0x80;
+    }
     if kind == crate::property_value::Hp2ValueKind::ValueBool
-        && unsafe { *value.cast::<u32>() & (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask != 0 }
+        && unsafe {
+            *value.cast::<u32>() & (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask
+                != 0
+        }
     {
         tag.info |= 0x80;
     }
@@ -352,17 +353,27 @@ pub(crate) unsafe fn wire_core(
     tag: *mut Hp2PropertyArchiveTag,
     archive: &crate::object_archive::ObjectArchive<'_>,
 ) -> crate::core_access::RuntimeResult<()> {
-    if tag.is_null() { return Err(crate::core_access::RuntimeError::new("Null property tag")); }
+    if tag.is_null() {
+        return Err(crate::core_access::RuntimeError::new("Null property tag"));
+    }
     let loading = archive.is_loading();
-    unsafe { archive.serialize_name_slot(ptr::addr_of_mut!((*tag).name))?; }
-    if unsafe { (*tag).name } == 0 { return Ok(()); }
+    unsafe {
+        archive.serialize_name_slot(ptr::addr_of_mut!((*tag).name))?;
+    }
+    if unsafe { (*tag).name } == 0 {
+        return Ok(());
+    }
     let mut info = if loading { 0 } else { unsafe { (*tag).info } };
     archive.serialize_u8(&mut info)?;
     unsafe {
         (*tag).info = info;
         (*tag).property_type = info & 0x0f;
     }
-    let struct_id = unsafe { i32::from_ne_bytes((*access.native_class("StructProperty")?.cast::<hp2_abi::engine::generated::UObject>()).name) };
+    let struct_id = unsafe {
+        i32::from_ne_bytes(
+            (*access.native_class("StructProperty")?.cast::<hp2_abi::engine::generated::UObject>()).name,
+        )
+    };
     if i32::from(unsafe { (*tag).property_type }) == struct_id {
         unsafe { archive.serialize_name_slot({ ptr::addr_of_mut!((*tag).item_name) }) }?;
     }
@@ -373,12 +384,26 @@ pub(crate) unsafe fn wire_core(
         0x20 => size = 4,
         0x30 => size = 12,
         0x40 => size = 16,
-        0x50 => { let mut v = size as u8; archive.serialize_u8(&mut v)?; size = i32::from(v); }
-        0x60 => { let mut v = size as u16; archive.serialize_u16(&mut v)?; size = i32::from(v); }
+        0x50 => {
+            let mut v = size as u8;
+            archive.serialize_u8(&mut v)?;
+            size = i32::from(v);
+        }
+        0x60 => {
+            let mut v = size as u16;
+            archive.serialize_u16(&mut v)?;
+            size = i32::from(v);
+        }
         _ => archive.serialize_i32(&mut size)?,
     }
-    unsafe { (*tag).size = size; }
-    let bool_id = unsafe { i32::from_ne_bytes((*access.native_class("BoolProperty")?.cast::<hp2_abi::engine::generated::UObject>()).name) };
+    unsafe {
+        (*tag).size = size;
+    }
+    let bool_id = unsafe {
+        i32::from_ne_bytes(
+            (*access.native_class("BoolProperty")?.cast::<hp2_abi::engine::generated::UObject>()).name,
+        )
+    };
     if info & 0x80 != 0 && i32::from(unsafe { (*tag).property_type }) != bool_id {
         let original = if loading { 0 } else { unsafe { (*tag).array_index } };
         let (mut first, mut rest, mut count) = index_header(original);
@@ -390,9 +415,13 @@ pub(crate) unsafe fn wire_core(
             archive.serialize_u8(byte)?;
         }
         let (decoded, _) = decode_index(first, rest);
-        unsafe { (*tag).array_index = decoded; }
+        unsafe {
+            (*tag).array_index = decoded;
+        }
     } else {
-        unsafe { (*tag).array_index = 0; }
+        unsafe {
+            (*tag).array_index = 0;
+        }
     }
     Ok(())
 }
@@ -413,7 +442,9 @@ pub(crate) unsafe fn payload_core(
     let bool_class = access.native_class("BoolProperty")?;
     if kind == crate::property_value::Hp2ValueKind::ValueBool && class == bool_class.cast() {
         let mask = unsafe { (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask };
-        if mask == 0 { return Err(crate::core_access::RuntimeError::new("Invalid boolean property bit mask")); }
+        if mask == 0 {
+            return Err(crate::core_access::RuntimeError::new("Invalid boolean property bit mask"));
+        }
         if archive.is_loading() {
             unsafe {
                 let bits = value.cast::<u32>();
@@ -438,4 +469,3 @@ pub(crate) unsafe fn payload_core(
         Ok(())
     }
 }
-

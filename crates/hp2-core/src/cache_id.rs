@@ -15,9 +15,7 @@ pub fn object(base: u32, object_index: u32, frame_index: u32) -> u64 {
 
 #[inline]
 pub fn word(base: u32, word: u32, byte: u32, frame_index: u32) -> u64 {
-    let low = base
-        .wrapping_add(byte.wrapping_shl(8))
-        .wrapping_add(word.wrapping_shl(16));
+    let low = base.wrapping_add(byte.wrapping_shl(8)).wrapping_add(word.wrapping_shl(16));
     u64::from(low) + (u64::from(frame_index) << 32)
 }
 
@@ -51,9 +49,6 @@ mod tests {
     fn low_32_bit_intermediate_additions_wrap_before_frame_is_added() {
         assert_eq!(object(0xff, u32::MAX, 1), 0x0000_0001_ffff_ffff);
         assert_eq!(word(0xff, u32::MAX, u32::MAX, 1), 0x0000_0001_fffe_ffff);
-        assert_eq!(
-            bytes(0xff, u32::MAX, u32::MAX, u32::MAX, 1),
-            0x0000_0001_fefe_ffff
-        );
+        assert_eq!(bytes(0xff, u32::MAX, u32::MAX, u32::MAX, 1), 0x0000_0001_fefe_ffff);
     }
 }

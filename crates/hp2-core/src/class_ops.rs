@@ -59,9 +59,7 @@ static ACTOR_OPS_TABLE: LazyLock<Mutex<HashMap<usize, ActorOps>>> =
     LazyLock::new(|| Mutex::new(HashMap::default()));
 
 fn lock_actor_ops_table() -> std::sync::MutexGuard<'static, HashMap<usize, ActorOps>> {
-    ACTOR_OPS_TABLE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    ACTOR_OPS_TABLE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Registers `class`'s flattened `ActorOps` record: `ancestor`'s already-
@@ -158,13 +156,7 @@ mod tests {
     fn first_registered_class_in_a_family_starts_from_defaults() {
         let class = 0x1010 as *mut c_void;
         unsafe {
-            register_actor_ops(
-                class,
-                std::ptr::null_mut(),
-                ActorOps {
-                    update_frequency: Some(probe_a),
-                },
-            );
+            register_actor_ops(class, std::ptr::null_mut(), ActorOps { update_frequency: Some(probe_a) });
         }
         let ops = actor_ops(class).expect("registered");
         assert_eq!(slot_value(ops), 1.0);
@@ -175,13 +167,7 @@ mod tests {
         let ancestor = 0x1020 as *mut c_void;
         let child = 0x1021 as *mut c_void;
         unsafe {
-            register_actor_ops(
-                ancestor,
-                std::ptr::null_mut(),
-                ActorOps {
-                    update_frequency: Some(probe_a),
-                },
-            );
+            register_actor_ops(ancestor, std::ptr::null_mut(), ActorOps { update_frequency: Some(probe_a) });
             // The child overrides nothing of its own: its record must still
             // carry the ancestor's update_frequency slot forward.
             register_actor_ops(child, ancestor, ActorOps::default());
@@ -195,20 +181,8 @@ mod tests {
         let ancestor = 0x1030 as *mut c_void;
         let child = 0x1031 as *mut c_void;
         unsafe {
-            register_actor_ops(
-                ancestor,
-                std::ptr::null_mut(),
-                ActorOps {
-                    update_frequency: Some(probe_a),
-                },
-            );
-            register_actor_ops(
-                child,
-                ancestor,
-                ActorOps {
-                    update_frequency: Some(probe_b),
-                },
-            );
+            register_actor_ops(ancestor, std::ptr::null_mut(), ActorOps { update_frequency: Some(probe_a) });
+            register_actor_ops(child, ancestor, ActorOps { update_frequency: Some(probe_b) });
         }
         let ops = actor_ops(child).expect("registered");
         assert_eq!(slot_value(ops), 2.0);
@@ -219,13 +193,7 @@ mod tests {
         let native = 0x1040 as *mut c_void;
         let script_child = 0x1041 as *mut c_void;
         unsafe {
-            register_actor_ops(
-                native,
-                std::ptr::null_mut(),
-                ActorOps {
-                    update_frequency: Some(probe_a),
-                },
-            );
+            register_actor_ops(native, std::ptr::null_mut(), ActorOps { update_frequency: Some(probe_a) });
             // This is the call `property_link::bind` makes for a freshly
             // loaded script class, not `register_actor_ops`.
             inherit_actor_ops(script_child, native);
@@ -251,13 +219,7 @@ mod tests {
         unsafe {
             // `reused` previously held a record under a different, since-GC'd
             // `UClass` that was itself registered.
-            register_actor_ops(
-                reused,
-                std::ptr::null_mut(),
-                ActorOps {
-                    update_frequency: Some(probe_a),
-                },
-            );
+            register_actor_ops(reused, std::ptr::null_mut(), ActorOps { update_frequency: Some(probe_a) });
             // The address is now a plain script class with no Rust-flipped
             // ancestor: the stale record must not leak into it.
             inherit_actor_ops(reused, ancestor);

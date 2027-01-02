@@ -277,22 +277,10 @@ unsafe extern "C" fn assert_error(c: *mut c_void) -> i32 {
     }
 }
 unsafe extern "C" fn assert_within(o: *mut c_void) -> i32 {
-    unsafe {
-        if !o.is_null() && obj(o).within().is_null() {
-            51
-        } else {
-            0
-        }
-    }
+    unsafe { if !o.is_null() && obj(o).within().is_null() { 51 } else { 0 } }
 }
 unsafe extern "C" fn assert_constructor(o: *mut c_void) -> i32 {
-    unsafe {
-        if !o.is_null() && obj(o).constructor().is_none() {
-            52
-        } else {
-            0
-        }
-    }
+    unsafe { if !o.is_null() && obj(o).constructor().is_none() { 52 } else { 0 } }
 }
 unsafe extern "C" fn register_count(c: *mut c_void) -> i32 {
     unsafe { ctx(c).registering }
@@ -303,12 +291,7 @@ unsafe extern "C" fn package_class(c: *mut c_void, out: *mut *mut c_void) -> i32
         0
     }
 }
-unsafe extern "C" fn validation_error(
-    c: *mut c_void,
-    kind: i32,
-    _: *mut c_void,
-    _: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn validation_error(c: *mut c_void, kind: i32, _: *mut c_void, _: *mut c_void) -> i32 {
     unsafe { ctx(c).hit(Event::Validation(kind)) }
 }
 unsafe extern "C" fn name(c: *mut c_void) -> i32 {
@@ -371,12 +354,7 @@ unsafe extern "C" fn with_tag(
         }
     }
 }
-unsafe extern "C" fn find(
-    c: *mut c_void,
-    _: *mut c_void,
-    _: *mut c_void,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn find(c: *mut c_void, _: *mut c_void, _: *mut c_void, out: *mut *mut c_void) -> i32 {
     unsafe {
         let c = ctx(c);
         let s = c.hit(Event::Find);
@@ -388,20 +366,12 @@ unsafe extern "C" fn find(
 }
 unsafe extern "C" fn cast(o: *mut c_void, kind: i32, out: *mut *mut c_void) -> i32 {
     unsafe {
-        *out = if !o.is_null() && obj(o).kind & (1 << kind) != 0 {
-            o
-        } else {
-            null_mut()
-        };
+        *out = if !o.is_null() && obj(o).kind & (1 << kind) != 0 { o } else { null_mut() };
         0
     }
 }
 unsafe extern "C" fn assert_replacement(supplied: *mut c_void, o: *mut c_void) -> i32 {
-    if supplied.is_null() || supplied == o {
-        0
-    } else {
-        53
-    }
+    if supplied.is_null() || supplied == o { 0 } else { 53 }
 }
 unsafe extern "C" fn replacing(c: *mut c_void, o: *mut c_void) -> i32 {
     unsafe {
@@ -460,13 +430,8 @@ unsafe extern "C" fn init_properties(
         if status != 0 {
             return status;
         }
-        ctx(c).init_observation = Some((
-            obj(o).index(),
-            obj(o).flags(),
-            obj(o).name(),
-            obj(o).outer(),
-            template,
-        ));
+        ctx(c).init_observation =
+            Some((obj(o).index(), obj(o).flags(), obj(o).name(), obj(o).outer(), template));
         obj(o).set_class_flags(0x200);
         obj(o).set_constructor(Some(checked_constructor::<22>));
         obj(o).set_within(null_mut());
@@ -476,8 +441,7 @@ unsafe extern "C" fn init_properties(
         obj(o).set_cpp(0);
         obj(o).set_mask(1);
         if ctx(c).reenter_init {
-            let mut nested =
-                Context::new(ctx(c).reenter_class, ctx(c).outer, ctx(c).reenter_object);
+            let mut nested = Context::new(ctx(c).reenter_class, ctx(c).outer, ctx(c).reenter_object);
             nested.found = nested.object;
             let request = nested.request();
             let result = allocate(nested.ptr(), &request, &SERVICES);
@@ -600,15 +564,13 @@ unsafe extern "C" fn checked_constructor<const EFFECT: u32>(o: *mut c_void) -> i
         // The allocation bridge supplies a context only for this invocation.
         obj(o).callback_context = null_mut();
         obj(o).constructor_effect = EFFECT;
-        ctx(c).ctor_seen_published =
-            obj(o).index() != -1 && ctx(c).depth == 0 && ctx(c).construct_depth == 1;
+        ctx(c).ctor_seen_published = obj(o).index() != -1 && ctx(c).depth == 0 && ctx(c).construct_depth == 1;
         let status = ctx(c).hit(Event::Constructor(EFFECT));
         if status != 0 {
             return status;
         }
         if ctx(c).reenter_constructor {
-            let mut nested =
-                Context::new(ctx(c).reenter_class, ctx(c).outer, ctx(c).reenter_object);
+            let mut nested = Context::new(ctx(c).reenter_class, ctx(c).outer, ctx(c).reenter_object);
             let request = nested.request();
             let result = construct(nested.ptr(), &request, &CONSTRUCTION);
             ctx(c).nested = Some(result);
@@ -616,11 +578,8 @@ unsafe extern "C" fn checked_constructor<const EFFECT: u32>(o: *mut c_void) -> i
         0
     }
 }
-static CONSTRUCTION: Hp2ObjectConstructionServices = Hp2ObjectConstructionServices {
-    assert_error,
-    with_tag: construct_scope,
-    allocate: construct_allocate,
-};
+static CONSTRUCTION: Hp2ObjectConstructionServices =
+    Hp2ObjectConstructionServices { assert_error, with_tag: construct_scope, allocate: construct_allocate };
 
 fn fixture() -> (Box<Object>, Box<Object>, Box<Object>, Context) {
     let mut class = Object::new();
@@ -646,11 +605,7 @@ fn before(c: &Context, first: Event, second: Event) {
     );
 }
 
-fn invoke_saved(
-    constructor: Option<Hp2ClassConstructor>,
-    object: &mut Object,
-    context: &mut Context,
-) -> i32 {
+fn invoke_saved(constructor: Option<Hp2ClassConstructor>, object: &mut Object, context: &mut Context) -> i32 {
     object.callback_context = context.ptr();
     let result = unsafe { constructor.unwrap()(object.ptr()) };
     object.callback_context = null_mut();
@@ -790,10 +745,7 @@ fn supplied_storage_skips_allocator_but_not_initialization_or_publication() {
     let mut request = c.request();
     request.supplied = object.ptr();
     request.in_template = c.outer;
-    assert_eq!(
-        unsafe { allocate(c.ptr(), &request, &SERVICES) },
-        Ok(object.ptr())
-    );
+    assert_eq!(unsafe { allocate(c.ptr(), &request, &SERVICES) }, Ok(object.ptr()));
     assert!(!c.events.iter().any(|e| matches!(e, Event::Allocate(_))));
     assert_eq!(c.init_observation, Some((-1, 4, 7, c.outer, c.outer)));
     assert_eq!(object.index(), 42);
@@ -815,10 +767,7 @@ fn replacement_retains_address_index_live_keep_flags_and_class_snapshot() {
     c.add_class_flags = Some(CLASS_PER_OBJECT_CONFIG);
     let mut request = c.request();
     request.flags = 0;
-    assert_eq!(
-        unsafe { allocate(c.ptr(), &request, &SERVICES) },
-        Ok(object.ptr())
-    );
+    assert_eq!(unsafe { allocate(c.ptr(), &request, &SERVICES) }, Ok(object.ptr()));
     assert_eq!(object.index(), 9);
     assert_eq!(object.flags(), RF_KEEP | RF_TRANSIENT);
     assert_eq!(object.within(), c.outer);
@@ -854,10 +803,7 @@ fn bool_property_snapshot_is_restored_after_configuration() {
     assert_eq!((index, offset), (9, 0));
     assert_eq!(invoke_saved(configured_constructor, &mut object, &mut c), 0);
     assert_eq!(object.constructor_effect, 22);
-    assert_eq!(
-        (object.offset(), object.cpp(), object.mask()),
-        (83, 1, 0x80000000)
-    );
+    assert_eq!((object.offset(), object.cpp(), object.mask()), (83, 1, 0x80000000));
     assert_eq!(invoke_saved(object.constructor(), &mut object, &mut c), 0);
     assert_eq!(object.constructor_effect, 33);
 }
@@ -896,27 +842,14 @@ fn destruction_and_reservation_errors_preserve_partial_state_and_close_tag() {
 
 #[test]
 fn initialization_publication_validity_and_config_failures_stop_at_visible_boundary() {
-    for fail in [
-        Event::Init,
-        Event::Add(9),
-        Event::Valid,
-        Event::Config,
-        Event::Localized,
-    ] {
+    for fail in [Event::Init, Event::Add(9), Event::Valid, Event::Config, Event::Localized] {
         let (mut class, _outer, mut object, mut c) = fixture();
         class.set_class_flags(CLASS_PER_OBJECT_CONFIG);
         object.kind = 6;
         c.found = object.ptr();
         c.fail = Some(fail.clone());
         assert_eq!(run(&mut c), Err(71));
-        assert_eq!(
-            object.index(),
-            if matches!(fail, Event::Init | Event::Add(_)) {
-                -1
-            } else {
-                9
-            }
-        );
+        assert_eq!(object.index(), if matches!(fail, Event::Init | Event::Add(_)) { -1 } else { 9 });
         if fail != Event::Init {
             assert_eq!((object.offset(), object.cpp(), object.mask()), (0, 0, 1));
         }
@@ -953,10 +886,7 @@ fn initialization_can_reenter_without_overwriting_outer_replacement_snapshot() {
     assert_eq!(object.constructor_effect, 71);
     assert_eq!(object.index(), 9);
     assert_eq!(nested_object.index(), 3);
-    assert_eq!(
-        invoke_saved(nested_object.constructor(), &mut nested_object, &mut c),
-        0
-    );
+    assert_eq!(invoke_saved(nested_object.constructor(), &mut nested_object, &mut c), 0);
     assert_eq!(nested_object.constructor_effect, 33);
 }
 
@@ -966,10 +896,7 @@ fn constructor_runs_only_for_published_success_under_outer_tag() {
     class.set_constructor(Some(checked_constructor::<11>));
     c.add_constructor = Some(checked_constructor::<88>);
     let request = c.request();
-    assert_eq!(
-        unsafe { construct(c.ptr(), &request, &CONSTRUCTION) },
-        Ok(c.object)
-    );
+    assert_eq!(unsafe { construct(c.ptr(), &request, &CONSTRUCTION) }, Ok(c.object));
     assert!(c.ctor_seen_published);
     assert_eq!(object.constructor_effect, 88);
     before(&c, Event::Leave, Event::Constructor(88));
@@ -977,10 +904,7 @@ fn constructor_runs_only_for_published_success_under_outer_tag() {
     assert_eq!((c.depth, c.construct_depth), (0, 0));
     c.events.clear();
     class.set_class_flags(CLASS_ABSTRACT);
-    assert_eq!(
-        unsafe { construct(c.ptr(), &request, &CONSTRUCTION) },
-        Ok(null_mut())
-    );
+    assert_eq!(unsafe { construct(c.ptr(), &request, &CONSTRUCTION) }, Ok(null_mut()));
     assert!(!c.events.iter().any(|e| matches!(e, Event::Constructor(_))));
     assert_eq!(c.events.last(), Some(&Event::ConstructLeave));
 }
@@ -991,29 +915,20 @@ fn constructor_failure_retains_publication_and_unwinds_both_tag_boundaries() {
     class.set_constructor(Some(checked_constructor::<88>));
     c.fail = Some(Event::Constructor(88));
     let request = c.request();
-    assert_eq!(
-        unsafe { construct(c.ptr(), &request, &CONSTRUCTION) },
-        Err(71)
-    );
+    assert_eq!(unsafe { construct(c.ptr(), &request, &CONSTRUCTION) }, Err(71));
     assert_eq!(object.index(), 42);
     assert_eq!(object.constructor_effect, 88);
     assert_eq!((c.depth, c.construct_depth), (0, 0));
     assert_eq!(c.events.last(), Some(&Event::ConstructLeave));
     c.events.clear();
     c.fail = Some(Event::Init);
-    assert_eq!(
-        unsafe { construct(c.ptr(), &request, &CONSTRUCTION) },
-        Err(71)
-    );
+    assert_eq!(unsafe { construct(c.ptr(), &request, &CONSTRUCTION) }, Err(71));
     assert_eq!(object.index(), -1);
     assert!(!c.events.iter().any(|e| matches!(e, Event::Constructor(_))));
     before(&c, Event::Leave, Event::ConstructLeave);
     c.events.clear();
     c.fail = None;
-    assert_eq!(
-        unsafe { construct(c.ptr(), &request, &CONSTRUCTION) },
-        Ok(object.ptr())
-    );
+    assert_eq!(unsafe { construct(c.ptr(), &request, &CONSTRUCTION) }, Ok(object.ptr()));
     assert_eq!(object.index(), 42);
     assert_eq!(object.constructor_effect, 88);
     assert!(c.ctor_seen_published);
@@ -1054,16 +969,10 @@ fn checked_constructor_can_reenter_with_independent_published_objects() {
     c.reenter_class = nested_class.ptr();
     c.reenter_object = nested_object.ptr();
     let request = c.request();
-    assert_eq!(
-        unsafe { construct(c.ptr(), &request, &CONSTRUCTION) },
-        Ok(c.object)
-    );
+    assert_eq!(unsafe { construct(c.ptr(), &request, &CONSTRUCTION) }, Ok(c.object));
     assert_eq!(c.nested, Some(Ok(nested_object.ptr())));
     assert_eq!((object.index(), nested_object.index()), (42, 42));
-    assert_eq!(
-        (object.constructor_effect, nested_object.constructor_effect),
-        (11, 33)
-    );
+    assert_eq!((object.constructor_effect, nested_object.constructor_effect), (11, 33));
     assert!(c.ctor_seen_published);
     assert_eq!((c.depth, c.construct_depth), (0, 0));
     assert!(object.callback_context.is_null());

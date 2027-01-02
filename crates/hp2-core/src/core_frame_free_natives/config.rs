@@ -7,7 +7,9 @@ use hp2_abi::engine::generated::{TArrayRaw, UClass, UObject, UProperty};
 
 /// `SaveConfig()`.
 pub(super) unsafe fn save_config(
-    access: CoreAccess<'_>, object: *mut UObject, _call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    _call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     // SAFETY: the receiver is a live canonical object.
     unsafe { access.save_config(object, crate::object_config::CPF_CONFIG_FLAG, None) }
@@ -15,7 +17,9 @@ pub(super) unsafe fn save_config(
 
 /// `StaticSaveConfig()`: saves the receiver class's default object.
 pub(super) unsafe fn static_save_config(
-    access: CoreAccess<'_>, object: *mut UObject, _call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    _call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     // SAFETY: the receiver is a live canonical object whose class has defaults.
     unsafe {
@@ -27,7 +31,9 @@ pub(super) unsafe fn static_save_config(
 
 /// `Localize(Section, Key, Package)`.
 pub(super) unsafe fn localize(
-    access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let section = call.string(ARG0, 0)?;
     let key = call.string(ARG1, 0)?;
@@ -38,14 +44,18 @@ pub(super) unsafe fn localize(
 
 /// `GetLanguage()`.
 pub(super) unsafe fn language(
-    access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     call.set_string(RETURN, 0, &access.language_text()?)
 }
 
 /// Finds the receiver class's property named `name`, or null.
 unsafe fn property_named(
-    access: CoreAccess<'_>, object: *mut UObject, name: &[u32],
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    name: &[u32],
 ) -> RuntimeResult<(*mut UClass, *mut UProperty)> {
     let name = access.find_name(name)?;
     // SAFETY: the receiver is a live canonical object.
@@ -58,7 +68,9 @@ unsafe fn property_named(
 
 /// `GetPropertyText(PropName)`: an unknown property is the empty string.
 pub(super) unsafe fn get_property_text(
-    access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let name = call.string(ARG0, 0)?;
     // SAFETY: as in `property_named`; the defaults and property belong to the receiver's class.
@@ -75,7 +87,9 @@ pub(super) unsafe fn get_property_text(
 
 /// `SetPropertyText(PropName, PropValue)`: an unknown property is ignored.
 pub(super) unsafe fn set_property_text(
-    access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let name = call.string(ARG0, 0)?;
     let value = call.string(ARG1, 0)?;
@@ -93,7 +107,9 @@ pub(super) unsafe fn set_property_text(
 
 /// `DynamicLoadObject(ObjectName, ObjectClass, opt MayFail)`.
 pub(super) unsafe fn dynamic_load_object(
-    access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     const LOAD_NO_WARN: u32 = 0x0002;
     const LOAD_QUIET: u32 = 0x2000;
@@ -110,7 +126,9 @@ pub(super) unsafe fn dynamic_load_object(
 
 /// `Commandlet.Main(Parms) -> Int`.
 pub(super) unsafe fn commandlet_main(
-    access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let slot = call.value_address(CallValue::Argument(0), 0)?;
     if slot.field.kind != "Core.StrProperty" || slot.extent != size_of::<TArrayRaw>() {
@@ -118,6 +136,8 @@ pub(super) unsafe fn commandlet_main(
     }
     // SAFETY: the bridge-owned FString copy is live for the call; the callee swaps it out and
     // back, so the owner's release sees the (possibly mutated) header.
-    let returned = unsafe { crate::core_vm::commandlet_main_owned(access, object, &mut *slot.address.cast::<TArrayRaw>())? };
+    let returned = unsafe {
+        crate::core_vm::commandlet_main_owned(access, object, &mut *slot.address.cast::<TArrayRaw>())?
+    };
     call.set_int(RETURN, 0, returned)
 }

@@ -122,11 +122,7 @@ unsafe extern "C" fn scratch(c: *mut c_void, count: i32, out: *mut *mut u8) -> i
 }
 unsafe extern "C" fn binary(c: *mut c_void, count: i32, resize: i32, out: *mut *mut u8) -> i32 {
     let h = unsafe { &mut *c.cast::<Host>() };
-    let status = h.event(if resize != 0 {
-        "binary_set"
-    } else {
-        "binary_data"
-    });
+    let status = h.event(if resize != 0 { "binary_set" } else { "binary_data" });
     h.counts.push(count);
     if status != 0 {
         return status;
@@ -186,54 +182,27 @@ fn ansi_preserves_all_bytes_embedded_nuls_and_does_not_decode_utf8() {
     assert_eq!(h.text, expected);
     assert_eq!(h.counts, [258, 256, 257]);
     assert_eq!(&h.scratch[256..], &[0, 0]);
-    assert_eq!(
-        h.events,
-        [
-            "reader",
-            "size",
-            "scratch",
-            "serialize",
-            "error",
-            "close",
-            "destroy",
-            "text"
-        ]
-    );
+    assert_eq!(h.events, ["reader", "size", "scratch", "serialize", "error", "close", "destroy", "text"]);
     let mut h = Host::new(&[0xef, 0xbb, 0xbf, 0xc3, 0xa9]);
     assert_eq!(h.load_text(), Ok(1));
     assert_eq!(h.text, [0xef, 0xbb, 0xbf, 0xc3, 0xa9, 0]);
 }
 
 fn utf16(little: bool, units: &[u16]) -> Vec<u8> {
-    let mut bytes = if little {
-        vec![0xff, 0xfe]
-    } else {
-        vec![0xfe, 0xff]
-    };
+    let mut bytes = if little { vec![0xff, 0xfe] } else { vec![0xfe, 0xff] };
     for &unit in units {
-        bytes.extend(if little {
-            unit.to_le_bytes()
-        } else {
-            unit.to_be_bytes()
-        });
+        bytes.extend(if little { unit.to_le_bytes() } else { unit.to_be_bytes() });
     }
     bytes
 }
 
 #[test]
 fn utf16_both_endians_scalar_boundaries_and_embedded_nuls() {
-    let units = [
-        0, 0xff, 0x100, 0xd7ff, 0xe000, 0xffff, 0xd800, 0xdc00, 0xdbff, 0xdfff, 0x41,
-    ];
+    let units = [0, 0xff, 0x100, 0xd7ff, 0xe000, 0xffff, 0xd800, 0xdc00, 0xdbff, 0xdfff, 0x41];
     for little in [true, false] {
         let mut h = Host::new(&utf16(little, &units));
         assert_eq!(h.load_text(), Ok(1));
-        assert_eq!(
-            h.text,
-            [
-                0, 0xff, 0x100, 0xd7ff, 0xe000, 0xffff, 0x10000, 0x10ffff, 0x41, 0
-            ]
-        );
+        assert_eq!(h.text, [0, 0xff, 0x100, 0xd7ff, 0xe000, 0xffff, 0x10000, 0x10ffff, 0x41, 0]);
         assert_eq!(h.counts.last(), Some(&10));
     }
 }
@@ -290,18 +259,7 @@ fn text_load_size_and_archive_failures_preserve_output() {
         h.closed = closed;
         assert_eq!(h.load_text(), Ok(0));
         assert_eq!(h.text, [77, 0]);
-        assert_eq!(
-            h.events,
-            [
-                "reader",
-                "size",
-                "scratch",
-                "serialize",
-                "error",
-                "close",
-                "destroy"
-            ]
-        );
+        assert_eq!(h.events, ["reader", "size", "scratch", "serialize", "error", "close", "destroy"]);
     }
 }
 
@@ -311,31 +269,13 @@ fn saves_ansi_through_ff_without_bom_and_unicode_as_utf16_le() {
     let mut h = Host::new(&[]);
     assert_eq!(h.save_text(&text), Ok(1));
     assert_eq!(h.written, (0..=255).collect::<Vec<u8>>());
-    assert_eq!(
-        h.events,
-        [
-            "scratch",
-            "writer",
-            "serialize",
-            "error",
-            "close",
-            "destroy"
-        ]
-    );
+    assert_eq!(h.events, ["scratch", "writer", "serialize", "error", "close", "destroy"]);
     assert_eq!(h.counts, [256, 256]);
     let mut h = Host::new(&[]);
-    assert_eq!(
-        h.save_text(&[0x41, 0, 0x100, 0xd7ff, 0xe000, 0xffff, 0x10000, 0x10ffff]),
-        Ok(1)
-    );
+    assert_eq!(h.save_text(&[0x41, 0, 0x100, 0xd7ff, 0xe000, 0xffff, 0x10000, 0x10ffff]), Ok(1));
     assert_eq!(
         h.written,
-        utf16(
-            true,
-            &[
-                0x41, 0, 0x100, 0xd7ff, 0xe000, 0xffff, 0xd800, 0xdc00, 0xdbff, 0xdfff
-            ]
-        )
+        utf16(true, &[0x41, 0, 0x100, 0xd7ff, 0xe000, 0xffff, 0xd800, 0xdc00, 0xdbff, 0xdfff])
     );
 }
 
@@ -363,18 +303,7 @@ fn text_save_closes_and_destroys_before_deleting_on_either_error() {
         h.error = error;
         h.closed = closed;
         assert_eq!(h.save_text(&[65]), Ok(0));
-        assert_eq!(
-            h.events,
-            [
-                "scratch",
-                "writer",
-                "serialize",
-                "error",
-                "close",
-                "destroy",
-                "delete"
-            ]
-        );
+        assert_eq!(h.events, ["scratch", "writer", "serialize", "error", "close", "destroy", "delete"]);
     }
     let mut h = Host::new(&[]);
     h.closed = 7;
@@ -414,17 +343,7 @@ fn binary_legacy_load_ignores_error_and_returns_raw_close_while_save_only_destro
     h.closed = 7;
     assert_eq!(h.load_binary(), Ok(7));
     assert_eq!(h.binary, [1, 0, 0xff]);
-    assert_eq!(
-        h.events,
-        [
-            "reader",
-            "size",
-            "binary_set",
-            "serialize",
-            "close",
-            "destroy"
-        ]
-    );
+    assert_eq!(h.events, ["reader", "size", "binary_set", "serialize", "close", "destroy"]);
     let mut h = Host::new(&[1]);
     h.closed = 0;
     assert_eq!(h.load_binary(), Ok(0));
@@ -476,11 +395,7 @@ fn every_native_exception_status_stops_policy_without_followup_callbacks() {
         for index in 0..baseline.events.len() {
             let mut h = Host::new(&[65]);
             h.fail_at = Some(index);
-            assert_eq!(
-                run(&mut h),
-                Err(73),
-                "operation {operation} callback {index}"
-            );
+            assert_eq!(run(&mut h), Err(73), "operation {operation} callback {index}");
             assert_eq!(h.events, baseline.events[..=index]);
         }
     }
@@ -510,9 +425,6 @@ fn conversion_services_are_used_only_for_their_native_codepoint_paths() {
     assert_eq!(unsafe { load_string(&services, h.context()) }, Ok(1));
     assert_eq!(h.text, [0x42, 0x10000, 0]);
     let mut h = Host::new(&[]);
-    assert_eq!(
-        unsafe { save_string(&services, h.context(), [0xff].as_ptr(), 1) },
-        Ok(1)
-    );
+    assert_eq!(unsafe { save_string(&services, h.context(), [0xff].as_ptr(), 1) }, Ok(1));
     assert_eq!(h.written, [0x7f]);
 }

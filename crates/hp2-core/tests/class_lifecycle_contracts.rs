@@ -1,12 +1,14 @@
 //! Pure raw-storage policy contracts, not fabricated live C++ objects. The SDK
 //! consumer separately covers actual UClass construction and typed destruction.
-use hp2_abi::engine::generated::{FDependency, TArrayRaw, UClass, UField, UObject, UState, UStruct, UTextBuffer};
+use hp2_abi::engine::generated::{
+    FDependency, TArrayRaw, UClass, UField, UObject, UState, UStruct, UTextBuffer,
+};
+use hp2_core::core_records::ClassRecord;
 use hp2_core::{
     array_storage::Hp2ArrayServices,
     class_lifecycle::{self as lifecycle, Hp2ClassLifecycleServices},
     class_residue,
 };
-use hp2_core::core_records::ClassRecord;
 use std::{
     cell::Cell,
     ffi::c_void,
@@ -20,18 +22,30 @@ thread_local! { static ACTIVE: Cell<*mut Host> = const { Cell::new(ptr::null_mut
 // Keep callback addresses stable without moving or reborrowing Box pointees.
 struct Stable<T: ?Sized>(*mut T);
 impl<T: ?Sized> Stable<T> {
-    fn from_box(value: Box<T>) -> Self { Self(Box::into_raw(value)) }
-    fn pointer(&self) -> *mut T { self.0 }
+    fn from_box(value: Box<T>) -> Self {
+        Self(Box::into_raw(value))
+    }
+    fn pointer(&self) -> *mut T {
+        self.0
+    }
 }
 impl<T: ?Sized> std::ops::Deref for Stable<T> {
     type Target = T;
-    fn deref(&self) -> &T { unsafe { &*self.0 } }
+    fn deref(&self) -> &T {
+        unsafe { &*self.0 }
+    }
 }
 impl<T: ?Sized> std::ops::DerefMut for Stable<T> {
-    fn deref_mut(&mut self) -> &mut T { unsafe { &mut *self.0 } }
+    fn deref_mut(&mut self) -> &mut T {
+        unsafe { &mut *self.0 }
+    }
 }
 impl<T: ?Sized> Drop for Stable<T> {
-    fn drop(&mut self) { unsafe { drop(Box::from_raw(self.0)); } }
+    fn drop(&mut self) {
+        unsafe {
+            drop(Box::from_raw(self.0));
+        }
+    }
 }
 struct Host {
     class: *mut UClass,
@@ -64,9 +78,8 @@ impl Fixture {
         let parent = Stable::from_box(Box::new(unsafe { std::mem::zeroed::<UClass>() }));
         let text = Stable::from_box(vec![b'x', 0, 0, 0, 0, 0, 0, 0].into_boxed_slice());
         unsafe {
-            (*class.pointer().cast::<ClassRecord>()).default_prop_text = TArrayRaw {
-                data: text.pointer().cast(), num: 2, max: 2,
-            };
+            (*class.pointer().cast::<ClassRecord>()).default_prop_text =
+                TArrayRaw { data: text.pointer().cast(), num: 2, max: 2 };
         }
         let host = Stable::from_box(Box::new(Host {
             class: class.pointer(),
@@ -87,31 +100,18 @@ impl Fixture {
             exit_mutates_defaults: false,
         }));
         let previous = ACTIVE.with(|active| active.replace(host.pointer()));
-        Self {
-            class,
-            parent,
-            host,
-            previous,
-        }
+        Self { class, parent, host, previous }
     }
     fn default_text(&self) -> TArrayRaw {
         unsafe { (*self.class.pointer().cast::<ClassRecord>()).default_prop_text }
     }
     fn arrays(&mut self) -> Hp2ArrayServices {
-        Hp2ArrayServices {
-            context: self.host.pointer().cast(),
-            realloc,
-            checked_int_size,
-            free,
-        }
+        Hp2ArrayServices { context: self.host.pointer().cast(), realloc, checked_int_size, free }
     }
     fn seed(&mut self, parent: bool, bytes: &[u8]) {
         let block = Stable::from_box(bytes.to_vec().into_boxed_slice());
-        let array = TArrayRaw {
-            data: block.pointer().cast(),
-            num: bytes.len() as i32,
-            max: bytes.len() as i32,
-        };
+        let array =
+            TArrayRaw { data: block.pointer().cast(), num: bytes.len() as i32, max: bytes.len() as i32 };
         self.host.blocks.push(block);
         if parent {
             self.parent.defaults = array;
@@ -166,15 +166,13 @@ unsafe extern "C" fn realloc(
             .iter()
             .find(|b| b.pointer().cast::<c_void>() == a.data)
             .map_or(0, |b| b.pointer().len());
-        let committed = TArrayRaw {
-            num: a.num.min(old_len as i32),
-            ..a
-        };
+        let committed = TArrayRaw { num: a.num.min(old_len as i32), ..a };
         (*h).prefixes.push((a.num, a.max, bytes(committed)));
         if (*h).allocations == (*h).mutate_allocation
-            && let Some(mutate) = (*h).mutate.take() {
-                mutate(h);
-            }
+            && let Some(mutate) = (*h).mutate.take()
+        {
+            mutate(h);
+        }
         if (*h).allocations == (*h).fail_allocation {
             return 81;
         }
@@ -183,11 +181,7 @@ unsafe extern "C" fn realloc(
             return 0;
         }
         let block = Stable::from_box(vec![0xa5; size].into_boxed_slice());
-        if let Some(old) = (*h)
-            .blocks
-            .iter()
-            .find(|b| b.pointer().cast::<c_void>() == data)
-        {
+        if let Some(old) = (*h).blocks.iter().find(|b| b.pointer().cast::<c_void>() == data) {
             let n = old.pointer().len().min(size);
             ptr::copy_nonoverlapping(old.pointer().cast::<u8>(), block.pointer().cast::<u8>(), n);
         }
@@ -223,12 +217,7 @@ unsafe extern "C" fn exit_properties(data: P, class: P) -> i32 {
         (*h).exited = bytes((*c).defaults);
         if (*h).exit_mutates_defaults {
             (*c).properties_size = 3;
-            let arrays = Hp2ArrayServices {
-                context: h.cast(),
-                realloc,
-                checked_int_size,
-                free,
-            };
+            let arrays = Hp2ArrayServices { context: h.cast(), realloc, checked_int_size, free };
             lifecycle::reset_defaults(c, arrays).unwrap();
             (*c).defaults.data.cast::<u8>().write(29);
         }
@@ -247,11 +236,7 @@ unsafe extern "C" fn super_destroy(class: P) -> i32 {
         0
     })
 }
-const LEAVES: Hp2ClassLifecycleServices = Hp2ClassLifecycleServices {
-    bind,
-    exit_properties,
-    super_destroy,
-};
+const LEAVES: Hp2ClassLifecycleServices = Hp2ClassLifecycleServices { bind, exit_properties, super_destroy };
 
 #[test]
 fn instance_initialization_changes_only_within_and_crc() {
@@ -291,10 +276,7 @@ fn reset_reloads_size_after_reentry_and_does_not_initialize_header() {
     assert_eq!(f.class.defaults.max, 40);
     assert_eq!(unsafe { bytes(f.class.defaults) }, [0xa5; 6]);
     assert_eq!(f.class.class_crc, 0x1234);
-    assert_eq!(
-        &f.host.prefixes[..2],
-        &[(0, 2, vec![]), (6, 40, vec![0xa5; 2])]
-    );
+    assert_eq!(&f.host.prefixes[..2], &[(0, 2, vec![]), (6, 40, vec![0xa5; 2])]);
 }
 
 #[test]
@@ -354,11 +336,7 @@ fn inheritance_reloads_source_after_growth_and_preserves_committed_prefix() {
     unsafe fn grow_source(h: *mut Host) {
         unsafe {
             let block = Stable::from_box(vec![10, 20, 30, 40, 50].into_boxed_slice());
-            (*(*h).parent).defaults = TArrayRaw {
-                data: block.pointer().cast(),
-                num: 5,
-                max: 5,
-            };
+            (*(*h).parent).defaults = TArrayRaw { data: block.pointer().cast(), num: 5, max: 5 };
             (*h).blocks.push(block);
             // The assignment's source identity is already selected.
             (*(*h).class).super_field = ptr::null_mut();
@@ -392,10 +370,7 @@ fn inheritance_growth_failure_leaves_exact_constructed_prefix_and_recovers() {
     assert_eq!(f.inherit(), Err(81));
     assert_eq!(f.class.defaults.num, 3);
     assert_eq!(f.class.defaults.max, 36);
-    assert_eq!(
-        unsafe { std::slice::from_raw_parts(f.class.defaults.data.cast::<u8>(), 2) },
-        [1, 2]
-    );
+    assert_eq!(unsafe { std::slice::from_raw_parts(f.class.defaults.data.cast::<u8>(), 2) }, [1, 2]);
     assert!(f.host.bound.is_empty());
     f.host.fail_allocation = 0;
     f.inherit().unwrap();
@@ -429,10 +404,7 @@ fn inheritance_reloads_both_buffers_and_live_counts_after_placement_allocation()
     f.inherit().unwrap();
     assert_eq!(f.class.defaults.num, 1);
     assert_eq!(f.host.bound, [1]);
-    assert_eq!(
-        unsafe { std::slice::from_raw_parts(f.class.defaults.data.cast::<u8>(), 3) },
-        [1, 2, 93]
-    );
+    assert_eq!(unsafe { std::slice::from_raw_parts(f.class.defaults.data.cast::<u8>(), 3) }, [1, 2, 93]);
     assert_eq!(unsafe { bytes(f.parent.defaults) }, [91, 92, 93]);
 }
 
@@ -470,18 +442,11 @@ fn destroy_preserves_error_prefixes_and_allows_cleanup_recovery() {
         let class = &mut *f.class;
         for (array, width) in [
             (&mut class.net_fields, std::mem::size_of::<P>()),
-            (
-                &mut class.dependencies,
-                std::mem::size_of::<hp2_abi::engine::generated::FDependency>(),
-            ),
+            (&mut class.dependencies, std::mem::size_of::<hp2_abi::engine::generated::FDependency>()),
             (&mut class.package_imports, std::mem::size_of::<i32>()),
         ] {
             let block = Stable::from_box(vec![0; width].into_boxed_slice());
-            *array = TArrayRaw {
-                data: block.pointer().cast(),
-                num: 1,
-                max: 1,
-            };
+            *array = TArrayRaw { data: block.pointer().cast(), num: 1, max: 1 };
             f.host.blocks.push(block);
         }
         let original = f.class.defaults.data;
@@ -571,9 +536,7 @@ impl<T> RawMetadata<T> {
     }
 
     fn snapshot(&self) -> Vec<u8> {
-        unsafe {
-            std::slice::from_raw_parts(self.0.as_ptr().cast::<u8>(), size_of::<T>()).to_vec()
-        }
+        unsafe { std::slice::from_raw_parts(self.0.as_ptr().cast::<u8>(), size_of::<T>()).to_vec() }
     }
 }
 
@@ -621,11 +584,7 @@ fn field_forms_preserve_distinct_superclass_and_link_ownership() {
         lifecycle::initialize_field_instance_data(field, field.cast());
         assert_eq!(ptr::addr_of!((*field).super_field).read_unaligned(), field.cast());
     }
-    assert_preserved(
-        &before,
-        &storage.snapshot(),
-        &[(offset_of!(UField, super_field), size_of::<P>())],
-    );
+    assert_preserved(&before, &storage.snapshot(), &[(offset_of!(UField, super_field), size_of::<P>())]);
 }
 
 #[test]
@@ -678,10 +637,8 @@ fn struct_instance_inherits_layout_but_uses_own_root_name_including_self_alias()
         let mut parent_storage = RawMetadata::<UStruct>::new();
         let parent = parent_storage.pointer();
         unsafe {
-            ptr::addr_of_mut!((*structure.cast::<UObject>()).name)
-                .write_unaligned([0x12, 0x34, 0x56, 0x78]);
-            ptr::addr_of_mut!((*parent.cast::<UObject>()).name)
-                .write_unaligned([0xff, 0xee, 0xdd, 0xcc]);
+            ptr::addr_of_mut!((*structure.cast::<UObject>()).name).write_unaligned([0x12, 0x34, 0x56, 0x78]);
+            ptr::addr_of_mut!((*parent.cast::<UObject>()).name).write_unaligned([0xff, 0xee, 0xdd, 0xcc]);
             ptr::addr_of_mut!((*structure).properties_size).write_unaligned(53);
             ptr::addr_of_mut!((*structure).properties_align).write_unaligned(32);
             ptr::addr_of_mut!((*parent).properties_size).write_unaligned(719);
@@ -697,10 +654,7 @@ fn struct_instance_inherits_layout_but_uses_own_root_name_including_self_alias()
             lifecycle::initialize_struct_instance_data(structure, superclass, 8);
             assert_eq!(ptr::addr_of!((*structure).properties_size).read_unaligned(), size);
             assert_eq!(ptr::addr_of!((*structure).properties_align).read_unaligned(), alignment);
-            assert_eq!(
-                ptr::addr_of!((*structure).friendly_name).read_unaligned(),
-                [0x12, 0x34, 0x56, 0x78],
-            );
+            assert_eq!(ptr::addr_of!((*structure).friendly_name).read_unaligned(), [0x12, 0x34, 0x56, 0x78],);
             assert_preserved(
                 &before,
                 &storage.snapshot(),
@@ -750,20 +704,15 @@ unsafe extern "C" fn registration_constructor(object: P) -> i32 {
 fn class_registration_preserves_static_within_and_roundtrips_full_config_pointer() {
     let config_text = [b'S' as u32, b'y' as u32, b's' as u32, 0];
     for native in [false, true] {
-        for config in [
-            config_text.as_ptr(),
-            ptr::without_provenance::<u32>(usize::MAX - 0x1234),
-            ptr::null(),
-        ] {
+        for config in [config_text.as_ptr(), ptr::without_provenance::<u32>(usize::MAX - 0x1234), ptr::null()]
+        {
             let mut storage = RawMetadata::<UClass>::new();
             let class = storage.pointer();
             let mut within_storage = RawMetadata::<UClass>::new();
             let old_within = within_storage.pointer().cast();
             let guid = [0x12345678, 0x90abcdef, 0xfedcba09, 0x87654321];
-            let callback: Option<unsafe extern "C" fn(P) -> i32> =
-                Some(registration_constructor);
-            let (constructor, static_constructor) =
-                if native { (callback, None) } else { (None, callback) };
+            let callback: Option<unsafe extern "C" fn(P) -> i32> = Some(registration_constructor);
+            let (constructor, static_constructor) = if native { (callback, None) } else { (None, callback) };
             unsafe {
                 ptr::addr_of_mut!((*class).class_within).write_unaligned(old_within);
                 ptr::addr_of_mut!((*class).class_guid).write_unaligned(guid);
@@ -788,7 +737,8 @@ fn class_registration_preserves_static_within_and_roundtrips_full_config_pointer
                 );
                 let ordinary = ptr::addr_of!((*class).class_constructor).read_unaligned();
                 let static_slot = ptr::addr_of!((*class).class_static_constructor).read_unaligned();
-                let (selected, inactive) = if native { (ordinary, static_slot) } else { (static_slot, ordinary) };
+                let (selected, inactive) =
+                    if native { (ordinary, static_slot) } else { (static_slot, ordinary) };
                 assert!(inactive.is_null());
                 assert!(!selected.is_null());
                 // Exercise dispatch, not separately reified function addresses:
@@ -798,16 +748,11 @@ fn class_registration_preserves_static_within_and_roundtrips_full_config_pointer
                 assert_eq!(construct((&raw mut object).cast()), -73);
                 assert_eq!(object.object_flags, 0x04000000);
                 assert_eq!(
-                    ptr::addr_of!((*class).class_config_name)
-                        .cast::<*const u32>()
-                        .read_unaligned(),
+                    ptr::addr_of!((*class).class_config_name).cast::<*const u32>().read_unaligned(),
                     config,
                 );
                 if size_of::<P>() == 8 {
-                    assert_eq!(
-                        offset_of!(UClass, class_crc),
-                        offset_of!(UClass, class_config_name) + 4,
-                    );
+                    assert_eq!(offset_of!(UClass, class_crc), offset_of!(UClass, class_config_name) + 4,);
                     let pointer_bytes = (config as usize).to_ne_bytes();
                     assert_eq!(
                         ptr::addr_of!((*class).class_crc).read_unaligned().to_ne_bytes(),
@@ -873,7 +818,9 @@ fn dependency_append_failure_retains_duplicate_updates_and_native_growth_header(
     let block = Stable::from_box(vec![0; size_of::<FDependency>()].into_boxed_slice());
     let original = block.pointer().cast::<FDependency>();
     // SAFETY: one initialized raw dependency in its own allocation.
-    unsafe { original.write_unaligned(FDependency { class: dependency_class, deep: 0, script_text_crc: 9 }); }
+    unsafe {
+        original.write_unaligned(FDependency { class: dependency_class, deep: 0, script_text_crc: 9 });
+    }
     f.class.dependencies = TArrayRaw { data: original.cast(), num: 1, max: 1 };
     f.host.blocks.push(block);
     f.host.fail_allocation = 1;
@@ -893,7 +840,9 @@ fn dependency_append_failure_retains_duplicate_updates_and_native_growth_header(
 fn dependency_append_evaluates_crc_after_allocator_reentry_and_null_class_uses_zero() {
     unsafe fn change_crc(host: *mut Host) {
         // SAFETY: the host owns its parent class and the allocator invokes once.
-        unsafe { (*(*host).parent).class_crc = 0x4321; }
+        unsafe {
+            (*(*host).parent).class_crc = 0x4321;
+        }
     }
     let mut f = Fixture::new();
     f.parent.class_crc = 0x1234;
@@ -961,7 +910,11 @@ fn zero_class_crc_recomputes_empty_or_previously_missing_script_text() {
         assert_eq!(class_residue::get_class_crc(class), 0);
         let mut chars = [b'X' as hp2_core::ansi::Tchar, 0];
         let chars_ptr = chars.as_mut_ptr();
-        ptr::addr_of_mut!((*text_ptr).text).write_unaligned(TArrayRaw { data: chars_ptr.cast(), num: 2, max: 2 });
+        ptr::addr_of_mut!((*text_ptr).text).write_unaligned(TArrayRaw {
+            data: chars_ptr.cast(),
+            num: 2,
+            max: 2,
+        });
         let expected = hp2_core::crc::string_crc(chars_ptr, false);
         assert_eq!(class_residue::get_class_crc(class), expected);
         assert_ne!(expected, 0);

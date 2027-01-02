@@ -27,7 +27,6 @@ pub(crate) fn probe_enabled(name: i32, mask: Option<u64>) -> bool {
     probe_bit(name).is_none_or(|bit| mask.is_none_or(|mask| mask & (1_u64 << bit) != 0))
 }
 
-
 /// cbindgen:prefix-with-name
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -105,14 +104,8 @@ pub enum Hp2ObjectInstanceLeaf {
 #[repr(C)]
 pub struct Hp2ObjectInstanceServices {
     pub context: *mut c_void,
-    pub call: unsafe extern "C" fn(
-        *mut c_void,
-        Hp2ObjectInstanceLeaf,
-        usize,
-        usize,
-        usize,
-        *mut usize,
-    ) -> i32,
+    pub call:
+        unsafe extern "C" fn(*mut c_void, Hp2ObjectInstanceLeaf, usize, usize, usize, *mut usize) -> i32,
 }
 
 struct Native<'a>(&'a Hp2ObjectInstanceServices);
@@ -165,8 +158,7 @@ impl Native<'_> {
                     Ok(crate::object_model::is_a(field, target as *mut std::ffi::c_void))
                 },
                 |struct_| {
-                    self.get(InheritanceSuper, struct_ as usize)
-                        .map(|parent| parent as *mut std::ffi::c_void)
+                    self.get(InheritanceSuper, struct_ as usize).map(|parent| parent as *mut std::ffi::c_void)
                 },
             )?
         };
@@ -201,11 +193,7 @@ impl Native<'_> {
             return Ok(1);
         }
         let frame = self.get(Frame, 0)?;
-        let mask = if frame == 0 {
-            None
-        } else {
-            Some(self.get(ProbeMask, frame)? as u64)
-        };
+        let mask = if frame == 0 { None } else { Some(self.get(ProbeMask, frame)? as u64) };
         Ok(usize::from(probe_enabled(name, mask)))
     }
     fn console_find(&self) -> Result<usize> {
@@ -214,7 +202,6 @@ impl Native<'_> {
     fn console_run(&self) -> Result<usize> {
         console_run_with(&mut NativeConsoleOps(self))
     }
-
 }
 trait ConsoleExecOps {
     type Error;
@@ -225,7 +212,9 @@ trait ConsoleExecOps {
         b: usize,
         c: usize,
     ) -> std::result::Result<usize, Self::Error>;
-    fn cleanup_after_error(&self) -> bool { false }
+    fn cleanup_after_error(&self) -> bool {
+        false
+    }
 }
 
 struct NativeConsoleOps<'native, 'services>(&'native Native<'services>);
@@ -236,7 +225,11 @@ impl ConsoleExecOps for NativeConsoleOps<'_, '_> {
     }
 }
 
-fn console_field<O: ConsoleExecOps>(ops: &mut O, name: i32, global: bool) -> std::result::Result<usize, O::Error> {
+fn console_field<O: ConsoleExecOps>(
+    ops: &mut O,
+    name: i32,
+    global: bool,
+) -> std::result::Result<usize, O::Error> {
     use Hp2ObjectInstanceLeaf::*;
     let frame = ops.call(Frame, 0, 0, 0)?;
     let state = if frame == 0 { 0 } else { ops.call(StateNode, frame, 0, 0)? };
@@ -263,10 +256,16 @@ pub(crate) fn find_state_first<E>(
     find(class, name)
 }
 
-fn console_chain<O: ConsoleExecOps>(ops: &mut O, mut field: usize, name: i32) -> std::result::Result<usize, O::Error> {
+fn console_chain<O: ConsoleExecOps>(
+    ops: &mut O,
+    mut field: usize,
+    name: i32,
+) -> std::result::Result<usize, O::Error> {
     use Hp2ObjectInstanceLeaf::*;
     while field != 0 {
-        if ops.call(NameIndex, field, 0, 0)? as i32 == name { return Ok(field); }
+        if ops.call(NameIndex, field, 0, 0)? as i32 == name {
+            return Ok(field);
+        }
         field = ops.call(HashNext, field, 0, 0)?;
     }
     Ok(0)
@@ -274,19 +273,25 @@ fn console_chain<O: ConsoleExecOps>(ops: &mut O, mut field: usize, name: i32) ->
 
 fn console_find_with<O: ConsoleExecOps>(ops: &mut O) -> std::result::Result<usize, O::Error> {
     use Hp2ObjectInstanceLeaf::*;
-    if ops.call(Scriptable, 0, 0, 0)? == 0 || ops.call(ParseToken, 0, 0, 0)? == 0 { return Ok(0); }
+    if ops.call(Scriptable, 0, 0, 0)? == 0 || ops.call(ParseToken, 0, 0, 0)? == 0 {
+        return Ok(0);
+    }
     let name = ops.call(TokenName, 0, 0, 0)? as i32;
-    if name == 0 { return Ok(0); }
+    if name == 0 {
+        return Ok(0);
+    }
     let field = console_field(ops, name, false)?;
     let function = ops.call(CastFunction, field, 0, 0)?;
-    if function == 0 || ops.call(FunctionFlags, function, 0, 0)? & FUNC_EXEC == 0 { return Ok(0); }
+    if function == 0 || ops.call(FunctionFlags, function, 0, 0)? & FUNC_EXEC == 0 {
+        return Ok(0);
+    }
     Ok(function)
 }
 
 fn console_parameter<O: ConsoleExecOps>(ops: &mut O, property: usize) -> std::result::Result<bool, O::Error> {
     Ok(property != 0
-        && ops.call(Hp2ObjectInstanceLeaf::PropertyFlags, property, 0, 0)?
-            & (CPF_PARM | CPF_RETURN_PARM) == CPF_PARM)
+        && ops.call(Hp2ObjectInstanceLeaf::PropertyFlags, property, 0, 0)? & (CPF_PARM | CPF_RETURN_PARM)
+            == CPF_PARM)
 }
 
 fn console_run_with<O: ConsoleExecOps>(ops: &mut O) -> std::result::Result<usize, O::Error> {
@@ -316,12 +321,13 @@ fn console_run_body<O: ConsoleExecOps>(ops: &mut O) -> std::result::Result<usize
             let executor = ops.call(Executor, 0, 0, 0)?;
             if executor != 0 {
                 let object_property = ops.call(ObjectProperty, property, 0, 0)?;
-                let property_class = if object_property != 0 {
-                    ops.call(PropertyClass, object_property, 0, 0)?
-                } else { 0 };
-                if object_property != 0 && unsafe {
-                    crate::object_model::is_a(executor as *const c_void, property_class as *const c_void)
-                } {
+                let property_class =
+                    if object_property != 0 { ops.call(PropertyClass, object_property, 0, 0)? } else { 0 };
+                if object_property != 0
+                    && unsafe {
+                        crate::object_model::is_a(executor as *const c_void, property_class as *const c_void)
+                    }
+                {
                     ops.call(WriteExecutor, property, executor, 0)?;
                     implicit = true;
                 }
@@ -340,7 +346,9 @@ fn console_run_body<O: ConsoleExecOps>(ops: &mut O) -> std::result::Result<usize
         property = ops.call(PropertiesNext, 0, 0, 0)?;
         count += 1;
     }
-    if !failed { ops.call(ProcessEvent, function, 0, 0)?; }
+    if !failed {
+        ops.call(ProcessEvent, function, 0, 0)?;
+    }
     Ok(1)
 }
 
@@ -371,8 +379,7 @@ impl Native<'_> {
                                 diff_class as *const c_void,
                                 self.get(IteratorStruct, 0)? as *const c_void,
                             )
-                        }
-                    {
+                        } {
                         self.get(DiffData, 0)?
                     } else {
                         0
@@ -387,11 +394,7 @@ impl Native<'_> {
                                 self.get(TagObject, object)?;
                             }
                         }
-                        let log = if self.get(ArrayDim, property)? == 1 {
-                            LogScalar
-                        } else {
-                            LogArray
-                        };
+                        let log = if self.get(ArrayDim, property)? == 1 { LogScalar } else { LogArray };
                         self.call(log, property, index as usize, 0)?;
                     }
                     index += 1;
@@ -432,7 +435,9 @@ pub(crate) fn parse_property_assignments<E>(
     mut import: impl FnMut(usize, &[Tchar]) -> Result<(), E>,
 ) -> Result<(), E> {
     for (property, mut key) in properties {
-        if key.last() == Some(&0) { key.pop(); }
+        if key.last() == Some(&0) {
+            key.pop();
+        }
         key.push(Tchar::from(b'='));
         key.push(0);
         let mut value = [0 as Tchar; 1024];
@@ -509,9 +514,7 @@ pub unsafe fn execute_core_console(
     let mut process_event = |object, function, parameters| unsafe {
         access.execute_event(object, function, parameters, ptr::null_mut())
     };
-    unsafe {
-        execute_core_console_with(access, object, executor, command, output, &mut process_event)
-    }
+    unsafe { execute_core_console_with(access, object, executor, command, output, &mut process_event) }
 }
 
 /// Executes canonical ScriptConsoleExec while allowing source-specific
@@ -558,11 +561,15 @@ pub unsafe fn execute_core_console_with<'access, 'borrow>(
         dispatch: process_event,
     };
     let function = console_find_with(&mut state)?;
-    if function == 0 { return Ok(false); }
+    if function == 0 {
+        return Ok(false);
+    }
     state.function = function as *mut UFunction;
     let parameter_bytes = unsafe { (*state.function).parms_size as usize };
     state.parameter_bytes = parameter_bytes;
-    state.parameters.resize((parameter_bytes + std::mem::size_of::<u128>() - 1) / std::mem::size_of::<u128>(), 0);
+    state
+        .parameters
+        .resize((parameter_bytes + std::mem::size_of::<u128>() - 1) / std::mem::size_of::<u128>(), 0);
     Ok(console_run_with(&mut state)? != 0)
 }
 
@@ -588,7 +595,6 @@ struct CoreConsoleState<'access, 'borrow> {
     ) -> crate::core_access::RuntimeResult<()>,
 }
 
-
 impl CoreConsoleState<'_, '_> {
     fn next_property(&mut self) -> *mut hp2_abi::engine::generated::UProperty {
         use hp2_abi::engine::generated::{UField, UStruct};
@@ -601,13 +607,16 @@ impl CoreConsoleState<'_, '_> {
                 }
                 continue;
             }
-            if self.current_struct.is_null() { return ptr::null_mut(); }
+            if self.current_struct.is_null() {
+                return ptr::null_mut();
+            }
             let structure = self.current_struct;
-            self.current_struct = if unsafe { crate::object_model::is_a(structure.cast(), self.function_class.cast()) } {
-                ptr::null_mut()
-            } else {
-                unsafe { (*structure.cast::<UField>()).super_field.cast::<UStruct>() }
-            };
+            self.current_struct =
+                if unsafe { crate::object_model::is_a(structure.cast(), self.function_class.cast()) } {
+                    ptr::null_mut()
+                } else {
+                    unsafe { (*structure.cast::<UField>()).super_field.cast::<UStruct>() }
+                };
             self.current_property = unsafe { (*structure).children.cast() };
         }
     }
@@ -620,7 +629,9 @@ impl CoreConsoleState<'_, '_> {
         _c: usize,
     ) -> crate::core_access::RuntimeResult<usize> {
         use Hp2ObjectInstanceLeaf as L;
-        use hp2_abi::engine::generated::{FStateFrame, UObject, UFunction, UField, UProperty, UState, UStruct, UObjectProperty};
+        use hp2_abi::engine::generated::{
+            FStateFrame, UField, UFunction, UObject, UObjectProperty, UProperty, UState, UStruct,
+        };
         let value = match operation {
             L::Class => unsafe { (*self.object).class as usize },
             L::Object => self.object as usize,
@@ -634,14 +645,27 @@ impl CoreConsoleState<'_, '_> {
             },
             L::CastFunction => {
                 let field = a as *mut UField;
-                if unsafe { crate::object_model::is_a(field.cast(), self.function_class.cast()) } { a } else { 0 }
+                if unsafe { crate::object_model::is_a(field.cast(), self.function_class.cast()) } {
+                    a
+                } else {
+                    0
+                }
             }
             L::Scriptable => usize::from(self.access.process_mode().is_scriptable),
             L::ParseToken => usize::from(unsafe {
-                crate::tokenize::parse_token(&mut self.command, self.token.as_mut_ptr(), self.token.len() as i32, true)
+                crate::tokenize::parse_token(
+                    &mut self.command,
+                    self.token.as_mut_ptr(),
+                    self.token.len() as i32,
+                    true,
+                )
             }),
             L::TokenName => {
-                let name = self.token.iter().copied().take_while(|&unit| unit != 0)
+                let name = self
+                    .token
+                    .iter()
+                    .copied()
+                    .take_while(|&unit| unit != 0)
                     .map(|unit| char::from_u32(unit as u32).unwrap_or(char::REPLACEMENT_CHARACTER))
                     .collect::<String>();
                 self.access.intern_str(&name, crate::name_owner::FindName::Find)? as usize
@@ -658,43 +682,89 @@ impl CoreConsoleState<'_, '_> {
             L::PropertyFlags => unsafe { (*(a as *mut UProperty)).property_flags as usize },
             L::ObjectProperty => {
                 let field = a as *mut UField;
-                if unsafe { crate::object_model::is_a(field.cast(), self.object_property_class.cast()) } { a } else { 0 }
+                if unsafe { crate::object_model::is_a(field.cast(), self.object_property_class.cast()) } {
+                    a
+                } else {
+                    0
+                }
             }
             L::PropertyClass => unsafe { (*(a as *mut UObjectProperty)).property_class as usize },
             L::WriteExecutor => {
                 let property = a as *mut UProperty;
-                let offset = usize::try_from(unsafe { (*property).offset })
-                    .map_err(|_| crate::core_access::RuntimeError::new("Negative console parameter offset"))?;
+                let offset = usize::try_from(unsafe { (*property).offset }).map_err(|_| {
+                    crate::core_access::RuntimeError::new("Negative console parameter offset")
+                })?;
                 let extent = usize::try_from(unsafe { (*property).element_size })
                     .map_err(|_| crate::core_access::RuntimeError::new("Invalid console parameter size"))?;
-                let end = offset.checked_add(extent).ok_or_else(|| crate::core_access::RuntimeError::new("Console parameter extent overflow"))?;
+                let end = offset.checked_add(extent).ok_or_else(|| {
+                    crate::core_access::RuntimeError::new("Console parameter extent overflow")
+                })?;
                 if end > self.parameter_bytes || extent < std::mem::size_of::<*mut c_void>() {
-                    return Err(crate::core_access::RuntimeError::new("Console executor parameter exceeds reflected frame"));
+                    return Err(crate::core_access::RuntimeError::new(
+                        "Console executor parameter exceeds reflected frame",
+                    ));
                 }
-                unsafe { self.parameters.as_mut_ptr().cast::<u8>().add(offset).cast::<*mut c_void>().write_unaligned(self.executor.cast()); }
+                unsafe {
+                    self.parameters
+                        .as_mut_ptr()
+                        .cast::<u8>()
+                        .add(offset)
+                        .cast::<*mut c_void>()
+                        .write_unaligned(self.executor.cast());
+                }
                 0
             }
-            L::ParseNext => { unsafe { crate::tokenize::parse_next(&mut self.command); } 0 }
+            L::ParseNext => {
+                unsafe {
+                    crate::tokenize::parse_next(&mut self.command);
+                }
+                0
+            }
             L::Import => {
                 let property = a as *mut UProperty;
-                let offset = usize::try_from(unsafe { (*property).offset })
-                    .map_err(|_| crate::core_access::RuntimeError::new("Negative console parameter offset"))?;
+                let offset = usize::try_from(unsafe { (*property).offset }).map_err(|_| {
+                    crate::core_access::RuntimeError::new("Negative console parameter offset")
+                })?;
                 let extent = usize::try_from(unsafe { (*property).element_size })
-                    .ok().and_then(|size| size.checked_mul(unsafe { (*property).array_dim.max(0) as usize }))
-                    .ok_or_else(|| crate::core_access::RuntimeError::new("Invalid console parameter extent"))?;
-                let end = offset.checked_add(extent).ok_or_else(|| crate::core_access::RuntimeError::new("Console parameter extent overflow"))?;
-                if end > self.parameter_bytes { return Err(crate::core_access::RuntimeError::new("Console parameter exceeds reflected frame")); }
+                    .ok()
+                    .and_then(|size| size.checked_mul(unsafe { (*property).array_dim.max(0) as usize }))
+                    .ok_or_else(|| {
+                        crate::core_access::RuntimeError::new("Invalid console parameter extent")
+                    })?;
+                let end = offset.checked_add(extent).ok_or_else(|| {
+                    crate::core_access::RuntimeError::new("Console parameter extent overflow")
+                })?;
+                if end > self.parameter_bytes {
+                    return Err(crate::core_access::RuntimeError::new(
+                        "Console parameter exceeds reflected frame",
+                    ));
+                }
                 let start = self.command;
                 let mut length = 0usize;
-                while unsafe { *start.add(length) } != 0 { length += 1; }
+                while unsafe { *start.add(length) } != 0 {
+                    length += 1;
+                }
                 let input = unsafe { std::slice::from_raw_parts(start.cast::<u32>(), length + 1) };
                 let consumed = unsafe {
-                    self.access.import_console_argument(property, self.parameters.as_mut_ptr().cast::<u8>().add(offset), input)?
+                    self.access.import_console_argument(
+                        property,
+                        self.parameters.as_mut_ptr().cast::<u8>().add(offset),
+                        input,
+                    )?
                 };
-                if consumed == 0 { 0 } else { self.command = unsafe { start.add(consumed) }; 1 }
+                if consumed == 0 {
+                    0
+                } else {
+                    self.command = unsafe { start.add(consumed) };
+                    1
+                }
             }
             L::BadProperty => {
-                let token = self.token.iter().copied().take_while(|&unit| unit != 0)
+                let token = self
+                    .token
+                    .iter()
+                    .copied()
+                    .take_while(|&unit| unit != 0)
                     .map(|unit| char::from_u32(unit as u32).unwrap_or(char::REPLACEMENT_CHARACTER))
                     .collect::<String>();
                 let message_name = self.access.intern_str(&token, crate::name_owner::FindName::Find)?;
@@ -703,24 +773,39 @@ impl CoreConsoleState<'_, '_> {
                 let package = [67, 111, 114, 101];
                 let mut text = self.access.localize_text(&section, &key, Some(&package), None, false)?;
                 let command_name = self.access.name_text(message_name)?;
-                let property_name = self.access.name_text(i32::from_ne_bytes(unsafe { (*(a as *mut UObject)).name }))?;
+                let property_name =
+                    self.access.name_text(i32::from_ne_bytes(unsafe { (*(a as *mut UObject)).name }))?;
                 format_console_error(&mut text, &[&command_name, &property_name]);
                 (self.output)(&text)?;
                 0
             }
             L::ProcessEvent => {
-                (self.dispatch)(self.object, self.function, self.parameters.as_mut_ptr().cast::<u8>().cast())?;
+                (self.dispatch)(
+                    self.object,
+                    self.function,
+                    self.parameters.as_mut_ptr().cast::<u8>().cast(),
+                )?;
                 0
             }
             L::DestroyValue => {
                 let property = a as *mut UProperty;
-                let offset = usize::try_from(unsafe { (*property).offset })
-                    .map_err(|_| crate::core_access::RuntimeError::new("Negative console parameter offset"))?;
+                let offset = usize::try_from(unsafe { (*property).offset }).map_err(|_| {
+                    crate::core_access::RuntimeError::new("Negative console parameter offset")
+                })?;
                 let extent = usize::try_from(unsafe { (*property).element_size })
-                    .ok().and_then(|size| size.checked_mul(unsafe { (*property).array_dim.max(0) as usize }))
-                    .ok_or_else(|| crate::core_access::RuntimeError::new("Invalid console parameter extent"))?;
-                let end = offset.checked_add(extent).ok_or_else(|| crate::core_access::RuntimeError::new("Console parameter extent overflow"))?;
-                if end > self.parameter_bytes { return Err(crate::core_access::RuntimeError::new("Console parameter exceeds reflected frame")); }
+                    .ok()
+                    .and_then(|size| size.checked_mul(unsafe { (*property).array_dim.max(0) as usize }))
+                    .ok_or_else(|| {
+                        crate::core_access::RuntimeError::new("Invalid console parameter extent")
+                    })?;
+                let end = offset.checked_add(extent).ok_or_else(|| {
+                    crate::core_access::RuntimeError::new("Console parameter extent overflow")
+                })?;
+                if end > self.parameter_bytes {
+                    return Err(crate::core_access::RuntimeError::new(
+                        "Console parameter exceeds reflected frame",
+                    ));
+                }
                 unsafe {
                     self.access.property_value(
                         crate::property_value::Hp2ValueOperation::ValueDestroy,
@@ -733,7 +818,9 @@ impl CoreConsoleState<'_, '_> {
                 }
                 0
             }
-            _ => return Err(crate::core_access::RuntimeError::new("Unsupported canonical console operation")),
+            _ => {
+                return Err(crate::core_access::RuntimeError::new("Unsupported canonical console operation"));
+            }
         };
         Ok(value)
     }
@@ -752,7 +839,9 @@ impl ConsoleExecOps for CoreConsoleState<'_, '_> {
         unsafe { self.leaf(operation, a, b, c) }
     }
 
-    fn cleanup_after_error(&self) -> bool { true }
+    fn cleanup_after_error(&self) -> bool {
+        true
+    }
 }
 
 fn format_console_error(format: &mut Vec<u32>, values: &[&[u32]]) {

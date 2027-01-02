@@ -28,7 +28,9 @@ pub(crate) unsafe fn enter_live_recursion() -> i32 {
 /// Must match a preceding common script-event entry on the serialized VM.
 #[inline]
 pub(crate) unsafe fn leave_live_recursion() {
-    unsafe { LIVE_RECURSE -= 1; }
+    unsafe {
+        LIVE_RECURSE -= 1;
+    }
 }
 
 /// # Safety
@@ -56,7 +58,9 @@ pub(crate) unsafe fn step_runaway() -> bool {
 /// Must be serialized; call only after a returning runaway diagnostic.
 #[inline]
 pub(crate) unsafe fn reset_runaway() {
-    unsafe { RUNAWAY = 0; }
+    unsafe {
+        RUNAWAY = 0;
+    }
 }
 
 /// # Safety

@@ -34,17 +34,29 @@ impl Hasher for FastHasher {
         }
     }
     #[inline]
-    fn write_u8(&mut self, value: u8) { self.add(u64::from(value)); }
+    fn write_u8(&mut self, value: u8) {
+        self.add(u64::from(value));
+    }
     #[inline]
-    fn write_u16(&mut self, value: u16) { self.add(u64::from(value)); }
+    fn write_u16(&mut self, value: u16) {
+        self.add(u64::from(value));
+    }
     #[inline]
-    fn write_u32(&mut self, value: u32) { self.add(u64::from(value)); }
+    fn write_u32(&mut self, value: u32) {
+        self.add(u64::from(value));
+    }
     #[inline]
-    fn write_u64(&mut self, value: u64) { self.add(value); }
+    fn write_u64(&mut self, value: u64) {
+        self.add(value);
+    }
     #[inline]
-    fn write_usize(&mut self, value: usize) { self.add(value as u64); }
+    fn write_usize(&mut self, value: usize) {
+        self.add(value as u64);
+    }
     #[inline]
-    fn finish(&self) -> u64 { self.0.rotate_left(26) }
+    fn finish(&self) -> u64 {
+        self.0.rotate_left(26)
+    }
 }
 
 pub type FastBuildHasher = BuildHasherDefault<FastHasher>;

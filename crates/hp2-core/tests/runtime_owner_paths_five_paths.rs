@@ -26,7 +26,10 @@ fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> {
 
 fn fresh_root() -> PathBuf {
     let artifacts = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("HP2_ARTIFACT_DIR"));
-    assert!(artifacts.is_absolute() && artifacts.is_dir(), "artifact dir must be an existing absolute directory");
+    assert!(
+        artifacts.is_absolute() && artifacts.is_dir(),
+        "artifact dir must be an existing absolute directory"
+    );
     let root = artifacts.join(format!("runtime-owner-paths-five_paths-{}", std::process::id()));
     fs::create_dir(&root).expect("fresh fixture root must not already exist");
     fs::canonicalize(root).expect("canonical fixture root")
@@ -80,7 +83,8 @@ fn five_paths_fail_before_save_publication() {
     for (path, content) in &files {
         fs::write(path, content).unwrap();
     }
-    let profile_before: Vec<_> = ["Game.ini", "User.ini"].iter().map(|n| fs::read(profile.join(n)).unwrap()).collect();
+    let profile_before: Vec<_> =
+        ["Game.ini", "User.ini"].iter().map(|n| fs::read(profile.join(n)).unwrap()).collect();
     let base_user_before = fs::read(base.join("User.ini")).unwrap();
 
     // Same order as the game's publisher: base directory, then user directory.
@@ -89,10 +93,7 @@ fn five_paths_fail_before_save_publication() {
     publish(&profile.join(""), unix_identity::set_user_dir);
     let published_user = read_user_dir();
     assert!(published_user.ends_with('/'));
-    assert_eq!(
-        fs::canonicalize(&published_user).unwrap(),
-        fs::canonicalize(&profile).unwrap()
-    );
+    assert_eq!(fs::canonicalize(&published_user).unwrap(), fs::canonicalize(&profile).unwrap());
 
     let owner = CoreOwner::new(CoreOptions {
         content_profile: None,
@@ -105,7 +106,8 @@ fn five_paths_fail_before_save_publication() {
     })
     .expect("Core owner");
     owner.access().set_process_mode(CoreProcessMode { is_client: true, ..CoreProcessMode::default() });
-    let error = owner.access().initialize_application_system().expect_err("five Paths entries must be rejected");
+    let error =
+        owner.access().initialize_application_system().expect_err("five Paths entries must be rejected");
     assert!(error.to_string().contains("Paths did not load from System.ini"), "unexpected error: {error}");
     // The failure happens before save-path policy: no Save directory anywhere.
     assert!(!profile.join("Save").exists() && !base.join("Save").exists());

@@ -41,18 +41,19 @@ pub enum RecordedProperty {
 /// True for a word written by [`EngineLvalueStorage::note`]; such a word is never a pointer.
 #[inline]
 #[must_use]
-pub fn is_note(property: Object) -> bool { property as usize & NOTE_TAG != 0 }
+pub fn is_note(property: Object) -> bool {
+    property as usize & NOTE_TAG != 0
+}
 
 #[cold]
 #[inline(never)]
-fn note_out_of_range() -> ! { panic!("compiled lvalue note does not fit the tagged slot encoding") }
+fn note_out_of_range() -> ! {
+    panic!("compiled lvalue note does not fit the tagged slot encoding")
+}
 
 impl EngineLvalueStorage {
     pub const fn new() -> Self {
-        Self(UnsafeCell::new(LvalueState {
-            property: ptr::null_mut(),
-            address: ptr::null_mut(),
-        }))
+        Self(UnsafeCell::new(LvalueState { property: ptr::null_mut(), address: ptr::null_mut() }))
     }
     pub fn property_slot(&self) -> *mut *mut c_void {
         unsafe { ptr::addr_of_mut!((*self.0.get()).property) }
@@ -65,23 +66,33 @@ impl EngineLvalueStorage {
     pub fn note(&self, name: &'static str) {
         let address = name.as_ptr() as usize;
         let length = name.len();
-        if (address >> NOTE_ADDRESS_BITS) | (length / NOTE_LENGTH_LIMIT) != 0 { note_out_of_range(); }
+        if (address >> NOTE_ADDRESS_BITS) | (length / NOTE_LENGTH_LIMIT) != 0 {
+            note_out_of_range();
+        }
         // The empty name is the interpreter's null property, which is what it stores.
         let word = if length == 0 { 0 } else { NOTE_TAG | (length << NOTE_ADDRESS_BITS) | address };
         // SAFETY: engine-thread-only slot; the word is never dereferenced as a pointer.
-        unsafe { self.property_slot().write(word as *mut c_void); }
+        unsafe {
+            self.property_slot().write(word as *mut c_void);
+        }
     }
     /// The property the slot designates now.
     #[must_use]
     pub fn recorded(&self) -> RecordedProperty {
         // SAFETY: engine-thread-only slot.
         let word = unsafe { self.property_slot().read() };
-        if word.is_null() { return RecordedProperty::Unknown; }
-        if !is_note(word) { return RecordedProperty::Property(word); }
+        if word.is_null() {
+            return RecordedProperty::Unknown;
+        }
+        if !is_note(word) {
+            return RecordedProperty::Property(word);
+        }
         let length = (word as usize >> NOTE_ADDRESS_BITS) & (NOTE_LENGTH_LIMIT - 1);
         let address = word as usize & ((1 << NOTE_ADDRESS_BITS) - 1);
         // SAFETY: `note` packed the address and length of a `&'static str`.
-        RecordedProperty::Name(unsafe { std::str::from_utf8_unchecked(std::slice::from_raw_parts(address as *const u8, length)) })
+        RecordedProperty::Name(unsafe {
+            std::str::from_utf8_unchecked(std::slice::from_raw_parts(address as *const u8, length))
+        })
     }
 }
 
@@ -94,10 +105,8 @@ struct LegacyLvalueStorage(UnsafeCell<LvalueState>);
 // SAFETY: the legacy process singleton is accessed only under the documented
 // engine-thread serialization contract, including synchronous reentry.
 unsafe impl Sync for LegacyLvalueStorage {}
-static LVALUE: LegacyLvalueStorage = LegacyLvalueStorage(UnsafeCell::new(LvalueState {
-    property: ptr::null_mut(),
-    address: ptr::null_mut(),
-}));
+static LVALUE: LegacyLvalueStorage =
+    LegacyLvalueStorage(UnsafeCell::new(LvalueState { property: ptr::null_mut(), address: ptr::null_mut() }));
 fn legacy_property_slot() -> *mut *mut c_void {
     unsafe { ptr::addr_of_mut!((*LVALUE.0.get()).property) }
 }
@@ -113,7 +122,6 @@ pub fn property_slot() -> *mut *mut c_void {
 pub fn address_slot() -> *mut *mut u8 {
     legacy_address_slot()
 }
-
 
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -248,8 +256,7 @@ pub trait VmVariableStorage {
     fn resolve(&self, index: i32) -> std::result::Result<Object, Self::Error>;
     fn field(&self, property: Object, field: Hp2VmVariableField) -> i32;
     fn link(&self, property: Object, link: Hp2VmVariableLink) -> Object;
-    fn dispatch(&self, frame: Object, object: Object, opcode: u8)
-        -> std::result::Result<(), Self::Error>;
+    fn dispatch(&self, frame: Object, object: Object, opcode: u8) -> std::result::Result<(), Self::Error>;
     fn opcode_offset(&self, frame: Object) -> std::result::Result<i32, Self::Error>;
     fn trace(
         &self,
@@ -275,30 +282,36 @@ pub trait VmVariableStorage {
     /// Size the skipped value in the storage owner's ABI without evaluating it.
     /// The legacy service adapter retains its caller-supplied encoded width.
     fn context_result_size(
-        &self, frame: Object, object: Object, receiver_code: *mut u8,
-        result_code: *mut u8, class_context: bool, encoded_size: u8,
+        &self,
+        frame: Object,
+        object: Object,
+        receiver_code: *mut u8,
+        result_code: *mut u8,
+        class_context: bool,
+        encoded_size: u8,
     ) -> std::result::Result<usize, Self::Error>;
     /// Skips a null receiver's iterator body after its call expression was skipped.
     /// Canonical hosts recognize iterator declarations; legacy service adapters
     /// keep their existing cursor policy.
     fn skip_null_iterator(
-        &self, _frame: Object, _result_code: *mut u8,
-    ) -> std::result::Result<(), Self::Error> { Ok(()) }
-    fn default_address(&self, object: Object, offset: i32)
-        -> std::result::Result<*mut u8, Self::Error>;
+        &self,
+        _frame: Object,
+        _result_code: *mut u8,
+    ) -> std::result::Result<(), Self::Error> {
+        Ok(())
+    }
+    fn default_address(&self, object: Object, offset: i32) -> std::result::Result<*mut u8, Self::Error>;
     fn default_object(&self, class: Object) -> std::result::Result<Object, Self::Error>;
     fn array_num(&self, array: Object) -> i32;
     fn array_data(&self, array: Object) -> *mut u8;
-    fn array_add(
-        &self,
-        array: Object,
-        element_size: i32,
-        count: i32,
-    ) -> std::result::Result<(), Self::Error>;
+    fn array_add(&self, array: Object, element_size: i32, count: i32)
+    -> std::result::Result<(), Self::Error>;
     fn struct_outer(&self, property: Object) -> std::result::Result<Object, Self::Error>;
     /// Resolves the aggregate written to scratch, which can inherit the member.
     fn struct_member_parent(
-        &self, _execution: &Hp2VmVariableExecution, property: Object,
+        &self,
+        _execution: &Hp2VmVariableExecution,
+        property: Object,
     ) -> std::result::Result<Object, Self::Error> {
         self.struct_outer(property)
     }
@@ -315,8 +328,7 @@ pub trait VmVariableStorage {
         result: Object,
         run: &mut dyn FnMut(*mut u8, *mut u8) -> std::result::Result<(), Self::Error>,
     ) -> std::result::Result<(), Self::Error>;
-    fn destroy(&self, property: Object, address: *mut u8)
-        -> std::result::Result<(), Self::Error>;
+    fn destroy(&self, property: Object, address: *mut u8) -> std::result::Result<(), Self::Error>;
     fn compare(
         &self,
         structure: Object,
@@ -326,9 +338,13 @@ pub trait VmVariableStorage {
     fn invalid_bool(&self) -> std::result::Result<(), Self::Error>;
     fn assignment_sink(&self) -> (*mut u8, usize);
     /// Keep an assignment destination's existing value visible to nested calls.
-    fn with_initialized_lvalue<R>(&self, _address: Object, _extent: usize, body: impl FnOnce() -> R) -> R { body() }
+    fn with_initialized_lvalue<R>(&self, _address: Object, _extent: usize, body: impl FnOnce() -> R) -> R {
+        body()
+    }
     /// A discarded state destination has no value bytes to clear on null context.
-    fn discarded_result(&self, _address: Object) -> bool { false }
+    fn discarded_result(&self, _address: Object) -> bool {
+        false
+    }
     fn result_written(&self, _result: Object) {}
 }
 
@@ -363,13 +379,7 @@ impl VmVariableStorage for LegacyVariableStorage {
         status(unsafe { (self.0.opcode_offset)(frame, &mut offset) })?;
         Ok(offset)
     }
-    fn trace(
-        &self,
-        frame: Object,
-        object: Object,
-        op: Hp2VmVariableOp,
-        offset: i32,
-    ) -> Result {
+    fn trace(&self, frame: Object, object: Object, op: Hp2VmVariableOp, offset: i32) -> Result {
         status(unsafe { (self.0.trace)(frame, object, op, offset) })
     }
     fn copy(
@@ -381,13 +391,7 @@ impl VmVariableStorage for LegacyVariableStorage {
     ) -> Result {
         status(unsafe { (self.0.copy)(property, destination, source, mode) })
     }
-    fn warning(
-        &self,
-        frame: Object,
-        warning: Hp2VmVariableWarning,
-        a: i32,
-        b: i32,
-    ) -> Result {
+    fn warning(&self, frame: Object, warning: Hp2VmVariableWarning, a: i32, b: i32) -> Result {
         status(unsafe { (self.0.warning)(frame, warning, a, b) })
     }
     fn default_address(&self, object: Object, offset: i32) -> Result<*mut u8> {
@@ -415,8 +419,16 @@ impl VmVariableStorage for LegacyVariableStorage {
         Ok(outer)
     }
     fn context_result_size(
-        &self, _: Object, _: Object, _: *mut u8, _: *mut u8, _: bool, encoded_size: u8,
-    ) -> Result<usize> { Ok(usize::from(encoded_size)) }
+        &self,
+        _: Object,
+        _: Object,
+        _: *mut u8,
+        _: *mut u8,
+        _: bool,
+        encoded_size: u8,
+    ) -> Result<usize> {
+        Ok(usize::from(encoded_size))
+    }
     fn with_scratch(
         &self,
         execution: &Hp2VmVariableExecution,
@@ -429,15 +441,7 @@ impl VmVariableStorage for LegacyVariableStorage {
         _run: &mut dyn FnMut(*mut u8, *mut u8) -> Result,
     ) -> Result {
         status(unsafe {
-            (self.0.scratch)(
-                execution,
-                op,
-                property,
-                structure,
-                size as i32,
-                second_size as i32,
-                result,
-            )
+            (self.0.scratch)(execution, op, property, structure, size as i32, second_size as i32, result)
         })
     }
     fn destroy(&self, property: Object, address: *mut u8) -> Result {
@@ -528,8 +532,9 @@ where
                 let mut context: Object = ptr::null_mut();
                 let receiver = if op == VmVariableClassContext { s.frame_object(e.frame) } else { e.object };
                 let receiver_code = e.code.read();
-                s.with_initialized_lvalue((&raw mut context).cast(), std::mem::size_of::<Object>(),
-                    || step(e.frame, receiver, (&raw mut context).cast()))?;
+                s.with_initialized_lvalue((&raw mut context).cast(), std::mem::size_of::<Object>(), || {
+                    step(e.frame, receiver, (&raw mut context).cast())
+                })?;
                 if !context.is_null() {
                     vm_bytecode::advance(e.code, 3);
                     if op == VmVariableClassContext {
@@ -539,41 +544,68 @@ where
                 } else {
                     s.warning(
                         e.frame,
-                        if op == VmVariableClassContext { VmVariableNullClass } else { VmVariableNullContext },
+                        if op == VmVariableClassContext {
+                            VmVariableNullClass
+                        } else {
+                            VmVariableNullContext
+                        },
                         0,
                         0,
                     )?;
                     let skip = vm_bytecode::read::<u16>(e.code);
                     let encoded_size = vm_bytecode::read::<u8>(e.code);
                     let result_code = e.code.read();
-                    let size = if result.is_null() || encoded_size == 0 { 0 } else {
-                        s.context_result_size(e.frame, receiver, receiver_code, e.code.read(),
-                            op == VmVariableClassContext, encoded_size)?
+                    let size = if result.is_null() || encoded_size == 0 {
+                        0
+                    } else {
+                        s.context_result_size(
+                            e.frame,
+                            receiver,
+                            receiver_code,
+                            e.code.read(),
+                            op == VmVariableClassContext,
+                            encoded_size,
+                        )?
                     };
                     vm_bytecode::advance(e.code, skip as isize);
                     e.address.write(ptr::null_mut());
                     e.property.write(ptr::null_mut());
                     if !result.is_null() && !s.discarded_result(result) {
                         ptr::write_bytes(result.cast::<u8>(), 0, size);
-                        if size != 0 { s.result_written(result); }
+                        if size != 0 {
+                            s.result_written(result);
+                        }
                     }
                     s.skip_null_iterator(e.frame, result_code)?;
                 }
             }
             VmVariableArrayElement | VmVariableDynArrayElement => {
                 let mut index = 0i32;
-                s.with_initialized_lvalue((&raw mut index).cast(), std::mem::size_of::<i32>(),
-                    || step(e.frame, s.frame_object(e.frame), (&raw mut index).cast()))?;
+                s.with_initialized_lvalue((&raw mut index).cast(), std::mem::size_of::<i32>(), || {
+                    step(e.frame, s.frame_object(e.frame), (&raw mut index).cast())
+                })?;
                 e.property.write(ptr::null_mut());
                 step(e.frame, e.object, ptr::null_mut())?;
                 if op == VmVariableArrayElement {
                     if !e.property.read().is_null() && !e.address.read().is_null() {
                         if index >= s.field(e.property.read(), VmVariableArrayDim) || index < 0 {
-                            s.warning(e.frame, VmVariableBounds, index, s.field(e.property.read(), VmVariableArrayDim))?;
+                            s.warning(
+                                e.frame,
+                                VmVariableBounds,
+                                index,
+                                s.field(e.property.read(), VmVariableArrayDim),
+                            )?;
                             let maximum = s.field(e.property.read(), VmVariableArrayDim).wrapping_sub(1);
-                            index = if index < 0 { 0 } else if index < maximum { index } else { maximum };
+                            index = if index < 0 {
+                                0
+                            } else if index < maximum {
+                                index
+                            } else {
+                                maximum
+                            };
                         }
-                        let displacement = index.wrapping_mul(s.field(e.property.read(), VmVariableElementSize));
+                        let displacement =
+                            index.wrapping_mul(s.field(e.property.read(), VmVariableElementSize));
                         e.address.write(e.address.read().offset(displacement as isize));
                         if !result.is_null() {
                             s.copy(e.property.read(), result, e.address.read(), VmVariableCopySingle)?;
@@ -588,12 +620,22 @@ where
                             s.warning(e.frame, VmVariableBounds, index, s.array_num(array))?;
                             index = 0;
                         } else if index >= s.array_num(array) {
-                            s.array_add(array, s.field(s.link(property, VmVariableInner), VmVariableElementSize), index.wrapping_add(1).wrapping_sub(s.array_num(array)))?;
+                            s.array_add(
+                                array,
+                                s.field(s.link(property, VmVariableInner), VmVariableElementSize),
+                                index.wrapping_add(1).wrapping_sub(s.array_num(array)),
+                            )?;
                         }
-                        let displacement = index.wrapping_mul(s.field(s.link(property, VmVariableInner), VmVariableElementSize));
+                        let displacement = index
+                            .wrapping_mul(s.field(s.link(property, VmVariableInner), VmVariableElementSize));
                         e.address.write(s.array_data(array).offset(displacement as isize));
                         if !result.is_null() {
-                            s.copy(s.link(property, VmVariableInner), result, e.address.read(), VmVariableCopySingle)?;
+                            s.copy(
+                                s.link(property, VmVariableInner),
+                                result,
+                                e.address.read(),
+                                VmVariableCopySingle,
+                            )?;
                             s.result_written(result);
                         }
                     }
@@ -616,7 +658,9 @@ where
                 if !result.is_null() {
                     let address = e.address.read();
                     let value = !address.is_null()
-                        && (address.cast::<u32>().read() & s.field(e.property.read(), VmVariableBitMask) as u32) != 0;
+                        && (address.cast::<u32>().read()
+                            & s.field(e.property.read(), VmVariableBitMask) as u32)
+                            != 0;
                     result.cast::<u32>().write(u32::from(value));
                     s.result_written(result);
                 }
@@ -636,7 +680,9 @@ where
                     usize::try_from(s.field(e.property.read(), VmVariableElementSize)).unwrap_or(0)
                 };
                 let address = e.address.read().cast();
-                s.with_initialized_lvalue(address, extent, || step(e.frame, s.frame_object(e.frame), address))?;
+                s.with_initialized_lvalue(address, extent, || {
+                    step(e.frame, s.frame_object(e.frame), address)
+                })?;
             }
             VmVariableLetBool => {
                 e.address.write(ptr::null_mut());
@@ -645,15 +691,21 @@ where
                 let address = e.address.read().cast::<u32>();
                 let property = e.property.read();
                 let mut value = 0u32;
-                s.with_initialized_lvalue((&raw mut value).cast(), std::mem::size_of::<u32>(),
-                    || step(e.frame, s.frame_object(e.frame), (&raw mut value).cast()))?;
+                s.with_initialized_lvalue((&raw mut value).cast(), std::mem::size_of::<u32>(), || {
+                    step(e.frame, s.frame_object(e.frame), (&raw mut value).cast())
+                })?;
                 if !address.is_null() {
-                    if s.field(property, VmVariableIsBool) == 0 { s.invalid_bool()?; }
+                    if s.field(property, VmVariableIsBool) == 0 {
+                        s.invalid_bool()?;
+                    }
                     let mask = s.field(property, VmVariableBitMask) as u32;
                     address.write(if value != 0 { address.read() | mask } else { address.read() & !mask });
                 }
             }
-            VmVariableSelf => { result.cast::<Object>().write(e.object); s.result_written(result); }
+            VmVariableSelf => {
+                result.cast::<Object>().write(e.object);
+                s.result_written(result);
+            }
             VmVariableStructMember | VmVariableStructCmpEq | VmVariableStructCmpNe => {
                 let property = operand(e, s)?;
                 let structure = if op == VmVariableStructMember {
@@ -729,7 +781,12 @@ where
                 e.address.write(e.address.read().offset(offset(property, s)));
             }
             if !result.is_null() {
-                s.copy(property, result, first.offset(offset(property, s)), Hp2VmVariableCopy::VmVariableCopyMember)?;
+                s.copy(
+                    property,
+                    result,
+                    first.offset(offset(property, s)),
+                    Hp2VmVariableCopy::VmVariableCopyMember,
+                )?;
                 s.result_written(result);
             }
             let mut p = s.link(structure, Hp2VmVariableLink::VmVariableConstructor);
@@ -744,7 +801,9 @@ where
             let compared = s.compare(structure, first, second)?;
             result.cast::<u32>().write(if op == VmVariableStructCmpNe {
                 u32::from(compared == 0)
-            } else { compared });
+            } else {
+                compared
+            });
             s.result_written(result);
         }
     }
@@ -767,8 +826,16 @@ pub unsafe fn scratch(
 ) -> Result {
     let storage = LegacyVariableStorage(*services);
     unsafe {
-        scratch_with(op, e, property, structure, first, second, result, &storage, &mut |frame, object, output| {
-            status((services.step)(frame, object, output))
-        })
+        scratch_with(
+            op,
+            e,
+            property,
+            structure,
+            first,
+            second,
+            result,
+            &storage,
+            &mut |frame, object, output| status((services.step)(frame, object, output)),
+        )
     }
 }

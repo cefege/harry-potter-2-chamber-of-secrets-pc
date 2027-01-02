@@ -224,11 +224,7 @@ fn internal_return_debug_and_reentrant_singular_order() {
         ]
     );
     assert_eq!((s.pc, s.result, s.flags), (4, 42, 0x1000));
-    assert!(
-        s.scratch[std::mem::size_of::<usize>() * 2..]
-            .iter()
-            .all(|b| *b == 0xa5)
-    );
+    assert!(s.scratch[std::mem::size_of::<usize>() * 2..].iter().all(|b| *b == 0xa5));
     let mut no_debug = Internal::new();
     no_debug.code[3] = 0;
     no_debug.function_flags = 0;
@@ -256,16 +252,7 @@ fn internal_first_errors_leave_exact_prefix_and_sticky_state() {
         "exit",
         "clear",
     ];
-    for failure in [
-        "remote",
-        "probe",
-        "enter",
-        "body",
-        "result",
-        "relevance-return",
-        "debug",
-        "exit",
-    ] {
+    for failure in ["remote", "probe", "enter", "body", "result", "relevance-return", "debug", "exit"] {
         let mut s = Internal::new();
         s.fail = failure;
         assert_eq!(run_internal(&mut s, false), Err(FAILURE));
@@ -352,14 +339,7 @@ struct Runtime {
 }
 impl Runtime {
     fn new() -> Self {
-        Self {
-            log: vec![],
-            tag: 0,
-            clocks: 0,
-            unclocks: 0,
-            live_frame: null_mut(),
-            nested_frame_checks: 0,
-        }
+        Self { log: vec![], tag: 0, clocks: 0, unclocks: 0, live_frame: null_mut(), nested_frame_checks: 0 }
     }
 }
 struct Property {
@@ -394,21 +374,9 @@ struct Event {
 impl Event {
     fn new(runtime: &mut Runtime) -> Self {
         let mut properties = Box::new([
-            Property {
-                offset: 0,
-                next: null_mut(),
-                destroyed: 0,
-            },
-            Property {
-                offset: 8,
-                next: null_mut(),
-                destroyed: 0,
-            },
-            Property {
-                offset: 12,
-                next: null_mut(),
-                destroyed: 0,
-            },
+            Property { offset: 0, next: null_mut(), destroyed: 0 },
+            Property { offset: 8, next: null_mut(), destroyed: 0 },
+            Property { offset: 12, next: null_mut(), destroyed: 0 },
         ]);
         properties[0].next = addr_of_mut!(properties[1]);
         properties[1].next = addr_of_mut!(properties[2]);
@@ -554,11 +522,7 @@ unsafe extern "C" fn e_node(p: *mut c_void) -> *mut c_void {
 unsafe extern "C" fn e_object_class(_: *mut c_void) -> *mut c_void {
     null_mut()
 }
-unsafe extern "C" fn e_script_code(
-    node: *mut c_void,
-    offset: i32,
-    out: *mut *mut u8,
-) -> i32 {
+unsafe extern "C" fn e_script_code(node: *mut c_void, offset: i32, out: *mut *mut u8) -> i32 {
     unsafe {
         let e = event(node);
         let status = e.mark("script-code");
@@ -589,11 +553,7 @@ unsafe extern "C" fn e_publish(p: *mut c_void, storage: *mut FFrame) {
         (*runtime).live_frame = storage;
     }
 }
-unsafe extern "C" fn e_dispatch(
-    p: *mut c_void,
-    raw_frame: *mut c_void,
-    result: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn e_dispatch(p: *mut c_void, raw_frame: *mut c_void, result: *mut c_void) -> i32 {
     unsafe {
         let frame = raw_frame.cast::<FFrame>();
         if frame.is_null()
@@ -617,7 +577,9 @@ unsafe extern "C" fn e_dispatch(
             || !std::slice::from_raw_parts(
                 (*frame).locals.add(parameters_size),
                 event(p).locals_size as usize - parameters_size,
-            ).iter().all(|byte| *byte == 0)
+            )
+            .iter()
+            .all(|byte| *byte == 0)
         {
             return 92;
         }
@@ -632,10 +594,7 @@ unsafe extern "C" fn e_dispatch(
         }
         event(p).observed_locals = Some(*(*frame).locals.cast::<[i32; 4]>());
         let parent = (*frame).parent;
-        let child = event(p)
-            .child
-            .as_deref_mut()
-            .map(|e| e as *mut Event);
+        let child = event(p).child.as_deref_mut().map(|e| e as *mut Event);
         if let Some(child) = child {
             let result = run_event(&mut *child);
             // Re-read the suspended frame after reentry rather than trusting
@@ -691,11 +650,7 @@ unsafe extern "C" fn e_destroy(p: *mut c_void, property: *mut c_void) -> i32 {
             return 93;
         }
         e.observed_locals = Some(*(*e.frame).locals.cast::<[i32; 4]>());
-        let status = e.mark(if property.offset == 8 {
-            "destroy-first"
-        } else {
-            "destroy-second"
-        });
+        let status = e.mark(if property.offset == 8 { "destroy-first" } else { "destroy-second" });
         if status != 0 {
             return status;
         }
@@ -711,10 +666,8 @@ unsafe extern "C" fn e_destroy(p: *mut c_void, property: *mut c_void) -> i32 {
         0
     }
 }
-static FRAME_INITIALIZATION: Hp2VmFrameInitializationServices = Hp2VmFrameInitializationServices {
-    object_class: e_object_class,
-    script_code: e_script_code,
-};
+static FRAME_INITIALIZATION: Hp2VmFrameInitializationServices =
+    Hp2VmFrameInitializationServices { object_class: e_object_class, script_code: e_script_code };
 const EVENT: Hp2VmEventServices = Hp2VmEventServices {
     scriptable: e_scriptable,
     probing: e_probe,
@@ -754,14 +707,7 @@ fn run_event(e: &mut Event) -> Result<(), i32> {
 
 #[test]
 fn event_rejection_order_and_remote_absorption() {
-    let prefix = [
-        "scriptable",
-        "probe",
-        "pending",
-        "native-index",
-        "function",
-        "remote",
-    ];
+    let prefix = ["scriptable", "probe", "pending", "native-index", "function", "remote"];
     for gate in 0..5 {
         let mut runtime = Runtime::new();
         let mut e = Event::new(&mut runtime);
@@ -851,21 +797,14 @@ fn event_failures_stop_at_first_error_without_timer_or_local_cleanup() {
         let mut e = Event::new(&mut runtime);
         e.fail = failure;
         assert_eq!(run_event(&mut e), Err(FAILURE));
-        let stop = success_runtime
-            .log
-            .iter()
-            .position(|name| *name == failure)
-            .unwrap();
+        let stop = success_runtime.log.iter().position(|name| *name == failure).unwrap();
         let mut prefix = success_runtime.log[..=stop].to_vec();
         let index = |name| success_runtime.log.iter().position(|step| *step == name).unwrap();
         if stop >= index("scope-enter") {
             prefix.push("scope-exit");
         }
         assert_eq!(runtime.log, prefix, "{failure}");
-        assert_eq!(
-            runtime.tag,
-            i32::from(stop >= index("clock") && failure != "unclock")
-        );
+        assert_eq!(runtime.tag, i32::from(stop >= index("clock") && failure != "unclock"));
         assert_eq!(runtime.unclocks, 0);
         assert_eq!(e.parms, if stop > index("dispatch") { [17, 18] } else { [7, 8] });
         assert_eq!(e.properties[0].destroyed, 0);
@@ -939,17 +878,7 @@ fn event_remote_failure_stops_before_parameter_check_and_local_calls_skip_remote
     native.flags = FUNC_NATIVE;
     native.fail = "remote";
     assert_eq!(run_event(&mut native), Err(FAILURE));
-    assert_eq!(
-        runtime.log,
-        [
-            "scriptable",
-            "probe",
-            "pending",
-            "native-index",
-            "function",
-            "remote"
-        ]
-    );
+    assert_eq!(runtime.log, ["scriptable", "probe", "pending", "native-index", "function", "remote"]);
     assert_eq!((runtime.tag, runtime.clocks, runtime.unclocks), (0, 0, 0));
     assert_eq!(native.parms, [7, 8]);
     assert_eq!(native.observed_locals, None);

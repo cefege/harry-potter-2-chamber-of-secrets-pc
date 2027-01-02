@@ -1,7 +1,7 @@
 //! Source `PRE_ITERATOR`/`POST_ITERATOR` control, shared by native and canonical hosts.
 
-use std::ffi::c_void;
 use hp2_abi::engine::generated::FFrame;
+use std::ffi::c_void;
 
 /// Runs a native iterator after its argument terminator. Arguments are evaluated once;
 /// the following word is the absolute script offset of `IteratorPop`.
@@ -25,7 +25,9 @@ pub unsafe fn run<E>(
     mut preempted: impl FnMut() -> bool,
 ) -> Result<(), E> {
     unsafe {
-        if preempted() { return Ok(()); }
+        if preempted() {
+            return Ok(());
+        }
         let end_offset = crate::vm_bytecode::read::<u16>(&raw mut (*frame).code) as i32;
         let start = (*frame).code;
         // MAX_CONST_SIZE, with alignment sufficient for native result types.
@@ -34,42 +36,62 @@ pub unsafe fn run<E>(
         loop {
             publish();
             let selected = get_next()?;
-            if preempted() { return Ok(()); }
+            if preempted() {
+                return Ok(());
+            }
             if !selected {
                 let after = script_code(end_offset + 1)?;
                 (*frame).code = after;
                 publish();
                 // Exhaustion pops the iterator implicitly. The statement observer sees IteratorPop
                 // with a successor only when the loop never ran (zero iterations).
-                crate::vm_owner::observe_frame_statement(frame, script_code(end_offset)?, (iterations == 0).then_some(after));
+                crate::vm_owner::observe_frame_statement(
+                    frame,
+                    script_code(end_offset)?,
+                    (iterations == 0).then_some(after),
+                );
                 return Ok(());
             }
             iterations = iterations.saturating_add(1);
             loop {
                 let code = (*frame).code;
-                if code.is_null() { return Ok(()); }
+                if code.is_null() {
+                    return Ok(());
+                }
                 match code.read() {
                     0x04 | 0x08 => return Ok(()), // Return / Stop: enclosing VM owns control.
-                    0x30 => { // IteratorPop / break.
+                    0x30 => {
+                        // IteratorPop / break.
                         publish();
                         crate::vm_owner::observe_frame_statement(frame, code, None);
-                        if preempted() { return Ok(()); }
+                        if preempted() {
+                            return Ok(());
+                        }
                         (*frame).code = code.add(1);
                         return Ok(());
                     }
-                    0x31 => { // IteratorNext.
+                    0x31 => {
+                        // IteratorNext.
                         publish();
                         crate::vm_owner::observe_frame_statement(frame, code, None);
-                        if preempted() { return Ok(()); }
+                        if preempted() {
+                            return Ok(());
+                        }
                         (*frame).code = start;
                         break;
                     }
                     _ => {
                         let stepped = step(scratch.as_mut_ptr().cast());
                         publish();
-                        crate::vm_owner::observe_frame_statement(frame, code, if stepped.is_ok() { Some((*frame).code) } else { None });
+                        crate::vm_owner::observe_frame_statement(
+                            frame,
+                            code,
+                            if stepped.is_ok() { Some((*frame).code) } else { None },
+                        );
                         stepped?;
-                        if preempted() { return Ok(()); }
+                        if preempted() {
+                            return Ok(());
+                        }
                     }
                 }
             }

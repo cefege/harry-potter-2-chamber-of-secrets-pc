@@ -63,11 +63,7 @@ pub unsafe fn app_path_leaf(path: *const Tchar) -> *const Tchar {
 /// `input` must be a readable NUL-terminated 32-bit TCHAR string. `output`
 /// must be writable for `capacity` bytes; it may be null only when capacity is
 /// zero. The caller must provide at least four bytes per input code unit.
-pub unsafe fn native_path_to_utf8(
-    input: *const Tchar,
-    output: *mut u8,
-    capacity: usize,
-) -> Option<usize> {
+pub unsafe fn native_path_to_utf8(input: *const Tchar, output: *mut u8, capacity: usize) -> Option<usize> {
     if input.is_null() || (output.is_null() && capacity != 0) {
         return None;
     }
@@ -84,13 +80,12 @@ pub unsafe fn native_path_to_utf8(
         cursor = unsafe { cursor.add(1) };
 
         let signed_value = value as i64;
-        let mut codepoint = if (0..=0x10ffff).contains(&signed_value)
-            && !(0xd800..=0xdfff).contains(&signed_value)
-        {
-            signed_value as u32
-        } else {
-            0xfffd
-        };
+        let mut codepoint =
+            if (0..=0x10ffff).contains(&signed_value) && !(0xd800..=0xdfff).contains(&signed_value) {
+                signed_value as u32
+            } else {
+                0xfffd
+            };
 
         if codepoint == b'\\' as u32 {
             codepoint = b'/' as u32;
@@ -127,9 +122,7 @@ pub unsafe fn native_path_to_utf8(
             return None;
         }
         // SAFETY: capacity was checked and `output` is writable for that range.
-        unsafe {
-            core::ptr::copy_nonoverlapping(encoded.as_ptr(), output.add(written), encoded_len)
-        };
+        unsafe { core::ptr::copy_nonoverlapping(encoded.as_ptr(), output.add(written), encoded_len) };
         written = end;
     }
 }
@@ -220,8 +213,7 @@ mod tests {
             // SAFETY: `input` is NUL-terminated; the buffer holds four bytes
             // per input code unit, the bound the conversion contract requires.
             let mut output = vec![0u8; input.len() * 4];
-            let written =
-                unsafe { native_path_to_utf8(input.as_ptr(), output.as_mut_ptr(), output.len()) };
+            let written = unsafe { native_path_to_utf8(input.as_ptr(), output.as_mut_ptr(), output.len()) };
             let written = written.expect("native path conversion failed");
             output.truncate(written);
             output
@@ -241,8 +233,7 @@ mod tests {
         // Empty path: zero bytes written and the output buffer left untouched.
         let empty: [Tchar; 1] = [0];
         let mut output = [0xccu8; 4];
-        let written =
-            unsafe { native_path_to_utf8(empty.as_ptr(), output.as_mut_ptr(), output.len()) };
+        let written = unsafe { native_path_to_utf8(empty.as_ptr(), output.as_mut_ptr(), output.len()) };
         assert_eq!(written, Some(0));
         assert_eq!(output, [0xccu8; 4]);
     }

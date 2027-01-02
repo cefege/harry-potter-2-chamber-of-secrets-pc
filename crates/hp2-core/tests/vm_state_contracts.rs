@@ -219,22 +219,14 @@ unsafe extern "C" fn clear_flags(p: *mut c_void, flags: u32) -> i32 {
     unsafe {
         let w = world(p);
         w.flags &= !flags;
-        w.mark(if flags == RF_IN_END_STATE {
-            "clear-end"
-        } else {
-            "clear-changed"
-        })
+        w.mark(if flags == RF_IN_END_STATE { "clear-end" } else { "clear-changed" })
     }
 }
 unsafe extern "C" fn set_flags(p: *mut c_void, flags: u32) -> i32 {
     unsafe {
         let w = world(p);
         w.flags |= flags;
-        w.mark(if flags == RF_IN_END_STATE {
-            "set-end"
-        } else {
-            "set-changed"
-        })
+        w.mark(if flags == RF_IN_END_STATE { "set-end" } else { "set-changed" })
     }
 }
 unsafe extern "C" fn probing(p: *mut c_void, name: i32, out: *mut i32) -> i32 {
@@ -267,11 +259,7 @@ unsafe fn notify(p: *mut c_void, is_end: bool) -> i32 {
                     Ok(value) => world(p).nested_results.push(value),
                     Err(error) => return error,
                 }
-                if matches!(action, Action::ReenterThenThrow(_)) {
-                    FAILURE
-                } else {
-                    0
-                }
+                if matches!(action, Action::ReenterThenThrow(_)) { FAILURE } else { 0 }
             }
             Action::ReplaceFrame => {
                 let w = world(p);
@@ -324,12 +312,7 @@ unsafe extern "C" fn script_int(p: *mut c_void, offset: i32, out: *mut i32) -> i
         }
         // The backing array is padded; only the starting index is checked,
         // exactly like Script(index) followed by the original native memcpy.
-        *out = n
-            .script
-            .as_ptr()
-            .add(offset as usize)
-            .cast::<i32>()
-            .read_unaligned();
+        *out = n.script.as_ptr().add(offset as usize).cast::<i32>().read_unaligned();
         0
     }
 }
@@ -404,11 +387,7 @@ fn missing_frame_returns_without_touching_flags_latent_or_code() {
     for label in [false, true] {
         let mut w = World::new();
         w.has_frame = false;
-        let result = if label {
-            w.label(LABEL)
-        } else {
-            w.transition(NEW)
-        };
+        let result = if label { w.label(LABEL) } else { w.transition(NEW) };
         assert_eq!(result, Ok(0));
         assert_eq!(w.log, ["frame"]);
         assert_eq!((w.latent, w.code, w.flags), (9, 55, RF_STATE_CHANGED));
@@ -424,10 +403,7 @@ fn regular_transition_orders_notifications_publication_and_probe_mask() {
     assert_eq!(w.transition(NEW), Ok(GOTO_SUCCESS));
     assert!(w.state == w.ptr(2));
     assert!(w.node == w.ptr(2));
-    assert_eq!(
-        (w.latent, w.code, w.mask, w.flags),
-        (0, -1, 0x8000_0000_0000_0016, RF_STATE_CHANGED)
-    );
+    assert_eq!((w.latent, w.code, w.mask, w.flags), (0, -1, 0x8000_0000_0000_0016, RF_STATE_CHANGED));
     assert_eq!(w.notifications, [(OLD, RF_IN_END_STATE, 55), (NEW, 0, -1)]);
     assert_eq!(
         w.log,
@@ -473,10 +449,7 @@ fn end_reentry_preempts_before_outer_publication_and_clears_end_flag() {
     assert_eq!(w.nested_results, [GOTO_SUCCESS]);
     assert_eq!(w.flags, RF_STATE_CHANGED);
     assert_eq!(w.log.iter().filter(|&&x| x == "publish").count(), 1);
-    assert_eq!(
-        w.notifications,
-        [(OLD, RF_IN_END_STATE, 55), (NESTED, RF_IN_END_STATE, -1)]
-    );
+    assert_eq!(w.notifications, [(OLD, RF_IN_END_STATE, 55), (NESTED, RF_IN_END_STATE, -1)]);
 }
 
 #[test]
@@ -626,10 +599,7 @@ fn inherited_labels_read_unaligned_entries_and_sentinel_without_changing_state()
     assert_eq!(w.label(LABEL), Ok(1));
     assert!(w.state == w.ptr(1));
     assert!(w.node == w.ptr(5));
-    assert_eq!(
-        (w.code, w.latent, w.flags, w.mask),
-        (31, 0, RF_STATE_CHANGED, u64::MAX)
-    );
+    assert_eq!((w.code, w.latent, w.flags, w.mask), (31, 0, RF_STATE_CHANGED, u64::MAX));
     assert_eq!(w.nodes[1].reads, [1, 5, 9, 13]);
     assert!(w.nodes[4].reads.is_empty());
     assert_eq!(w.nodes[5].reads, [3, 7, 31]);
@@ -663,14 +633,7 @@ fn label_checked_access_errors_preserve_code_and_match_publishes_node_first() {
         assert_eq!(w.label(LABEL), Err(FAILURE));
         assert_eq!((w.code, w.latent), (55, 0));
         assert!(w.node == w.ptr(1));
-        assert_eq!(
-            w.nodes[1].reads,
-            if logical_len == 1 {
-                vec![1]
-            } else {
-                vec![1, 5]
-            }
-        );
+        assert_eq!(w.nodes[1].reads, if logical_len == 1 { vec![1] } else { vec![1, 5] });
     }
     let mut w = World::new();
     w.nodes[1].parent = w.ptr(5);

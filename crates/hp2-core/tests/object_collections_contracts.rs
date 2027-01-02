@@ -63,10 +63,7 @@ fn registrant_live_drain_observes_hook_growth_and_releases_backing() {
     unsafe {
         let p = state.get();
         (*p).store.append(object(1));
-        assert_eq!(
-            object_collections::drain(addr_of_mut!((*p).store), p.cast(), register),
-            Ok(())
-        );
+        assert_eq!(object_collections::drain(addr_of_mut!((*p).store), p.cast(), register), Ok(()));
         assert_eq!((*p).visited, (1..130).map(object).collect::<Vec<_>>());
         assert_eq!(((*p).store.len(), (*p).store.capacity()), (0, 0));
     }
@@ -83,10 +80,7 @@ fn registrant_failure_keeps_live_partial_storage_without_visiting_followers() {
     unsafe {
         let p = state.get();
         (*p).store.append(object(1));
-        assert_eq!(
-            object_collections::drain(addr_of_mut!((*p).store), p.cast(), register),
-            Err(71)
-        );
+        assert_eq!(object_collections::drain(addr_of_mut!((*p).store), p.cast(), register), Err(71));
         assert_eq!((*p).visited, [object(1), object(2)]);
         assert_eq!((*p).store.len(), 129);
         assert!((*p).store.capacity() >= 129);
@@ -118,15 +112,9 @@ fn loaded_suffix_uses_in_place_native_order_and_retains_partial_error_writes() {
         store.append(object(id));
     }
     unsafe {
-        assert_eq!(
-            object_collections::sort_suffix(&mut store, 1, reorder_suffix),
-            Ok(())
-        );
+        assert_eq!(object_collections::sort_suffix(&mut store, 1, reorder_suffix), Ok(()));
         assert_eq!(values(&store), [object(1), object(4), object(3), object(2)]);
-        assert_eq!(
-            object_collections::sort_suffix(&mut store, 2, failed_sort),
-            Err(83)
-        );
+        assert_eq!(object_collections::sort_suffix(&mut store, 2, failed_sort), Err(83));
     }
     assert_eq!(values(&store), [object(1), object(4), object(8), object(2)]);
     // A subsequent preload can grow storage after the sort span has ended.
@@ -220,12 +208,8 @@ unsafe extern "C" fn archive_object(context: *mut c_void, value: *mut *mut c_voi
     }
     0
 }
-const ARCHIVE: Hp2ObjectCollectionArchiveServices = Hp2ObjectCollectionArchiveServices {
-    count_bytes,
-    is_loading,
-    count,
-    object: archive_object,
-};
+const ARCHIVE: Hp2ObjectCollectionArchiveServices =
+    Hp2ObjectCollectionArchiveServices { count_bytes, is_loading, count, object: archive_object };
 unsafe fn serialize(p: *mut Archive) -> Result<(), i32> {
     unsafe { object_collections::serialize(addr_of_mut!((*p).roots), p.cast(), &ARCHIVE) }
 }
@@ -243,18 +227,12 @@ fn root_reference_visit_uses_live_order_and_reacquires_slots_after_growth() {
         assert_eq!((*p).seen_count, 1);
         assert_eq!(
             (*p).bytes,
-            (
-                std::mem::size_of::<*mut c_void>(),
-                capacity * std::mem::size_of::<*mut c_void>()
-            )
+            (std::mem::size_of::<*mut c_void>(), capacity * std::mem::size_of::<*mut c_void>())
         );
         assert_eq!((*p).seen, (1..130).map(object).collect::<Vec<_>>());
         assert_eq!((*p).roots.at(0), object(999));
         assert_eq!((*p).roots.at(128), object(999));
-        assert!(
-            (*p).writes_visible,
-            "root pointer writes must be visible before callback reentry"
-        );
+        assert!((*p).writes_visible, "root pointer writes must be visible before callback reentry");
     }
 }
 

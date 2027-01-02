@@ -23,7 +23,9 @@ pub trait LinkerRecordInput {
     /// Reads a compact index.
     fn compact_index(&mut self) -> Result<i32, Self::Error>;
     /// Reads an FName/local name index; direct packages use compact indices.
-    fn name_index(&mut self) -> Result<i32, Self::Error> { self.compact_index() }
+    fn name_index(&mut self) -> Result<i32, Self::Error> {
+        self.compact_index()
+    }
     /// Reads a signed archive integer.
     fn int(&mut self) -> Result<i32, Self::Error>;
     /// Reads an archive DWORD.
@@ -53,11 +55,24 @@ pub struct ImportFields {
 
 /// Serialized export fields traversed in their package order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ExportField { ClassIndex, SuperIndex, PackageIndex, ObjectName, ObjectFlags, SerialSize, SerialOffset }
+pub enum ExportField {
+    ClassIndex,
+    SuperIndex,
+    PackageIndex,
+    ObjectName,
+    ObjectFlags,
+    SerialSize,
+    SerialOffset,
+}
 
 /// Serialized import fields traversed in their package order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ImportField { ClassPackage, ClassName, PackageIndex, ObjectName }
+pub enum ImportField {
+    ClassPackage,
+    ClassName,
+    PackageIndex,
+    ObjectName,
+}
 
 /// Operations on one live export field at a time.
 pub trait ExportRecordOps {
@@ -86,7 +101,9 @@ pub fn walk_export<O: ExportRecordOps>(ops: &mut O) -> Result<(), O::Error> {
     ops.name(ExportField::ObjectName)?;
     ops.dword(ExportField::ObjectFlags)?;
     ops.compact(ExportField::SerialSize)?;
-    if ops.serial_size() != 0 { ops.compact(ExportField::SerialOffset)?; }
+    if ops.serial_size() != 0 {
+        ops.compact(ExportField::SerialOffset)?;
+    }
     Ok(())
 }
 
@@ -98,7 +115,10 @@ pub fn walk_import<O: ImportRecordOps>(ops: &mut O) -> Result<(), O::Error> {
     ops.name(ImportField::ObjectName)
 }
 
-struct ReadExport<'a, R> { archive: &'a mut R, fields: ExportFields }
+struct ReadExport<'a, R> {
+    archive: &'a mut R,
+    fields: ExportFields,
+}
 impl<R: LinkerRecordInput> ExportRecordOps for ReadExport<'_, R> {
     type Error = R::Error;
     fn compact(&mut self, field: ExportField) -> Result<(), Self::Error> {
@@ -113,29 +133,44 @@ impl<R: LinkerRecordInput> ExportRecordOps for ReadExport<'_, R> {
         Ok(())
     }
     fn int(&mut self, field: ExportField) -> Result<(), Self::Error> {
-        if field != ExportField::PackageIndex { unreachable!("noninteger export field"); }
+        if field != ExportField::PackageIndex {
+            unreachable!("noninteger export field");
+        }
         self.fields.package_index = self.archive.int()?;
         Ok(())
     }
     fn name(&mut self, field: ExportField) -> Result<(), Self::Error> {
-        if field != ExportField::ObjectName { unreachable!("non-name export field"); }
+        if field != ExportField::ObjectName {
+            unreachable!("non-name export field");
+        }
         self.fields.object_name = self.archive.name_index()?;
         Ok(())
     }
     fn dword(&mut self, field: ExportField) -> Result<(), Self::Error> {
-        if field != ExportField::ObjectFlags { unreachable!("non-DWORD export field"); }
+        if field != ExportField::ObjectFlags {
+            unreachable!("non-DWORD export field");
+        }
         self.fields.object_flags = self.archive.dword()?;
         Ok(())
     }
-    fn serial_size(&self) -> i32 { self.fields.serial_size }
+    fn serial_size(&self) -> i32 {
+        self.fields.serial_size
+    }
 }
 
-struct ReadImport<'a, R> { archive: &'a mut R, fields: ImportFields }
+struct ReadImport<'a, R> {
+    archive: &'a mut R,
+    fields: ImportFields,
+}
 impl<R: LinkerRecordInput> ImportRecordOps for ReadImport<'_, R> {
     type Error = R::Error;
-    fn compact(&mut self, _: ImportField) -> Result<(), Self::Error> { unreachable!("imports have no compact-only fields") }
+    fn compact(&mut self, _: ImportField) -> Result<(), Self::Error> {
+        unreachable!("imports have no compact-only fields")
+    }
     fn int(&mut self, field: ImportField) -> Result<(), Self::Error> {
-        if field != ImportField::PackageIndex { unreachable!("noninteger import field"); }
+        if field != ImportField::PackageIndex {
+            unreachable!("noninteger import field");
+        }
         self.fields.package_index = self.archive.int()?;
         Ok(())
     }
@@ -153,14 +188,28 @@ impl<R: LinkerRecordInput> ImportRecordOps for ReadImport<'_, R> {
 
 /// Reads export fields using the shared ordered traversal.
 pub fn read_export_fields<R: LinkerRecordInput>(archive: &mut R) -> Result<ExportFields, R::Error> {
-    let mut ops = ReadExport { archive, fields: ExportFields { class_index: 0, super_index: 0, package_index: 0, object_name: 0, object_flags: 0, serial_size: 0, serial_offset: 0 } };
+    let mut ops = ReadExport {
+        archive,
+        fields: ExportFields {
+            class_index: 0,
+            super_index: 0,
+            package_index: 0,
+            object_name: 0,
+            object_flags: 0,
+            serial_size: 0,
+            serial_offset: 0,
+        },
+    };
     walk_export(&mut ops)?;
     Ok(ops.fields)
 }
 
 /// Reads import fields using the shared ordered traversal.
 pub fn read_import_fields<R: LinkerRecordInput>(archive: &mut R) -> Result<ImportFields, R::Error> {
-    let mut ops = ReadImport { archive, fields: ImportFields { class_package: 0, class_name: 0, package_index: 0, object_name: 0 } };
+    let mut ops = ReadImport {
+        archive,
+        fields: ImportFields { class_package: 0, class_name: 0, package_index: 0, object_name: 0 },
+    };
     walk_import(&mut ops)?;
     Ok(ops.fields)
 }
@@ -169,12 +218,17 @@ pub fn read_import_fields<R: LinkerRecordInput>(archive: &mut R) -> Result<Impor
 pub trait LinkerRecordOutput {
     type Error;
     fn compact_index(&mut self, value: i32) -> Result<(), Self::Error>;
-    fn name_index(&mut self, value: i32) -> Result<(), Self::Error> { self.compact_index(value) }
+    fn name_index(&mut self, value: i32) -> Result<(), Self::Error> {
+        self.compact_index(value)
+    }
     fn int(&mut self, value: i32) -> Result<(), Self::Error>;
     fn dword(&mut self, value: u32) -> Result<(), Self::Error>;
 }
 
-struct WriteExport<'a, W> { archive: &'a mut W, fields: &'a ExportFields }
+struct WriteExport<'a, W> {
+    archive: &'a mut W,
+    fields: &'a ExportFields,
+}
 impl<W: LinkerRecordOutput> ExportRecordOps for WriteExport<'_, W> {
     type Error = W::Error;
     fn compact(&mut self, field: ExportField) -> Result<(), Self::Error> {
@@ -188,26 +242,41 @@ impl<W: LinkerRecordOutput> ExportRecordOps for WriteExport<'_, W> {
         self.archive.compact_index(value)
     }
     fn int(&mut self, field: ExportField) -> Result<(), Self::Error> {
-        if field != ExportField::PackageIndex { unreachable!("noninteger export field"); }
+        if field != ExportField::PackageIndex {
+            unreachable!("noninteger export field");
+        }
         self.archive.int(self.fields.package_index)
     }
     fn name(&mut self, field: ExportField) -> Result<(), Self::Error> {
-        if field != ExportField::ObjectName { unreachable!("non-name export field"); }
+        if field != ExportField::ObjectName {
+            unreachable!("non-name export field");
+        }
         self.archive.name_index(self.fields.object_name)
     }
     fn dword(&mut self, field: ExportField) -> Result<(), Self::Error> {
-        if field != ExportField::ObjectFlags { unreachable!("non-DWORD export field"); }
+        if field != ExportField::ObjectFlags {
+            unreachable!("non-DWORD export field");
+        }
         self.archive.dword(self.fields.object_flags)
     }
-    fn serial_size(&self) -> i32 { self.fields.serial_size }
+    fn serial_size(&self) -> i32 {
+        self.fields.serial_size
+    }
 }
 
-struct WriteImport<'a, W> { archive: &'a mut W, fields: &'a ImportFields }
+struct WriteImport<'a, W> {
+    archive: &'a mut W,
+    fields: &'a ImportFields,
+}
 impl<W: LinkerRecordOutput> ImportRecordOps for WriteImport<'_, W> {
     type Error = W::Error;
-    fn compact(&mut self, _: ImportField) -> Result<(), Self::Error> { unreachable!("imports have no compact-only fields") }
+    fn compact(&mut self, _: ImportField) -> Result<(), Self::Error> {
+        unreachable!("imports have no compact-only fields")
+    }
     fn int(&mut self, field: ImportField) -> Result<(), Self::Error> {
-        if field != ImportField::PackageIndex { unreachable!("noninteger import field"); }
+        if field != ImportField::PackageIndex {
+            unreachable!("noninteger import field");
+        }
         self.archive.int(self.fields.package_index)
     }
     fn name(&mut self, field: ImportField) -> Result<(), Self::Error> {
@@ -222,12 +291,18 @@ impl<W: LinkerRecordOutput> ImportRecordOps for WriteImport<'_, W> {
 }
 
 /// Writes export fields using the shared ordered traversal.
-pub fn write_export_fields<W: LinkerRecordOutput>(archive: &mut W, fields: &ExportFields) -> Result<(), W::Error> {
+pub fn write_export_fields<W: LinkerRecordOutput>(
+    archive: &mut W,
+    fields: &ExportFields,
+) -> Result<(), W::Error> {
     walk_export(&mut WriteExport { archive, fields })
 }
 
 /// Writes import fields using the shared ordered traversal.
-pub fn write_import_fields<W: LinkerRecordOutput>(archive: &mut W, fields: &ImportFields) -> Result<(), W::Error> {
+pub fn write_import_fields<W: LinkerRecordOutput>(
+    archive: &mut W,
+    fields: &ImportFields,
+) -> Result<(), W::Error> {
     walk_import(&mut WriteImport { archive, fields })
 }
 
@@ -320,7 +395,11 @@ pub unsafe fn initialize_import(record: *mut c_void, object: *mut c_void) -> i32
 /// Save input fields must be initialized; successful loading leaves must fully
 /// initialize their field. No record reference is created or held over a leaf,
 /// allowing native archive reentry and partially initialized load records.
-struct LegacyExportOps<'a> { ar: *mut c_void, record: *mut FObjectExport, svc: &'a Hp2LinkerRecordArchiveServices }
+struct LegacyExportOps<'a> {
+    ar: *mut c_void,
+    record: *mut FObjectExport,
+    svc: &'a Hp2LinkerRecordArchiveServices,
+}
 impl ExportRecordOps for LegacyExportOps<'_> {
     type Error = i32;
     fn compact(&mut self, field: ExportField) -> Result<(), i32> {
@@ -351,13 +430,21 @@ impl ExportRecordOps for LegacyExportOps<'_> {
         let status = unsafe { (self.svc.archive_dword)(self.ar, value) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
-    fn serial_size(&self) -> i32 { unsafe { addr_of!((*self.record).serial_size).read() } }
+    fn serial_size(&self) -> i32 {
+        unsafe { addr_of!((*self.record).serial_size).read() }
+    }
 }
 
-struct LegacyImportOps<'a> { ar: *mut c_void, record: *mut FObjectImport, svc: &'a Hp2LinkerRecordArchiveServices }
+struct LegacyImportOps<'a> {
+    ar: *mut c_void,
+    record: *mut FObjectImport,
+    svc: &'a Hp2LinkerRecordArchiveServices,
+}
 impl ImportRecordOps for LegacyImportOps<'_> {
     type Error = i32;
-    fn compact(&mut self, _: ImportField) -> Result<(), i32> { unreachable!("imports have no compact-only fields") }
+    fn compact(&mut self, _: ImportField) -> Result<(), i32> {
+        unreachable!("imports have no compact-only fields")
+    }
     fn int(&mut self, _: ImportField) -> Result<(), i32> {
         let value = unsafe { addr_of_mut!((*self.record).package_index) };
         let status = unsafe { (self.svc.archive_int)(self.ar, value) };
@@ -371,7 +458,8 @@ impl ImportRecordOps for LegacyImportOps<'_> {
                 ImportField::ObjectName => addr_of_mut!((*self.record).object_name),
                 ImportField::PackageIndex => unreachable!("package index is not a name"),
             }
-        }.cast();
+        }
+        .cast();
         let status = unsafe { (self.svc.archive_name)(self.ar, value) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
@@ -382,8 +470,14 @@ impl ImportRecordOps for LegacyImportOps<'_> {
 /// # Safety
 /// `ar` and `record` remain valid throughout serialization; archive errors are
 /// returned unchanged and no field reference crosses a callback.
-pub unsafe fn serialize_export(ar: *mut c_void, record: *mut c_void, svc: &Hp2LinkerRecordArchiveServices) -> i32 {
-    if ar.is_null() || record.is_null() { return 1; }
+pub unsafe fn serialize_export(
+    ar: *mut c_void,
+    record: *mut c_void,
+    svc: &Hp2LinkerRecordArchiveServices,
+) -> i32 {
+    if ar.is_null() || record.is_null() {
+        return 1;
+    }
     let mut ops = LegacyExportOps { ar, record: record.cast(), svc };
     walk_export(&mut ops).err().unwrap_or(0)
 }
@@ -394,10 +488,18 @@ pub unsafe fn serialize_export(ar: *mut c_void, record: *mut c_void, svc: &Hp2Li
 /// # Safety
 /// `ar` and `record` remain valid throughout serialization; archive errors are
 /// returned unchanged and no field reference crosses a callback.
-pub unsafe fn serialize_import(ar: *mut c_void, record: *mut c_void, svc: &Hp2LinkerRecordArchiveServices) -> i32 {
-    if ar.is_null() || record.is_null() { return 1; }
+pub unsafe fn serialize_import(
+    ar: *mut c_void,
+    record: *mut c_void,
+    svc: &Hp2LinkerRecordArchiveServices,
+) -> i32 {
+    if ar.is_null() || record.is_null() {
+        return 1;
+    }
     let mut ops = LegacyImportOps { ar, record: record.cast(), svc };
-    if let Err(status) = walk_import(&mut ops) { return status; }
+    if let Err(status) = walk_import(&mut ops) {
+        return status;
+    }
     if unsafe { (svc.archive_is_loading)(ar) } != 0 {
         let record = record.cast::<FObjectImport>();
         unsafe {
@@ -530,11 +632,7 @@ mod tests {
         export.serial_size = 0;
         export.serial_offset = 91;
         let status = unsafe {
-            serialize_export(
-                (&mut ar as *mut Archive).cast(),
-                (&mut export as *mut Export).cast(),
-                &SERVICES,
-            )
+            serialize_export((&mut ar as *mut Archive).cast(), (&mut export as *mut Export).cast(), &SERVICES)
         };
         assert_eq!(status, 0);
         assert_eq!(&ar.compact_output[..3], &[2, -1, 0]);
@@ -554,11 +652,7 @@ mod tests {
         ar.name_input[0] = 7;
         let mut export: Export = unsafe { std::mem::zeroed() };
         let status = unsafe {
-            serialize_export(
-                (&mut ar as *mut Archive).cast(),
-                (&mut export as *mut Export).cast(),
-                &SERVICES,
-            )
+            serialize_export((&mut ar as *mut Archive).cast(), (&mut export as *mut Export).cast(), &SERVICES)
         };
         assert_eq!(status, 0);
         assert_eq!(export.class_index, 2);
@@ -584,11 +678,7 @@ mod tests {
         import.source_linker = 2usize as *mut c_void;
         import.source_index = 88;
         let status = unsafe {
-            serialize_import(
-                (&mut ar as *mut Archive).cast(),
-                (&mut import as *mut Import).cast(),
-                &SERVICES,
-            )
+            serialize_import((&mut ar as *mut Archive).cast(), (&mut import as *mut Import).cast(), &SERVICES)
         };
         assert_eq!(status, 0);
         assert_eq!(i32::from_ne_bytes(import.class_package), 10);
@@ -605,9 +695,7 @@ mod tests {
         let mut storage = std::mem::MaybeUninit::<Export>::uninit();
         let record = storage.as_mut_ptr();
         unsafe {
-            record
-                .cast::<u8>()
-                .write_bytes(0xa5, std::mem::size_of::<Export>());
+            record.cast::<u8>().write_bytes(0xa5, std::mem::size_of::<Export>());
             assert_eq!(initialize_export_default(record.cast()), 0);
             assert!(addr_of!((*record)._object).read().is_null());
             assert_eq!(addr_of!((*record)._i_hash_next).read(), -1);
@@ -630,10 +718,7 @@ mod tests {
             assert_eq!(addr_of!((*record).object_flags).read(), 0x1030);
             assert_eq!(addr_of!((*record)._object).read(), object);
             assert_eq!(addr_of!((*record)._i_hash_next).read(), 71);
-            assert_eq!(
-                initialize_export(record.cast(), std::ptr::null_mut(), 0x1030, 0),
-                0
-            );
+            assert_eq!(initialize_export(record.cast(), std::ptr::null_mut(), 0x1030, 0), 0);
             assert_eq!(addr_of!((*record).object_name).read(), 0i32.to_ne_bytes());
             assert_eq!(addr_of!((*record).object_flags).read(), 0);
             assert_eq!(addr_of!((*record)._i_hash_next).read(), 71);
@@ -655,10 +740,7 @@ mod tests {
             let mut storage = std::mem::MaybeUninit::<Import>::uninit();
             let record = storage.as_mut_ptr();
             assert_eq!(initialize_import(record.cast(), object), 0);
-            assert_eq!(
-                addr_of!((*record).class_package).read(),
-                10i32.to_ne_bytes()
-            );
+            assert_eq!(addr_of!((*record).class_package).read(), 10i32.to_ne_bytes());
             assert_eq!(addr_of!((*record).class_name).read(), 11i32.to_ne_bytes());
             assert_eq!(addr_of!((*record).object_name).read(), 12i32.to_ne_bytes());
             assert_eq!(addr_of!((*record).package_index).read(), 0);
@@ -680,10 +762,7 @@ mod tests {
         let record = storage.as_mut_ptr();
         unsafe {
             addr_of_mut!((*record).serial_offset).write(91);
-            assert_eq!(
-                serialize_export((&mut ar as *mut Archive).cast(), record.cast(), &SERVICES),
-                9
-            );
+            assert_eq!(serialize_export((&mut ar as *mut Archive).cast(), record.cast(), &SERVICES), 9);
             assert_eq!(addr_of!((*record).class_index).read(), 2);
             assert_eq!(addr_of!((*record).super_index).read(), -1);
             assert_eq!(addr_of!((*record).package_index).read(), -3);
@@ -705,11 +784,7 @@ mod tests {
         import.source_linker = 2usize as *mut c_void;
         import.source_index = 88;
         let status = unsafe {
-            serialize_import(
-                (&mut ar as *mut Archive).cast(),
-                (&mut import as *mut Import).cast(),
-                &SERVICES,
-            )
+            serialize_import((&mut ar as *mut Archive).cast(), (&mut import as *mut Import).cast(), &SERVICES)
         };
         assert_eq!(status, 9);
         assert_eq!(i32::from_ne_bytes(import.class_package), 11);

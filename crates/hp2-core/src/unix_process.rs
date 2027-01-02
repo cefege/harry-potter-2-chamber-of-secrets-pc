@@ -92,10 +92,7 @@ struct ChildSlot {
 /// is a safe "slot is empty" sentinel.
 #[cfg(not(windows))]
 static EXIT_CODES: [ChildSlot; MAX_PENDING_CHILDREN] = [const {
-    ChildSlot {
-        pid: std::sync::atomic::AtomicI32::new(0),
-        code: std::sync::atomic::AtomicI32::new(0),
-    }
+    ChildSlot { pid: std::sync::atomic::AtomicI32::new(0), code: std::sync::atomic::AtomicI32::new(0) }
 }; MAX_PENDING_CHILDREN];
 
 /// Claims an empty slot for `pid`/`code` via a single `compare_exchange`
@@ -108,11 +105,7 @@ static EXIT_CODES: [ChildSlot; MAX_PENDING_CHILDREN] = [const {
 fn record_child_exit(pid: libc::pid_t, code: i32) {
     use std::sync::atomic::Ordering;
     for slot in EXIT_CODES.iter() {
-        if slot
-            .pid
-            .compare_exchange(0, pid, Ordering::SeqCst, Ordering::SeqCst)
-            .is_ok()
-        {
+        if slot.pid.compare_exchange(0, pid, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
             slot.code.store(code, Ordering::SeqCst);
             return;
         }
@@ -270,10 +263,8 @@ mod windows {
         };
         // This API has always accepted a shell command line. /S strips the
         // enclosing quotes while preserving the command's internal quotes.
-        let Ok(mut child) = Command::new("cmd.exe")
-            .args(["/D", "/S", "/C"])
-            .raw_arg(format!("\"{command}\""))
-            .spawn()
+        let Ok(mut child) =
+            Command::new("cmd.exe").args(["/D", "/S", "/C"]).raw_arg(format!("\"{command}\"")).spawn()
         else {
             return -1;
         };
@@ -282,10 +273,7 @@ mod windows {
             let _ = child.wait();
             return -1;
         };
-        CHILDREN
-            .lock()
-            .expect("child process table poisoned")
-            .insert(pid, child);
+        CHILDREN.lock().expect("child process table poisoned").insert(pid, child);
         pid
     }
 
@@ -314,14 +302,12 @@ mod windows {
         if !ucc.is_file() {
             return -1;
         }
-        let worker = std::thread::Builder::new()
-            .name("hp2-server-launch".into())
-            .spawn(move || {
-                std::thread::sleep(Duration::from_secs(3));
-                if let Err(error) = Command::new(&ucc).arg("server").arg(url).status() {
-                    eprintln!("Could not launch {}: {error}", ucc.display());
-                }
-            });
+        let worker = std::thread::Builder::new().name("hp2-server-launch".into()).spawn(move || {
+            std::thread::sleep(Duration::from_secs(3));
+            if let Err(error) = Command::new(&ucc).arg("server").arg(url).status() {
+                eprintln!("Could not launch {}: {error}", ucc.display());
+            }
+        });
         if worker.is_ok() { 0 } else { -1 }
     }
 }
@@ -446,10 +432,7 @@ mod tests {
             record_child_exit(base + offset, offset);
         }
         record_child_exit(base + MAX_PENDING_CHILDREN as i32, 999);
-        assert_eq!(
-            get_proc_return_code((base + MAX_PENDING_CHILDREN as i32) as u64),
-            None
-        );
+        assert_eq!(get_proc_return_code((base + MAX_PENDING_CHILDREN as i32) as u64), None);
         for offset in 0..MAX_PENDING_CHILDREN as i32 {
             assert_eq!(get_proc_return_code((base + offset) as u64), Some(offset));
         }

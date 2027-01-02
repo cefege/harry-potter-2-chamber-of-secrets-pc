@@ -62,8 +62,11 @@ impl NativeRecordKind {
             Self::Function => Layout::new::<generated::UFunction>(),
             Self::Enum => Layout::new::<generated::UEnum>(),
             Self::Const => Layout::new::<core_records::ConstRecord>(),
-            Self::Property | Self::IntProperty | Self::FloatProperty | Self::NameProperty | Self::StringProperty =>
-                Layout::new::<generated::UProperty>(),
+            Self::Property
+            | Self::IntProperty
+            | Self::FloatProperty
+            | Self::NameProperty
+            | Self::StringProperty => Layout::new::<generated::UProperty>(),
             Self::ByteProperty => Layout::new::<generated::UByteProperty>(),
             Self::BoolProperty => Layout::new::<generated::UBoolProperty>(),
             Self::ObjectProperty => Layout::new::<generated::UObjectProperty>(),
@@ -86,7 +89,8 @@ impl NativeRecordKind {
             Self::PackageMap => Layout::new::<core_records::PackageMapRecord>(),
             Self::TextBufferFactory => Layout::new::<core_records::TextBufferFactoryRecord>(),
         };
-        layout.align_to(std::mem::align_of::<generated::UObject>())
+        layout
+            .align_to(std::mem::align_of::<generated::UObject>())
             .expect("static native record layouts have a valid UObject alignment")
     }
 }
@@ -183,21 +187,118 @@ const CPF_CONFIG: u32 = 0x00004000;
 const NONE: &[StartupProperty] = &[];
 const NO_DEFAULTS: &[StartupDefault] = &[];
 const FACTORY_PROPERTIES: &[StartupProperty] = &[
-    StartupProperty { name: "Description", kind: StartupPropertyKind::String, category: "", property_flags: 0, object_flags: PUBLIC_STARTUP, inner_name: None, offset: std::mem::offset_of!(core_records::FactoryRecord, description), array_dim: 1 },
-    StartupProperty { name: "InContextCommand", kind: StartupPropertyKind::String, category: "", property_flags: 0, object_flags: PUBLIC_STARTUP, inner_name: None, offset: std::mem::offset_of!(core_records::FactoryRecord, in_context_command), array_dim: 1 },
-    StartupProperty { name: "OutOfContextCommand", kind: StartupPropertyKind::String, category: "", property_flags: 0, object_flags: PUBLIC_STARTUP, inner_name: None, offset: std::mem::offset_of!(core_records::FactoryRecord, out_of_context_command), array_dim: 1 },
-    StartupProperty { name: "Formats", kind: StartupPropertyKind::ArrayOfString, category: "", property_flags: 0, object_flags: PUBLIC_STARTUP, inner_name: Some("StrProperty0"), offset: std::mem::offset_of!(core_records::FactoryRecord, formats), array_dim: 1 },
+    StartupProperty {
+        name: "Description",
+        kind: StartupPropertyKind::String,
+        category: "",
+        property_flags: 0,
+        object_flags: PUBLIC_STARTUP,
+        inner_name: None,
+        offset: std::mem::offset_of!(core_records::FactoryRecord, description),
+        array_dim: 1,
+    },
+    StartupProperty {
+        name: "InContextCommand",
+        kind: StartupPropertyKind::String,
+        category: "",
+        property_flags: 0,
+        object_flags: PUBLIC_STARTUP,
+        inner_name: None,
+        offset: std::mem::offset_of!(core_records::FactoryRecord, in_context_command),
+        array_dim: 1,
+    },
+    StartupProperty {
+        name: "OutOfContextCommand",
+        kind: StartupPropertyKind::String,
+        category: "",
+        property_flags: 0,
+        object_flags: PUBLIC_STARTUP,
+        inner_name: None,
+        offset: std::mem::offset_of!(core_records::FactoryRecord, out_of_context_command),
+        array_dim: 1,
+    },
+    StartupProperty {
+        name: "Formats",
+        kind: StartupPropertyKind::ArrayOfString,
+        category: "",
+        property_flags: 0,
+        object_flags: PUBLIC_STARTUP,
+        inner_name: Some("StrProperty0"),
+        offset: std::mem::offset_of!(core_records::FactoryRecord, formats),
+        array_dim: 1,
+    },
 ];
-const EXPORTER_PROPERTIES: &[StartupProperty] = &[
-    StartupProperty { name: "Formats", kind: StartupPropertyKind::ArrayOfString, category: "", property_flags: 0, object_flags: PUBLIC_STARTUP, inner_name: Some("StrProperty0"), offset: std::mem::offset_of!(core_records::ExporterRecord, formats), array_dim: 1 },
-];
+const EXPORTER_PROPERTIES: &[StartupProperty] = &[StartupProperty {
+    name: "Formats",
+    kind: StartupPropertyKind::ArrayOfString,
+    category: "",
+    property_flags: 0,
+    object_flags: PUBLIC_STARTUP,
+    inner_name: Some("StrProperty0"),
+    offset: std::mem::offset_of!(core_records::ExporterRecord, formats),
+    array_dim: 1,
+}];
 const SYSTEM_PROPERTIES: &[StartupProperty] = &[
-    StartupProperty { name: "PurgeCacheDays", kind: StartupPropertyKind::Int, category: "Options", property_flags: CPF_CONFIG, object_flags: PUBLIC_STARTUP, inner_name: None, offset: std::mem::offset_of!(core_records::SystemRecord, purge_cache_days), array_dim: 1 },
-    StartupProperty { name: "SavePath", kind: StartupPropertyKind::String, category: "Options", property_flags: CPF_CONFIG, object_flags: PUBLIC_STARTUP, inner_name: None, offset: std::mem::offset_of!(core_records::SystemRecord, save_path), array_dim: 1 },
-    StartupProperty { name: "CachePath", kind: StartupPropertyKind::String, category: "Options", property_flags: CPF_CONFIG, object_flags: PUBLIC_STARTUP, inner_name: None, offset: std::mem::offset_of!(core_records::SystemRecord, cache_path), array_dim: 1 },
-    StartupProperty { name: "CacheExt", kind: StartupPropertyKind::String, category: "Options", property_flags: CPF_CONFIG, object_flags: PUBLIC_STARTUP, inner_name: None, offset: std::mem::offset_of!(core_records::SystemRecord, cache_ext), array_dim: 1 },
-    StartupProperty { name: "Paths", kind: StartupPropertyKind::ArrayOfString, category: "Options", property_flags: CPF_CONFIG, object_flags: PUBLIC_STARTUP, inner_name: Some("StrProperty0"), offset: std::mem::offset_of!(core_records::SystemRecord, paths), array_dim: 1 },
-    StartupProperty { name: "Suppress", kind: StartupPropertyKind::ArrayOfName, category: "Options", property_flags: CPF_CONFIG, object_flags: PUBLIC_STARTUP, inner_name: Some("NameProperty0"), offset: std::mem::offset_of!(core_records::SystemRecord, suppress), array_dim: 1 },
+    StartupProperty {
+        name: "PurgeCacheDays",
+        kind: StartupPropertyKind::Int,
+        category: "Options",
+        property_flags: CPF_CONFIG,
+        object_flags: PUBLIC_STARTUP,
+        inner_name: None,
+        offset: std::mem::offset_of!(core_records::SystemRecord, purge_cache_days),
+        array_dim: 1,
+    },
+    StartupProperty {
+        name: "SavePath",
+        kind: StartupPropertyKind::String,
+        category: "Options",
+        property_flags: CPF_CONFIG,
+        object_flags: PUBLIC_STARTUP,
+        inner_name: None,
+        offset: std::mem::offset_of!(core_records::SystemRecord, save_path),
+        array_dim: 1,
+    },
+    StartupProperty {
+        name: "CachePath",
+        kind: StartupPropertyKind::String,
+        category: "Options",
+        property_flags: CPF_CONFIG,
+        object_flags: PUBLIC_STARTUP,
+        inner_name: None,
+        offset: std::mem::offset_of!(core_records::SystemRecord, cache_path),
+        array_dim: 1,
+    },
+    StartupProperty {
+        name: "CacheExt",
+        kind: StartupPropertyKind::String,
+        category: "Options",
+        property_flags: CPF_CONFIG,
+        object_flags: PUBLIC_STARTUP,
+        inner_name: None,
+        offset: std::mem::offset_of!(core_records::SystemRecord, cache_ext),
+        array_dim: 1,
+    },
+    StartupProperty {
+        name: "Paths",
+        kind: StartupPropertyKind::ArrayOfString,
+        category: "Options",
+        property_flags: CPF_CONFIG,
+        object_flags: PUBLIC_STARTUP,
+        inner_name: Some("StrProperty0"),
+        offset: std::mem::offset_of!(core_records::SystemRecord, paths),
+        array_dim: 1,
+    },
+    StartupProperty {
+        name: "Suppress",
+        kind: StartupPropertyKind::ArrayOfName,
+        category: "Options",
+        property_flags: CPF_CONFIG,
+        object_flags: PUBLIC_STARTUP,
+        inner_name: Some("NameProperty0"),
+        offset: std::mem::offset_of!(core_records::SystemRecord, suppress),
+        array_dim: 1,
+    },
 ];
 const TEXT_FACTORY_DEFAULTS: &[StartupDefault] = &[
     StartupDefault::SetClass { field: "SupportedClass", class: "TextBuffer" },
@@ -207,12 +308,27 @@ const TEXT_FACTORY_DEFAULTS: &[StartupDefault] = &[
 ];
 
 const fn spec(
-    short_name: &'static str, super_name: Option<&'static str>, within: &'static str,
-    flags: u32, kind: NativeRecordKind,
+    short_name: &'static str,
+    super_name: Option<&'static str>,
+    within: &'static str,
+    flags: u32,
+    kind: NativeRecordKind,
 ) -> NativeClassSpec {
-    NativeClassSpec { short_name, package: "Core", super_name, within, flags,
-        object_flags: NATIVE_CLASS_OBJECT_FLAGS, config: "System", guid: [0; 4],
-        kind, layout: None, operations: None, properties: NONE, defaults: NO_DEFAULTS }
+    NativeClassSpec {
+        short_name,
+        package: "Core",
+        super_name,
+        within,
+        flags,
+        object_flags: NATIVE_CLASS_OBJECT_FLAGS,
+        config: "System",
+        guid: [0; 4],
+        kind,
+        layout: None,
+        operations: None,
+        properties: NONE,
+        defaults: NO_DEFAULTS,
+    }
 }
 
 /// Core native registrations in source order within each translation unit.
@@ -226,9 +342,18 @@ pub static NATIVE_CLASSES: &[NativeClassSpec] = &[
     spec("LinkerLoad", Some("Linker"), "Object", TRANSIENT, NativeRecordKind::LinkerLoad),
     spec("LinkerSave", Some("Linker"), "Object", TRANSIENT, NativeRecordKind::LinkerSave),
     spec("Subsystem", Some("Object"), "Object", TRANSIENT | ABSTRACT, NativeRecordKind::Subsystem),
-    spec("Commandlet", Some("Object"), "Object", TRANSIENT | ABSTRACT | LOCALIZED, NativeRecordKind::Commandlet),
+    spec(
+        "Commandlet",
+        Some("Object"),
+        "Object",
+        TRANSIENT | ABSTRACT | LOCALIZED,
+        NativeRecordKind::Commandlet,
+    ),
     spec("Package", Some("Object"), "Object", 0, NativeRecordKind::Package),
-    NativeClassSpec { defaults: TEXT_FACTORY_DEFAULTS, ..spec("TextBufferFactory", Some("Factory"), "Object", 0, NativeRecordKind::TextBufferFactory) },
+    NativeClassSpec {
+        defaults: TEXT_FACTORY_DEFAULTS,
+        ..spec("TextBufferFactory", Some("Factory"), "Object", 0, NativeRecordKind::TextBufferFactory)
+    },
     spec("Language", Some("Object"), "Object", TRANSIENT | ABSTRACT, NativeRecordKind::Language),
     // UnClass.cpp
     spec("Field", Some("Object"), "Object", ABSTRACT, NativeRecordKind::Field),
@@ -252,12 +377,23 @@ pub static NATIVE_CLASSES: &[NativeClassSpec] = &[
     spec("MapProperty", Some("Property"), "Field", 0, NativeRecordKind::MapProperty),
     spec("StructProperty", Some("Property"), "Field", 0, NativeRecordKind::StructProperty),
     // UnUnix.cpp
-    NativeClassSpec { properties: SYSTEM_PROPERTIES, ..spec("System", Some("Subsystem"), "Object", CONFIG, NativeRecordKind::System) },
+    NativeClassSpec {
+        properties: SYSTEM_PROPERTIES,
+        ..spec("System", Some("Subsystem"), "Object", CONFIG, NativeRecordKind::System)
+    },
     // UFactory.cpp, UExporter.cpp, then UnCoreNet.cpp, each in TU order.
-    NativeClassSpec { properties: FACTORY_PROPERTIES, ..spec("Factory", Some("Object"), "Object", ABSTRACT, NativeRecordKind::Factory) },
-    NativeClassSpec { properties: EXPORTER_PROPERTIES, ..spec("Exporter", Some("Object"), "Object", ABSTRACT, NativeRecordKind::Exporter) },
+    NativeClassSpec {
+        properties: FACTORY_PROPERTIES,
+        ..spec("Factory", Some("Object"), "Object", ABSTRACT, NativeRecordKind::Factory)
+    },
+    NativeClassSpec {
+        properties: EXPORTER_PROPERTIES,
+        ..spec("Exporter", Some("Object"), "Object", ABSTRACT, NativeRecordKind::Exporter)
+    },
     spec("PackageMap", Some("Object"), "Object", TRANSIENT, NativeRecordKind::PackageMap),
 ];
 
 /// Iterates immutable Core registration descriptions.
-pub fn iter() -> impl Iterator<Item = &'static NativeClassSpec> { NATIVE_CLASSES.iter() }
+pub fn iter() -> impl Iterator<Item = &'static NativeClassSpec> {
+    NATIVE_CLASSES.iter()
+}

@@ -23,31 +23,20 @@ impl State {
         Self {
             source: 0,
             section: section.map(|s| {
-                s.split('\0').filter_map(|entry| entry.split_once('='))
+                s.split('\0')
+                    .filter_map(|entry| entry.split_once('='))
                     .map(|(key, value)| {
-                        let wide = |text: &str| text.chars().map(|c| c as i32)
-                            .chain(std::iter::once(0)).collect();
+                        let wide =
+                            |text: &str| text.chars().map(|c| c as i32).chain(std::iter::once(0)).collect();
                         (wide(key), wide(value))
-                    }).collect()
+                    })
+                    .collect()
             }),
-            values: BTreeMap::from([
-                ("Value".into(), "old".into()),
-                ("Keep".into(), "retained".into()),
-            ]),
+            values: BTreeMap::from([("Value".into(), "old".into()), ("Keep".into(), "retained".into())]),
             objects: vec![
-                Entry {
-                    class: true,
-                    related: true,
-                    ..Entry::default()
-                },
-                Entry {
-                    class: true,
-                    ..Entry::default()
-                },
-                Entry {
-                    related: true,
-                    ..Entry::default()
-                },
+                Entry { class: true, related: true, ..Entry::default() },
+                Entry { class: true, ..Entry::default() },
+                Entry { related: true, ..Entry::default() },
                 Entry::default(),
             ],
             selected: None,
@@ -57,17 +46,8 @@ impl State {
         }
     }
     fn run(&mut self) -> Result<()> {
-        let services = Hp2ObjectConfigServices {
-            context: (self as *mut State).cast(),
-            call,
-        };
-        let args = Hp2ObjectConfigArgs {
-            object: 0,
-            object_class: 123,
-            filename: 0,
-            flags: 0,
-            propagate: 0,
-        };
+        let services = Hp2ObjectConfigServices { context: (self as *mut State).cast(), call };
+        let args = Hp2ObjectConfigArgs { object: 0, object_class: 123, filename: 0, flags: 0, propagate: 0 };
         // Reset does not access the deferred-localization queue.
         Native(&services, std::ptr::null_mut()).reset(&args)
     }
@@ -130,17 +110,10 @@ unsafe extern "C" fn call(
         ReloadDefault | ReloadObject => {
             s.objects[a - 1].loaded = s.values.get("Value").cloned();
             if s.grow && a == 1 {
-                s.objects.push(Entry {
-                    class: true,
-                    related: true,
-                    ..Entry::default()
-                });
+                s.objects.push(Entry { class: true, related: true, ..Entry::default() });
             }
             if s.grow && a == 3 {
-                s.objects.push(Entry {
-                    related: true,
-                    ..Entry::default()
-                });
+                s.objects.push(Entry { related: true, ..Entry::default() });
             }
             0
         }
@@ -157,9 +130,7 @@ unsafe extern "C" fn call(
 
 #[test]
 fn reset_preserves_key_value_boundaries_and_visits_new_descendants() {
-    let mut s = State::new(Some(
-        "Value=reset=tail\0Equals=a=b=c\0Empty=\0=empty-key\0Value=final\0\0",
-    ));
+    let mut s = State::new(Some("Value=reset=tail\0Equals=a=b=c\0Empty=\0=empty-key\0Value=final\0\0"));
     s.grow = true;
     assert_eq!(s.run(), Ok(()));
     assert_eq!(
@@ -206,11 +177,7 @@ fn unsupported_config_is_unchanged() {
     assert!(!s.read);
     assert_eq!(s.selected, None);
     assert_eq!(s.values.get("Value").map(String::as_str), Some("old"));
-    assert!(
-        s.objects
-            .iter()
-            .all(|e| e.loaded.is_none() && e.edited.is_none())
-    );
+    assert!(s.objects.iter().all(|e| e.loaded.is_none() && e.edited.is_none()));
 }
 
 #[test]
@@ -220,11 +187,7 @@ fn write_failure_keeps_prior_writes_but_does_not_reload_objects() {
     assert_eq!(s.run(), Err(73));
     assert_eq!(s.values.get("One").map(String::as_str), Some("first"));
     assert_eq!(s.values.get("Value").map(String::as_str), Some("old"));
-    assert!(
-        s.objects
-            .iter()
-            .all(|e| e.loaded.is_none() && e.edited.is_none())
-    );
+    assert!(s.objects.iter().all(|e| e.loaded.is_none() && e.edited.is_none()));
 }
 
 #[test]

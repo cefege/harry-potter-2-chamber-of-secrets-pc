@@ -63,11 +63,12 @@ pub unsafe fn is_child_of(class_self: *const c_void, target: *const c_void) -> b
 /// # Safety
 /// A non-null object and its complete acyclic outer chain are live identities.
 pub unsafe fn is_in(object: *const c_void, target: *const c_void) -> bool {
-    let mut outer = if object.is_null() { std::ptr::null_mut() } else {
-        unsafe { (*object.cast::<UObject>()).outer }
-    };
+    let mut outer =
+        if object.is_null() { std::ptr::null_mut() } else { unsafe { (*object.cast::<UObject>()).outer } };
     while !outer.is_null() {
-        if outer.cast_const() == target { return true; }
+        if outer.cast_const() == target {
+            return true;
+        }
         outer = unsafe { (*outer.cast::<UObject>()).outer };
     }
     target.is_null()
@@ -91,10 +92,7 @@ mod tests {
     }
 
     fn new_fake() -> FakeClass {
-        FakeClass {
-            object: unsafe { std::mem::zeroed() },
-            super_field: std::ptr::null_mut(),
-        }
+        FakeClass { object: unsafe { std::mem::zeroed() }, super_field: std::ptr::null_mut() }
     }
 
     /// A superclass chain, index 0 the root. The classes link to each other by raw

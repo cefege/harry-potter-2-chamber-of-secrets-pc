@@ -53,11 +53,7 @@ const EMPTY_TAG: [u32; 1] = [0];
 /// `appCeilLogTwo(Arg)`: the smallest `n` for which `2^n >= Arg`.
 /// The legacy function returns zero for zero as well as one.
 pub fn ceil_log_two(arg: u32) -> u8 {
-    if arg == 0 {
-        0
-    } else {
-        (u32::BITS - (arg - 1).leading_zeros()) as u8
-    }
+    if arg == 0 { 0 } else { (u32::BITS - (arg - 1).leading_zeros()) as u8 }
 }
 
 /// Original line of the `checkSlow(Value<ValueMax)` in `FBitWriter::SerializeInt`.
@@ -175,21 +171,17 @@ unsafe fn cpy_small(dest: *mut u8, dest_bit: i32, src: *const u8, src_bit: i32, 
         let accu: u32 = if src_index == last_src {
             src_byte >> shift_src
         } else {
-            (src_byte >> shift_src)
-                | (u32::from(*src.wrapping_add(last_src as usize)) << (8 - shift_src))
+            (src_byte >> shift_src) | (u32::from(*src.wrapping_add(last_src as usize)) << (8 - shift_src))
         };
 
         let d_index = dest.wrapping_add(dest_index as usize);
         if dest_index == last_dest {
             let multi_mask = first_mask & !last_mask;
-            *d_index =
-                ((u32::from(*d_index) & !multi_mask) | ((accu << shift_dest) & multi_mask)) as u8;
+            *d_index = ((u32::from(*d_index) & !multi_mask) | ((accu << shift_dest) & multi_mask)) as u8;
         } else {
-            *d_index =
-                ((u32::from(*d_index) & !first_mask) | ((accu << shift_dest) & first_mask)) as u8;
+            *d_index = ((u32::from(*d_index) & !first_mask) | ((accu << shift_dest) & first_mask)) as u8;
             let d_last = dest.wrapping_add(last_dest as usize);
-            *d_last = ((u32::from(*d_last) & last_mask) | ((accu >> (8 - shift_dest)) & !last_mask))
-                as u8;
+            *d_last = ((u32::from(*d_last) & last_mask) | ((accu >> (8 - shift_dest)) & !last_mask)) as u8;
         }
     }
 }
@@ -253,8 +245,7 @@ unsafe fn cpy_large(dest: *mut u8, dest_bit: i32, src: *const u8, src_bit: i32, 
         if last_src_mask != 0xFF {
             let last_legal_src = (src_end.wrapping_sub(1) as u32) / 8;
             if last_legal_src == src_index {
-                bit_accu = (u32::from(*src.wrapping_add(src_index as usize))
-                    << (shift_count as u32))
+                bit_accu = (u32::from(*src.wrapping_add(src_index as usize)) << (shift_count as u32))
                     .wrapping_add(bit_accu)
                     >> 8;
             } else {
@@ -272,24 +263,24 @@ unsafe fn cpy_large(dest: *mut u8, dest_bit: i32, src: *const u8, src_bit: i32, 
 /// `w` must point to a live `FBitWriter` with an initialized empty buffer.
 /// `arrays` must use the allocator that will release that buffer, and its
 /// callbacks must preserve the live slots through reentry without unwinding.
-pub unsafe fn writer_init(
-    w: *mut FBitWriter,
-    max_bits: i32,
-    arrays: Hp2ArrayServices,
-) -> Result<(), Threw> {
+pub unsafe fn writer_init(w: *mut FBitWriter, max_bits: i32, arrays: Hp2ArrayServices) -> Result<(), Threw> {
     // SAFETY: caller contract. Exact construction preserves the native capacity,
     // including the zero-count allocation call.
     unsafe {
         ptr::addr_of!((*w).num).cast_mut().write_unaligned(0);
         ptr::addr_of!((*w).max).cast_mut().write_unaligned(max_bits);
         let slots = array_slots(ptr::addr_of_mut!((*w).buffer));
-        array_storage::set_exact(
-            slots, max_bits.wrapping_add(7) >> 3, 1, EMPTY_TAG.as_ptr().cast(), arrays,
-        ).map_err(|_| Threw)?;
-        memzero(ptr::addr_of!((*w).buffer.data).read_unaligned(), ptr::addr_of!((*w).buffer.num).read_unaligned());
+        array_storage::set_exact(slots, max_bits.wrapping_add(7) >> 3, 1, EMPTY_TAG.as_ptr().cast(), arrays)
+            .map_err(|_| Threw)?;
+        memzero(
+            ptr::addr_of!((*w).buffer.data).read_unaligned(),
+            ptr::addr_of!((*w).buffer.num).read_unaligned(),
+        );
         ptr::addr_of!((*w).ar_is_persistent).cast_mut().write_unaligned(1);
         ptr::addr_of!((*w).ar_is_saving).cast_mut().write_unaligned(1);
-        ptr::addr_of!((*w).ar_net_ver).cast_mut().write_unaligned(ptr::addr_of!((*w).ar_net_ver).read_unaligned() | i32::MIN); // 0x80000000
+        ptr::addr_of!((*w).ar_net_ver)
+            .cast_mut()
+            .write_unaligned(ptr::addr_of!((*w).ar_net_ver).read_unaligned() | i32::MIN); // 0x80000000
     }
     Ok(())
 }
@@ -328,9 +319,19 @@ pub unsafe fn writer_serialize(w: *mut FBitWriter, src: *const u8, length_bytes:
     // SAFETY: caller contract.
     unsafe {
         let length_bits = length_bytes.wrapping_mul(8);
-        if ptr::addr_of!((*w).num).read_unaligned().wrapping_add(length_bits) <= ptr::addr_of!((*w).max).read_unaligned() {
-            bits_cpy(ptr::addr_of!((*w).buffer.data).read_unaligned().cast(), ptr::addr_of!((*w).num).read_unaligned(), src, 0, length_bits);
-            ptr::addr_of!((*w).num).cast_mut().write_unaligned(ptr::addr_of!((*w).num).read_unaligned().wrapping_add(length_bits));
+        if ptr::addr_of!((*w).num).read_unaligned().wrapping_add(length_bits)
+            <= ptr::addr_of!((*w).max).read_unaligned()
+        {
+            bits_cpy(
+                ptr::addr_of!((*w).buffer.data).read_unaligned().cast(),
+                ptr::addr_of!((*w).num).read_unaligned(),
+                src,
+                0,
+                length_bits,
+            );
+            ptr::addr_of!((*w).num)
+                .cast_mut()
+                .write_unaligned(ptr::addr_of!((*w).num).read_unaligned().wrapping_add(length_bits));
         } else {
             ptr::addr_of!((*w).ar_is_error).cast_mut().write_unaligned(1);
         }
@@ -355,7 +356,9 @@ unsafe fn write_int_with_checker<E>(
     // SAFETY: caller contract.
     unsafe {
         let bits = ceil_log_two(value_max);
-        if ptr::addr_of!((*w).num).read_unaligned().wrapping_add(i32::from(bits)) <= ptr::addr_of!((*w).max).read_unaligned() {
+        if ptr::addr_of!((*w).num).read_unaligned().wrapping_add(i32::from(bits))
+            <= ptr::addr_of!((*w).max).read_unaligned()
+        {
             let mut new_value: u32 = 0;
             let mut mask: u32 = 1;
             let mut num = ptr::addr_of!((*w).num).read_unaligned();
@@ -386,8 +389,9 @@ unsafe fn write_int(
 ) -> Result<(), Threw> {
     // SAFETY: forwarded to the shared body; the service outlives this call.
     unsafe {
-        write_int_with_checker(w, value, value_max, svc.do_guard_slow, check_line,
-            |expr, line| check_fail(svc, expr, line))
+        write_int_with_checker(w, value, value_max, svc.do_guard_slow, check_line, |expr, line| {
+            check_fail(svc, expr, line)
+        })
     }
 }
 
@@ -565,11 +569,18 @@ pub unsafe fn reader_init(
         ptr::addr_of!((*r).pos).cast_mut().write_unaligned(0);
         let slots = array_slots(ptr::addr_of_mut!((*r).buffer));
         array_storage::set_exact(
-            slots, count_bits.wrapping_add(7) >> 3, 1, EMPTY_TAG.as_ptr().cast(), arrays,
-        ).map_err(|_| Threw)?;
+            slots,
+            count_bits.wrapping_add(7) >> 3,
+            1,
+            EMPTY_TAG.as_ptr().cast(),
+            arrays,
+        )
+        .map_err(|_| Threw)?;
         ptr::addr_of!((*r).ar_is_persistent).cast_mut().write_unaligned(1);
         ptr::addr_of!((*r).ar_is_loading).cast_mut().write_unaligned(1);
-        ptr::addr_of!((*r).ar_net_ver).cast_mut().write_unaligned(ptr::addr_of!((*r).ar_net_ver).read_unaligned() | i32::MIN); // 0x80000000
+        ptr::addr_of!((*r).ar_net_ver)
+            .cast_mut()
+            .write_unaligned(ptr::addr_of!((*r).ar_net_ver).read_unaligned() | i32::MIN); // 0x80000000
         if !src.is_null() {
             memcpy(
                 ptr::addr_of!((*r).buffer.data).read_unaligned(),
@@ -598,11 +609,9 @@ pub unsafe fn reader_set_data(
         ptr::addr_of!((*r).pos).cast_mut().write_unaligned(0);
         ptr::addr_of!((*r).ar_is_error).cast_mut().write_unaligned(0);
         let slots = array_slots(ptr::addr_of_mut!((*r).buffer));
-        array_storage::empty(slots, 0, 1, EMPTY_TAG.as_ptr().cast(), arrays)
+        array_storage::empty(slots, 0, 1, EMPTY_TAG.as_ptr().cast(), arrays).map_err(|_| Threw)?;
+        array_storage::add(slots, count_bits.wrapping_add(7) >> 3, 1, EMPTY_TAG.as_ptr().cast(), arrays)
             .map_err(|_| Threw)?;
-        array_storage::add(
-            slots, count_bits.wrapping_add(7) >> 3, 1, EMPTY_TAG.as_ptr().cast(), arrays,
-        ).map_err(|_| Threw)?;
         reader_serialize_bits(src, ptr::addr_of!((*r).buffer.data).read_unaligned().cast(), count_bits);
     }
     Ok(())
@@ -687,7 +696,9 @@ pub unsafe fn reader_read_bit(r: *mut FBitReader) -> u8 {
             0
         } else {
             u8::from(
-                (*byte_at(ptr::addr_of!((*r).buffer.data).read_unaligned(), old_pos >> 3) & GSHIFT[(old_pos & 7) as usize]) != 0,
+                (*byte_at(ptr::addr_of!((*r).buffer.data).read_unaligned(), old_pos >> 3)
+                    & GSHIFT[(old_pos & 7) as usize])
+                    != 0,
             )
         }
     }
@@ -717,7 +728,12 @@ pub unsafe fn reader_get_data(r: *mut FBitReader) -> *mut u8 {
 /// `r` must point to a live `FBitReader`.
 pub unsafe fn reader_at_end(r: *mut FBitReader) -> i32 {
     // SAFETY: caller contract.
-    unsafe { i32::from(ptr::addr_of!((*r).ar_is_error).read_unaligned() != 0 || ptr::addr_of!((*r).pos).read_unaligned() == ptr::addr_of!((*r).num).read_unaligned()) }
+    unsafe {
+        i32::from(
+            ptr::addr_of!((*r).ar_is_error).read_unaligned() != 0
+                || ptr::addr_of!((*r).pos).read_unaligned() == ptr::addr_of!((*r).num).read_unaligned(),
+        )
+    }
 }
 
 /// `FBitReader::SetOverflowed()` body.

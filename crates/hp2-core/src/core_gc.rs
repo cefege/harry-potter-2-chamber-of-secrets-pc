@@ -3,9 +3,8 @@
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::object_archive::{ArchiveFlags, ArchiveMapping, ObjectArchive};
 use crate::object_gc::{
-    self, GcCollectOps, GcDecisionOps, GcMarkInitializationOps, GcMarkOps, GcNameOps, GcObjectOps,
-    GcRootOps, GcTableOps, MarkValidation, ReferenceArchiveOps, ReferenceMarkOps,
-    ReferencePolicy,
+    self, GcCollectOps, GcDecisionOps, GcMarkInitializationOps, GcMarkOps, GcNameOps, GcObjectOps, GcRootOps,
+    GcTableOps, MarkValidation, ReferenceArchiveOps, ReferenceMarkOps, ReferencePolicy,
 };
 use crate::object_lifecycle::{self, PurgeOps};
 use hp2_abi::engine::generated::{FNameEntry, UObject};
@@ -89,11 +88,7 @@ impl DirectGc<'_, '_> {
         archive: &'scope ObjectArchive<'archive>,
     ) -> ArchiveScope<'scope, 'archive> {
         let previous = self.marks.archive.replace((archive as *const ObjectArchive<'archive>).cast());
-        ArchiveScope {
-            slot: &self.marks.archive,
-            previous,
-            _archive: archive,
-        }
+        ArchiveScope { slot: &self.marks.archive, previous, _archive: archive }
     }
     /// Visit slots with the one active source archive; native GC recurses on the
     /// same FArchive, so each edge must not allocate another archive on the stack.
@@ -102,20 +97,11 @@ impl DirectGc<'_, '_> {
         if archive.is_null() {
             return Err(RuntimeError::new("GC reference archive is not active"));
         }
-        let validation = if cfg!(debug_assertions) {
-            MarkValidation::Slow
-        } else {
-            MarkValidation::Fast
-        };
+        let validation = if cfg!(debug_assertions) { MarkValidation::Slow } else { MarkValidation::Fast };
         // SAFETY: the active archive is installed by a scope that outlives this
         // synchronous mapping callback and matches the archive invoking it.
         unsafe {
-            object_gc::mark_object_with(
-                &*archive.cast::<ObjectArchive<'_>>(),
-                slot.cast(),
-                validation,
-                self,
-            )
+            object_gc::mark_object_with(&*archive.cast::<ObjectArchive<'_>>(), slot.cast(), validation, self)
         }
     }
 
@@ -224,18 +210,12 @@ impl DirectGc<'_, '_> {
         let index = unsafe { (*object).index };
         let count = self.access.object_count();
         if index < 0 || index >= count {
-            self.emit(GcLog::ValidationInvalidIndex {
-                index,
-                object: self.full_name(object)?,
-            })?;
+            self.emit(GcLog::ValidationInvalidIndex { index, object: self.full_name(object)? })?;
             return Err(RuntimeError::new("Invalid object index"));
         }
         let found = self.access.object_at(index);
         if found.is_null() {
-            self.emit(GcLog::ValidationEmptySlot {
-                index,
-                object: self.full_name(object)?,
-            })?;
+            self.emit(GcLog::ValidationEmptySlot { index, object: self.full_name(object)? })?;
             return Err(RuntimeError::new("Empty object slot"));
         }
         if found != object {
@@ -283,19 +263,13 @@ impl DirectGc<'_, '_> {
         Ok(())
     }
 
-    fn serialize_root_object(
-        &self,
-        archive: &ObjectArchive<'_>,
-        object: *mut c_void,
-    ) -> RuntimeResult<()> {
+    fn serialize_root_object(&self, archive: &ObjectArchive<'_>, object: *mut c_void) -> RuntimeResult<()> {
         let mut root = object.cast::<UObject>();
         // Native SerializeRootSet archives a local UObject* copy from each live
         // table lookup; elimination changes that local, not the canonical table slot.
         unsafe { archive.serialize_object_slot(&mut root) }
     }
-
 }
-
 
 fn gc_archive_flags() -> ArchiveFlags {
     let defaults = hp2_abi::engine::generated::CORE_LINKER_CONSTANTS;
@@ -400,10 +374,7 @@ impl<'a, 'b, 'archive> GcRootOps<ObjectArchive<'archive>> for DirectGc<'a, 'b> {
         DirectGc::serialize_roots(self, archive)
     }
 
-    fn serialize_pending_localized(
-        &self,
-        archive: &ObjectArchive<'archive>,
-    ) -> RuntimeResult<()> {
+    fn serialize_pending_localized(&self, archive: &ObjectArchive<'archive>) -> RuntimeResult<()> {
         DirectGc::serialize_pending_localized(self, archive)
     }
 
@@ -441,11 +412,7 @@ impl<'a, 'b, 'archive> GcMarkOps<ObjectArchive<'archive>> for DirectGc<'a, 'b> {
         self.validate_object(object)
     }
 
-    fn serialize_object(
-        &self,
-        archive: &ObjectArchive<'archive>,
-        object: *mut c_void,
-    ) -> RuntimeResult<()> {
+    fn serialize_object(&self, archive: &ObjectArchive<'archive>, object: *mut c_void) -> RuntimeResult<()> {
         #[cfg(target_family = "wasm")]
         if self.defer_deep_marks {
             let depth = self.marks.depth.get();
@@ -473,46 +440,35 @@ impl<'a, 'b, 'archive> GcMarkOps<ObjectArchive<'archive>> for DirectGc<'a, 'b> {
             return Ok(());
         }
         let name = self.full_name(object.cast())?;
-        self.emit(GcLog::SerializeRouteFailure {
-            object: name.clone(),
-        })?;
+        self.emit(GcLog::SerializeRouteFailure { object: name.clone() })?;
         let mut diagnostic = name;
         diagnostic.extend(" failed to route Serialize".chars().map(u32::from));
         Err(RuntimeError::from_utf32(diagnostic))
     }
 
     fn referenced(&self, object: *mut c_void, context: *mut c_void) -> RuntimeResult<()> {
-        if !self.trace { return Ok(()); }
+        if !self.trace {
+            return Ok(());
+        }
         self.emit(GcLog::Referenced {
             object: self.full_name(object.cast())?,
-            context: if context.is_null() {
-                None
-            } else {
-                Some(self.full_name(context.cast())?)
-            },
+            context: if context.is_null() { None } else { Some(self.full_name(context.cast())?) },
         })
     }
 
     fn mark_edge(&self, object: *mut c_void, referrer: *mut c_void) -> RuntimeResult<()> {
-        if !self.trace { return Ok(()); }
+        if !self.trace {
+            return Ok(());
+        }
         self.emit(GcLog::Marked {
             object: self.full_name(object.cast())?,
-            context: if referrer.is_null() {
-                None
-            } else {
-                Some(self.full_name(referrer.cast())?)
-            },
+            context: if referrer.is_null() { None } else { Some(self.full_name(referrer.cast())?) },
         })
     }
 }
 
 impl<'a, 'b, 'archive> ReferenceMarkOps<ObjectArchive<'archive>> for DirectGc<'a, 'b> {
-    fn visit_roots(
-        &self,
-        archive: &ObjectArchive<'archive>,
-        keep: u32,
-        required: u32,
-    ) -> RuntimeResult<()> {
+    fn visit_roots(&self, archive: &ObjectArchive<'archive>, keep: u32, required: u32) -> RuntimeResult<()> {
         object_gc::serialize_roots_with(archive, keep, required, self)
     }
 
@@ -538,16 +494,7 @@ impl ReferenceArchiveOps for DirectGc<'_, '_> {
         let _archive_scope = self.activate_archive(&archive);
         // SAFETY: is_referenced_with passes the original live reference target and
         // a writable pointer-sized slot; mutations remain visible on errors.
-        unsafe {
-            object_gc::reference_marked_with(
-                &archive,
-                original,
-                slot,
-                keep,
-                policy,
-                self,
-            )
-        }
+        unsafe { object_gc::reference_marked_with(&archive, original, slot, keep, policy, self) }
     }
 }
 
@@ -606,11 +553,10 @@ impl PurgeOps for DirectGc<'_, '_> {
     }
 
     fn log_destroy(&self, index: i32, object: *mut c_void) -> RuntimeResult<()> {
-        if !self.trace { return Ok(()); }
-        self.emit(GcLog::GarbageCollected {
-            index,
-            object: self.full_name(object.cast())?,
-        })
+        if !self.trace {
+            return Ok(());
+        }
+        self.emit(GcLog::GarbageCollected { index, object: self.full_name(object.cast())? })
     }
 
     fn destroy(&self, index: i32, _object: *mut c_void) -> RuntimeResult<()> {
@@ -641,19 +587,12 @@ impl PurgeOps for DirectGc<'_, '_> {
         if name.is_null() {
             return Err(RuntimeError::new("Invalid name entry"));
         }
-        self.emit(GcLog::NameDeleted {
-            index,
-            name: self.copied_name(name.cast())?,
-        })?;
+        self.emit(GcLog::NameDeleted { index, name: self.copied_name(name.cast())? })?;
         self.access.remove_name(index)
     }
 
     fn log_counts(&self, before: i32, remaining: i32) -> RuntimeResult<()> {
-        self.emit(GcLog::Counts {
-            before,
-            remaining,
-            references: self.marks.references.get(),
-        })
+        self.emit(GcLog::Counts { before, remaining, references: self.marks.references.get() })
     }
 }
 
@@ -664,12 +603,7 @@ impl GcDecisionOps for DirectGc<'_, '_> {
         self.object_flags_checked(object)
     }
 
-    fn is_referenced(
-        &self,
-        slot: *mut c_void,
-        keep: u32,
-        policy: ReferencePolicy,
-    ) -> RuntimeResult<i32> {
+    fn is_referenced(&self, slot: *mut c_void, keep: u32, policy: ReferencePolicy) -> RuntimeResult<i32> {
         // SAFETY: attempt_delete_with forwards its writable, pointer-sized slot.
         unsafe { object_gc::is_referenced_with(slot, keep, policy, self) }
     }
@@ -749,5 +683,4 @@ impl CoreAccess<'_> {
         // clearing and committed mark/context mutations if recursion returns an error.
         unsafe { object_gc::is_referenced_with(slot.cast(), keep, policy, &gc) }
     }
-
 }

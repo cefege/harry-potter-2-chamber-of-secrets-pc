@@ -7,7 +7,12 @@ use crate::{
     unix_file_manager_owner,
 };
 use hp2_abi::engine::generated::TArrayRaw;
-use std::{cell::{Cell, RefCell}, ffi::c_void, path::{Path, PathBuf}, ptr};
+use std::{
+    cell::{Cell, RefCell},
+    ffi::c_void,
+    path::{Path, PathBuf},
+    ptr,
+};
 
 #[path = "content_profile_save.rs"]
 mod content_profile_save;
@@ -24,26 +29,41 @@ struct NativePaths<'a> {
 impl<'a> NativePaths<'a> {
     fn new(access: CoreAccess<'a>, system: *mut SystemRecord) -> Self {
         Self {
-            access, system, files: RefCell::new(Vec::new()), filename: RefCell::new(Vec::new()),
-            failure: RefCell::new(None), parsed_slot: Cell::new(None),
+            access,
+            system,
+            files: RefCell::new(Vec::new()),
+            filename: RefCell::new(Vec::new()),
+            failure: RefCell::new(None),
+            parsed_slot: Cell::new(None),
         }
     }
     fn finish(&self, result: Result<(), i32>) -> RuntimeResult<()> {
-        result.map_err(|status| self.failure.borrow_mut().take().unwrap_or_else(|| {
-            RuntimeError::new("Canonical save/map/cache operation failed").with_context(&status.to_string())
-        }))
+        result.map_err(|status| {
+            self.failure.borrow_mut().take().unwrap_or_else(|| {
+                RuntimeError::new("Canonical save/map/cache operation failed")
+                    .with_context(&status.to_string())
+            })
+        })
     }
     fn text(&self, field: *const TArrayRaw) -> RuntimeResult<&[u32]> {
         let value = unsafe { field.read_unaligned() };
-        if value.num == 0 { return Ok(&[0]); }
+        if value.num == 0 {
+            return Ok(&[0]);
+        }
         if value.num < 0 || value.max < value.num || value.data.is_null() {
             return Err(RuntimeError::new("Invalid runtime path FString storage"));
         }
         Ok(unsafe { std::slice::from_raw_parts(value.data.cast(), value.num as usize) })
     }
-    fn save(&self) -> RuntimeResult<&[u32]> { self.text(unsafe { ptr::addr_of!((*self.system).save_path) }) }
-    fn slot(&self) -> RuntimeResult<&[u32]> { self.text(unsafe { ptr::addr_of!((*self.system).save_slot_path) }) }
-    fn map(&self) -> RuntimeResult<&[u32]> { self.text(unsafe { ptr::addr_of!((*self.system).map_path) }) }
+    fn save(&self) -> RuntimeResult<&[u32]> {
+        self.text(unsafe { ptr::addr_of!((*self.system).save_path) })
+    }
+    fn slot(&self) -> RuntimeResult<&[u32]> {
+        self.text(unsafe { ptr::addr_of!((*self.system).save_slot_path) })
+    }
+    fn map(&self) -> RuntimeResult<&[u32]> {
+        self.text(unsafe { ptr::addr_of!((*self.system).map_path) })
+    }
     fn set_text(&self, field: *mut TArrayRaw, value: &[u32]) -> RuntimeResult<()> {
         unsafe { self.access.assign_fstring(field, value) }
     }
@@ -73,14 +93,18 @@ impl<'a> NativePaths<'a> {
         let slot_path = self.joined(self.save()?, &leaf)?;
         self.set_slot(&slot_path)
     }
-    fn current_filename(&self) -> RuntimeResult<PathBuf> { self.path(&self.filename.borrow()) }
+    fn current_filename(&self) -> RuntimeResult<PathBuf> {
+        self.path(&self.filename.borrow())
+    }
     fn cache_path(&self, location: i32) -> RuntimeResult<PathBuf> {
         let path = self.path(self.slot()?)?;
         Ok(if location != 0 { path.join("cache") } else { path })
     }
     fn fail(&self, error: RuntimeError) -> i32 {
         let mut failure = self.failure.borrow_mut();
-        if failure.is_none() { *failure = Some(error); }
+        if failure.is_none() {
+            *failure = Some(error);
+        }
         -1
     }
 }
@@ -91,13 +115,19 @@ impl RuntimePathServices for NativePaths<'_> {
             use L::*;
             let paths = unsafe { ptr::read_unaligned(ptr::addr_of!((*self.system).paths)) };
             match leaf {
-                HasUserDirectory => Ok(i64::from(!crate::unix_identity::user_dir().is_null() && unsafe { *crate::unix_identity::user_dir() != 0 })),
+                HasUserDirectory => Ok(i64::from(
+                    !crate::unix_identity::user_dir().is_null()
+                        && unsafe { *crate::unix_identity::user_dir() != 0 },
+                )),
                 UserSavePath => {
                     let user = { crate::unix_identity::user_dir() };
                     let mut n = 0;
-                    while unsafe { user.add(n).read() } != 0 { n += 1; }
+                    while unsafe { user.add(n).read() } != 0 {
+                        n += 1;
+                    }
                     let root = self.path(unsafe { std::slice::from_raw_parts(user.cast::<u32>(), n + 1) })?;
-                    let selected = content_profile_save::select(root.join("Save"), self.access.content_profile())?;
+                    let selected =
+                        content_profile_save::select(root.join("Save"), self.access.content_profile())?;
                     let save = Self::path_units(&selected)?;
                     self.set_save(&save)?;
                     Ok(0)
@@ -105,14 +135,19 @@ impl RuntimePathServices for NativePaths<'_> {
                 PathCount => Ok(i64::from(paths.num)),
                 MissingPaths => Err(RuntimeError::new("Core.System Paths are unavailable")),
                 PublishSaveGlob => {
-                    if paths.num < 6 || paths.data.is_null() { return Err(RuntimeError::new("Core.System Paths did not load from System.ini")); }
+                    if paths.num < 6 || paths.data.is_null() {
+                        return Err(RuntimeError::new("Core.System Paths did not load from System.ini"));
+                    }
                     let glob = self.joined(self.save()?, crate::lit!("*.usa"))?;
                     self.set_text(unsafe { paths.data.cast::<TArrayRaw>().add(5) }, &glob)?;
                     Ok(0)
                 }
                 LocalSavePath => {
                     if self.access.content_profile().is_some_and(|profile| profile.is_modded()) {
-                        let selected = content_profile_save::select(self.access.data_root().join("Save"), self.access.content_profile())?;
+                        let selected = content_profile_save::select(
+                            self.access.data_root().join("Save"),
+                            self.access.content_profile(),
+                        )?;
                         self.set_save(&Self::path_units(&selected)?)?;
                         if paths.num < 6 || paths.data.is_null() {
                             return Err(RuntimeError::new("Core.System Paths did not load from System.ini"));
@@ -131,16 +166,28 @@ impl RuntimePathServices for NativePaths<'_> {
                 ParseSaveSlot => {
                     let needle = crate::lit!("SAVESLOT=");
                     let mut slot = 0;
-                    let found = unsafe { crate::parse_integer::parse_int_with(
-                        self.access.command_line().as_ptr().cast(), needle.as_ptr().cast(), &mut slot,
-                        |_| Ok::<_, RuntimeError>(needle.len() - 1),
-                        |text| crate::ansi::atoi_checked(text).map_err(|_| RuntimeError::new("Save slot exceeds the native INT range")),
-                    ) }?;
-                    if found { self.parsed_slot.set(Some(slot)); }
+                    let found = unsafe {
+                        crate::parse_integer::parse_int_with(
+                            self.access.command_line().as_ptr().cast(),
+                            needle.as_ptr().cast(),
+                            &mut slot,
+                            |_| Ok::<_, RuntimeError>(needle.len() - 1),
+                            |text| {
+                                crate::ansi::atoi_checked(text)
+                                    .map_err(|_| RuntimeError::new("Save slot exceeds the native INT range"))
+                            },
+                        )
+                    }?;
+                    if found {
+                        self.parsed_slot.set(Some(slot));
+                    }
                     Ok(i64::from(found))
                 }
                 SetSaveSlot => {
-                    let slot = self.parsed_slot.take().ok_or_else(|| RuntimeError::new("Missing parsed save slot"))?;
+                    let slot = self
+                        .parsed_slot
+                        .take()
+                        .ok_or_else(|| RuntimeError::new("Missing parsed save slot"))?;
                     self.set_numbered_slot(slot)?;
                     Ok(0)
                 }
@@ -156,13 +203,27 @@ impl RuntimePathServices for NativePaths<'_> {
                     self.access.emit_log(category, &message)?;
                     Ok(0)
                 }
-                MakeSlotDirectory => { unix_file_manager_owner::make_directory(self.access, &self.path(self.slot()?)?)?; Ok(0) }
-                MakeCacheDirectory => { unix_file_manager_owner::make_directory(self.access, &self.cache_path(1)?)?; Ok(0) }
+                MakeSlotDirectory => {
+                    unix_file_manager_owner::make_directory(self.access, &self.path(self.slot()?)?)?;
+                    Ok(0)
+                }
+                MakeCacheDirectory => {
+                    unix_file_manager_owner::make_directory(self.access, &self.cache_path(1)?)?;
+                    Ok(0)
+                }
                 IsMapPath => {
-                    if a < 0 || a >= paths.num { return Err(RuntimeError::new("System.Paths index is out of range")); }
+                    if a < 0 || a >= paths.num {
+                        return Err(RuntimeError::new("System.Paths index is out of range"));
+                    }
                     let units = self.text(unsafe { paths.data.cast::<TArrayRaw>().add(a as usize) })?;
                     let text = &units[..units.len().saturating_sub(1)];
-                    Ok(i64::from(text.len() >= 4 && text[text.len() - 4..].iter().zip(b".unr").all(|(&unit, &byte)| unit == u32::from(byte) || (byte.is_ascii_lowercase() && unit == u32::from(byte - 32)))))
+                    Ok(i64::from(
+                        text.len() >= 4
+                            && text[text.len() - 4..].iter().zip(b".unr").all(|(&unit, &byte)| {
+                                unit == u32::from(byte)
+                                    || (byte.is_ascii_lowercase() && unit == u32::from(byte - 32))
+                            }),
+                    ))
                 }
                 PathLength => {
                     let units = self.text(unsafe { paths.data.cast::<TArrayRaw>().add(a as usize) })?;
@@ -174,26 +235,37 @@ impl RuntimePathServices for NativePaths<'_> {
                 }
                 SetMapBase => {
                     let services = crate::unix_text::Hp2UnixTextServices {
-                        opaque: ptr::null_mut(), allocate: allocate_text, fatal: text_failure,
+                        opaque: ptr::null_mut(),
+                        allocate: allocate_text,
+                        fatal: text_failure,
                     };
                     let base = unsafe { crate::unix_identity::base_dir(&services) }
                         .map_err(|_| RuntimeError::new("appBaseDir initialization failed"))?;
                     let mut count = 0;
-                    while unsafe { *base.add(count) } != 0 { count += 1; }
+                    while unsafe { *base.add(count) } != 0 {
+                        count += 1;
+                    }
                     let text = unsafe { std::slice::from_raw_parts(base.cast::<u32>(), count + 1) };
                     self.set_text(unsafe { ptr::addr_of_mut!((*self.system).map_path) }, text)?;
                     Ok(0)
                 }
                 MapBaseSystemOffset => {
                     let map = self.map()?;
-                    let found = unsafe { crate::ansi::strstr(map.as_ptr().cast(), crate::lit!("System").as_ptr().cast()) };
-                    Ok(if found.is_null() { -1 } else { (unsafe { found.offset_from(map.as_ptr().cast()) }) as i64 })
+                    let found = unsafe {
+                        crate::ansi::strstr(map.as_ptr().cast(), crate::lit!("System").as_ptr().cast())
+                    };
+                    Ok(if found.is_null() {
+                        -1
+                    } else {
+                        (unsafe { found.offset_from(map.as_ptr().cast()) }) as i64
+                    })
                 }
                 TrimMapBase => {
                     let text = self.map()?;
                     let count = (a.max(0) as usize).min(text.len().saturating_sub(1));
                     let mut map = Vec::with_capacity(count + 1);
-                    map.extend_from_slice(&text[..count]); map.push(0);
+                    map.extend_from_slice(&text[..count]);
+                    map.push(0);
                     self.set_text(unsafe { ptr::addr_of_mut!((*self.system).map_path) }, &map)?;
                     Ok(0)
                 }
@@ -204,17 +276,34 @@ impl RuntimePathServices for NativePaths<'_> {
                     let text = self.map()?;
                     let mut map = Vec::with_capacity(text.len() + suffix.len());
                     map.extend_from_slice(&text[..text.len().saturating_sub(1)]);
-                    map.extend_from_slice(suffix); map.push(0);
+                    map.extend_from_slice(suffix);
+                    map.push(0);
                     self.set_text(unsafe { ptr::addr_of_mut!((*self.system).map_path) }, &map)?;
                     Ok(0)
                 }
-                LoadCacheCall => { runtime_init::load_persistent_cache(self).map_err(|e| RuntimeError::new(&format!("Persistent actor cache load failed ({e})")))?; Ok(0) }
-                ConfigSavePath => { self.access.config_set_units(crate::lit!("Core.System"), crate::lit!("SavePath"), self.slot()?)?; Ok(0) }
+                LoadCacheCall => {
+                    runtime_init::load_persistent_cache(self).map_err(|e| {
+                        RuntimeError::new(&format!("Persistent actor cache load failed ({e})"))
+                    })?;
+                    Ok(0)
+                }
+                ConfigSavePath => {
+                    self.access.config_set_units(
+                        crate::lit!("Core.System"),
+                        crate::lit!("SavePath"),
+                        self.slot()?,
+                    )?;
+                    Ok(0)
+                }
                 ConfigSaveGlob => {
                     let glob = self.joined(self.slot()?, crate::lit!("*.usa"))?;
-                    self.access.config_set_units(crate::lit!("Core.System"), crate::lit!("paths"), &glob)?; Ok(0)
+                    self.access.config_set_units(crate::lit!("Core.System"), crate::lit!("paths"), &glob)?;
+                    Ok(0)
                 }
-                ConfigFlush => { self.access.config_flush_units_from(None, false)?; Ok(0) }
+                ConfigFlush => {
+                    self.access.config_flush_units_from(None, false)?;
+                    Ok(0)
+                }
                 CacheFind => {
                     let folder = self.cache_path(a)?;
                     let pattern = folder.join(if b != 0 { "*.*" } else { "*_pa.*" });
@@ -225,41 +314,62 @@ impl RuntimePathServices for NativePaths<'_> {
                 CacheFilename => {
                     let path = {
                         let files = self.files.borrow();
-                        let name = files.get(b as usize).ok_or_else(|| RuntimeError::new("Cache filename index out of range"))?;
+                        let name = files
+                            .get(b as usize)
+                            .ok_or_else(|| RuntimeError::new("Cache filename index out of range"))?;
                         self.cache_path(a)?.join(self.path(name)?)
                     };
                     *self.filename.borrow_mut() = Self::path_units(&path)?;
                     Ok(0)
                 }
-                CacheSize => Ok(i64::from(unix_file_manager_owner::file_size(self.access, &self.current_filename()?)?)),
-                CacheDelete => { let _ = unix_file_manager_owner::delete_file_path(self.access, &self.current_filename()?, true)?; Ok(0) }
+                CacheSize => {
+                    Ok(i64::from(unix_file_manager_owner::file_size(self.access, &self.current_filename()?)?))
+                }
+                CacheDelete => {
+                    let _ = unix_file_manager_owner::delete_file_path(
+                        self.access,
+                        &self.current_filename()?,
+                        true,
+                    )?;
+                    Ok(0)
+                }
                 CacheCopy => {
                     let source = self.current_filename()?;
                     let destination = {
                         let files = self.files.borrow();
-                        let name = files.get(b as usize).ok_or_else(|| RuntimeError::new("Cache filename index out of range"))?;
+                        let name = files
+                            .get(b as usize)
+                            .ok_or_else(|| RuntimeError::new("Cache filename index out of range"))?;
                         self.cache_path(a)?.join(self.path(name)?)
                     };
-                    let _ = unix_file_manager_owner::copy_file_paths(self.access, &destination, &source, true)?;
+                    let _ =
+                        unix_file_manager_owner::copy_file_paths(self.access, &destination, &source, true)?;
                     Ok(0)
                 }
-                CacheEmpty => { self.files.borrow_mut().clear(); Ok(0) }
+                CacheEmpty => {
+                    self.files.borrow_mut().clear();
+                    Ok(0)
+                }
                 _ => Err(RuntimeError::new("Unsupported native runtime path operation")),
             }
         })();
-        result.map_err(|error| { self.fail(error) })
+        result.map_err(|error| self.fail(error))
     }
 }
 
 unsafe extern "C" fn allocate_text(_opaque: *mut c_void, size: usize, out: *mut *mut c_void) -> i32 {
-    unsafe { out.write(crate::unix_alloc::system_malloc(size)); }
+    unsafe {
+        out.write(crate::unix_alloc::system_malloc(size));
+    }
     0
 }
 
-unsafe extern "C" fn text_failure(_opaque: *mut c_void, _failure: crate::unix_text::Hp2UnixTextFailure) -> i32 {
+unsafe extern "C" fn text_failure(
+    _opaque: *mut c_void,
+    _failure: crate::unix_text::Hp2UnixTextFailure,
+) -> i32 {
     1
 }
-
 
 /// Runs the shared save-slot, map-path, cache-load and configuration policy.
 ///
@@ -287,7 +397,9 @@ pub fn save_persistent_cache(access: CoreAccess<'_>) -> RuntimeResult<()> {
 /// # Safety
 /// The application thread must exclusively own the initialized System record.
 pub unsafe fn select_save_slot(access: CoreAccess<'_>, slot: u8) -> RuntimeResult<()> {
-    if slot >= 6 { return Err(RuntimeError::new("Save slot is out of range")); }
+    if slot >= 6 {
+        return Err(RuntimeError::new("Save slot is out of range"));
+    }
     unsafe { select_save_context(access, Some(slot)) }
 }
 
@@ -317,7 +429,8 @@ unsafe fn select_save_context(access: CoreAccess<'_>, slot: Option<u8>) -> Runti
             break;
         }
     }
-    let index = found.ok_or_else(|| RuntimeError::new("Canonical save package search path is unavailable"))?;
+    let index =
+        found.ok_or_else(|| RuntimeError::new("Canonical save package search path is unavailable"))?;
     if let Some(slot) = slot {
         paths.set_numbered_slot(i32::from(slot))?;
     } else {
@@ -325,10 +438,13 @@ unsafe fn select_save_context(access: CoreAccess<'_>, slot: Option<u8>) -> Runti
         paths.set_slot(&root)?;
     }
     let slot_dir = paths.path(paths.slot()?)?;
-    std::fs::create_dir_all(slot_dir.join("cache"))
-        .map_err(|e| RuntimeError::new("Unable to create save slot directory").with_context(&e.to_string()))?;
+    std::fs::create_dir_all(slot_dir.join("cache")).map_err(|e| {
+        RuntimeError::new("Unable to create save slot directory").with_context(&e.to_string())
+    })?;
     let glob = paths.joined(paths.slot()?, crate::lit!("*.usa"))?;
-    unsafe { access.assign_fstring(array.data.cast::<TArrayRaw>().add(index), &glob)?; }
+    unsafe {
+        access.assign_fstring(array.data.cast::<TArrayRaw>().add(index), &glob)?;
+    }
     paths.finish(runtime_init::load_persistent_cache(&paths))?;
     Ok(())
 }
@@ -348,17 +464,25 @@ mod tests {
         std::fs::write(root.join("System/Default.ini"),
             "[Core.System]\nPaths=../System/*.u\nPaths=../Maps/*.unr\nPaths=../Textures/*.utx\nPaths=../Sounds/*.uax\nPaths=../Music/*.umx\nPaths=../Save/*.usa\n").unwrap();
         std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
-        let profile = ContentProfile::new([42; 32], [7; 32], vec![ContentMod {
-            id: "example".into(), version: "1".into(),
-        }], BTreeMap::new());
+        let profile = ContentProfile::new(
+            [42; 32],
+            [7; 32],
+            vec![ContentMod { id: "example".into(), version: "1".into() }],
+            BTreeMap::new(),
+        );
         let selected = root.join("Save/Profiles").join(profile.fingerprint());
         std::fs::create_dir_all(root.join("Save")).unwrap();
         std::fs::write(root.join("Save/legacy.usa"), b"legacy save").unwrap();
         let owner = CoreOwner::new(CoreOptions {
-            content_profile: Some(profile), data_root: root.clone(),
-            system_ini: root.join("System/Default.ini"), user_ini: root.join("System/DefUser.ini"),
-            command_line: Vec::new(), output: |_, _, _| Ok(()), log_file: None,
-        }).unwrap();
+            content_profile: Some(profile),
+            data_root: root.clone(),
+            system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"),
+            command_line: Vec::new(),
+            output: |_, _, _| Ok(()),
+            log_file: None,
+        })
+        .unwrap();
         let access = owner.access();
         let system = access.system().unwrap();
         let paths = NativePaths::new(access, system);
@@ -395,14 +519,20 @@ mod tests {
         std::fs::write(cache.join("stale.txt"), b"discard on load, retain on save").unwrap();
         let owner = CoreOwner::new(CoreOptions {
             content_profile: None,
-            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
-            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(),
-            output: |_, _, _| Ok(()), log_file: None,
-        }).unwrap();
+            data_root: root.clone(),
+            system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"),
+            command_line: Vec::new(),
+            output: |_, _, _| Ok(()),
+            log_file: None,
+        })
+        .unwrap();
         let access = owner.access();
         let system = access.system().unwrap();
         let slot_text = NativePaths::path_units(&slot).unwrap();
-        unsafe { access.assign_fstring(ptr::addr_of_mut!((*system).save_slot_path), &slot_text).unwrap(); }
+        unsafe {
+            access.assign_fstring(ptr::addr_of_mut!((*system).save_slot_path), &slot_text).unwrap();
+        }
         save_persistent_cache(access).unwrap();
         assert_eq!(std::fs::read(slot.join("current_pa.usa")).unwrap(), b"current persistent actor");
         assert!(!slot.join("old_pa.usa").exists());
@@ -415,7 +545,10 @@ mod tests {
         paths.finish(runtime_init::load_persistent_cache(&paths)).unwrap();
         assert_eq!(std::fs::read(cache.join("current_pa.usa")).unwrap(), b"newer slot state");
         assert!(!cache.join("stale.txt").exists());
-        assert!(!cache.join("empty_pa.usa").exists(), "native FileSize boolean conversion skips zero-size copies");
+        assert!(
+            !cache.join("empty_pa.usa").exists(),
+            "native FileSize boolean conversion skips zero-size copies"
+        );
         assert_eq!(std::fs::read(slot.join("keep.txt")).unwrap(), b"unrelated slot file");
         owner.shutdown().unwrap();
     }

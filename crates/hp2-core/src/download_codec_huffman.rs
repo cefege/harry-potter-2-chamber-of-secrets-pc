@@ -14,10 +14,7 @@ struct Node {
 
 impl Node {
     fn leaf(ch: i32) -> Self {
-        Self {
-            ch,
-            children: [0; 2],
-        }
+        Self { ch, children: [0; 2] }
     }
 }
 
@@ -114,10 +111,7 @@ pub unsafe fn encode(io: &CodecIo<'_>) -> CodecResult<i32> {
             let second = huff[active - 2];
             active -= 2;
             let index = nodes.len();
-            nodes.push(Node {
-                ch: -1,
-                children: [first, second],
-            });
+            nodes.push(Node { ch: -1, children: [first, second] });
             parents[first] = index;
             parents[second] = index;
             counts[index] = counts[first].wrapping_add(counts[second]);
@@ -134,10 +128,7 @@ pub unsafe fn encode(io: &CodecIo<'_>) -> CodecResult<i32> {
 
         // Parent edges give exactly PrependBit's root-first paths without an
         // allocation per node or repeated insertion into descendant vectors.
-        let mut codes = [Code {
-            bits: [0; 32],
-            length: 0,
-        }; 256];
+        let mut codes = [Code { bits: [0; 32], length: 0 }; 256];
         let mut reverse_path = [0u8; 255];
         for (ch, code) in codes[..leaf_count].iter_mut().enumerate() {
             let mut index = ch;
@@ -148,8 +139,7 @@ pub unsafe fn encode(io: &CodecIo<'_>) -> CodecResult<i32> {
                 index = parent;
             }
             for position in 0..code.length {
-                code.bits[position / 8] |=
-                    reverse_path[code.length - position - 1] << (position % 8);
+                code.bits[position / 8] |= reverse_path[code.length - position - 1] << (position % 8);
             }
         }
 
@@ -170,18 +160,9 @@ pub unsafe fn encode(io: &CodecIo<'_>) -> CodecResult<i32> {
                 bits::writer_write_bit(writer, (code.bits[position / 8] >> (position % 8)) & 1);
             }
         }
-        io.check(
-            Hp2CodecFailure::HuffmanWriterError,
-            (*writer).ar_is_error == 0,
-        )?;
-        io.check(
-            Hp2CodecFailure::HuffmanWriterBits,
-            bits::writer_get_num_bits(writer) == bit_count,
-        )?;
-        io.write(
-            bits::writer_get_data(writer),
-            bits::writer_get_num_bytes(writer),
-        )?;
+        io.check(Hp2CodecFailure::HuffmanWriterError, (*writer).ar_is_error == 0)?;
+        io.check(Hp2CodecFailure::HuffmanWriterBits, bits::writer_get_num_bits(writer) == bit_count)?;
+        io.write(bits::writer_get_data(writer), bits::writer_get_num_bytes(writer))?;
         Ok(1)
     }
 }
@@ -199,21 +180,13 @@ pub unsafe fn decode(io: &CodecIo<'_>) -> CodecResult<i32> {
         io.read((&raw mut total).cast(), 4)?;
         let mut remaining = total;
         let input_length = io.total_size()?.wrapping_sub(io.tell()?);
-        io.check_value(
-            Hp2CodecFailure::ArrayLength,
-            input_length >= 0,
-            input_length,
-        )?;
+        io.check_value(Hp2CodecFailure::ArrayLength, input_length >= 0, input_length)?;
         // The native Serialize must initialize this scratch before the reader
         // constructor copies it, just as it must initialize the original TArray.
         let mut input = Vec::<std::mem::MaybeUninit<u8>>::with_capacity(input_length as usize);
         // TRefArray::operator()(0) permits the zero-length boundary. Preserve
         // its null storage pointer rather than Vec's empty dangling pointer.
-        let data = if input_length == 0 {
-            std::ptr::null_mut()
-        } else {
-            input.as_mut_ptr().cast::<u8>()
-        };
+        let data = if input_length == 0 { std::ptr::null_mut() } else { input.as_mut_ptr().cast::<u8>() };
         io.read(data, input_length)?;
         let reader = io.bit_reader_begin(data, input_length.wrapping_mul(8))?;
         let nodes = read_table(reader);
@@ -223,19 +196,14 @@ pub unsafe fn decode(io: &CodecIo<'_>) -> CodecResult<i32> {
             if before_decrement <= 0 {
                 break;
             }
-            io.check(
-                Hp2CodecFailure::HuffmanReaderEnd,
-                bits::reader_at_end(reader) == 0,
-            )?;
+            io.check(Hp2CodecFailure::HuffmanReaderEnd, bits::reader_at_end(reader) == 0)?;
             let mut index = 0;
             while nodes[index].ch == -1 {
                 index = nodes[index].children[bits::reader_read_bit(reader) as usize];
             }
             let mut ch = nodes[index].ch as u8;
             io.write(&mut ch, 1)?;
-            if io.has_notify()
-                && !io.progress(total.wrapping_sub(remaining) as f32 / total as f32)?
-            {
+            if io.has_notify() && !io.progress(total.wrapping_sub(remaining) as f32 / total as f32)? {
                 return Ok(0);
             }
         }

@@ -1,59 +1,93 @@
 //! Direct Rust selection and loading for canonical package objects and classes.
 
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
+use crate::core_loader::{self, linker_for_root, native_name_for, package_path, preload};
 use crate::name_owner::FindName;
-use crate::core_loader::{
-    self, linker_for_root, native_name_for, package_path, preload,
-};
-use hp2_abi::engine::generated::{FPackageInfo, UObject, UClass, UPackageMap};
+use hp2_abi::engine::generated::{FPackageInfo, UClass, UObject, UPackageMap};
 use std::ffi::c_void;
 use std::path::Path;
 use std::ptr;
 
-unsafe extern "C" fn sandbox_package_len(map:*mut c_void)->i32 {
-    if map.is_null(){return -1;}
-    unsafe{ptr::addr_of!((*map.cast::<crate::core_records::PackageMapRecord>()).list).read_unaligned().num}
+unsafe extern "C" fn sandbox_package_len(map: *mut c_void) -> i32 {
+    if map.is_null() {
+        return -1;
+    }
+    unsafe { ptr::addr_of!((*map.cast::<crate::core_records::PackageMapRecord>()).list).read_unaligned().num }
 }
-unsafe extern "C" fn sandbox_package_at(map:*mut c_void,index:i32,out:*mut *mut c_void)->i32 {
-    if map.is_null()||out.is_null()||index<0{return 1;}
-    let list=unsafe{ptr::addr_of!((*map.cast::<crate::core_records::PackageMapRecord>()).list).read_unaligned()};
-    if list.num<0||list.max<list.num||(list.num>0&&list.data.is_null())||index>=list.num{return 1;}
-    unsafe{out.write(list.data.cast::<FPackageInfo>().add(index as usize).cast())};
+unsafe extern "C" fn sandbox_package_at(map: *mut c_void, index: i32, out: *mut *mut c_void) -> i32 {
+    if map.is_null() || out.is_null() || index < 0 {
+        return 1;
+    }
+    let list = unsafe {
+        ptr::addr_of!((*map.cast::<crate::core_records::PackageMapRecord>()).list).read_unaligned()
+    };
+    if list.num < 0 || list.max < list.num || (list.num > 0 && list.data.is_null()) || index >= list.num {
+        return 1;
+    }
+    unsafe { out.write(list.data.cast::<FPackageInfo>().add(index as usize).cast()) };
     0
 }
-unsafe extern "C" fn sandbox_package_parent(package:*mut c_void)->*mut c_void {
-    if package.is_null(){ptr::null_mut()}else{unsafe{ptr::addr_of!((*package.cast::<FPackageInfo>()).parent).read_unaligned()}}
+unsafe extern "C" fn sandbox_package_parent(package: *mut c_void) -> *mut c_void {
+    if package.is_null() {
+        ptr::null_mut()
+    } else {
+        unsafe { ptr::addr_of!((*package.cast::<FPackageInfo>()).parent).read_unaligned() }
+    }
 }
-unsafe extern "C" fn sandbox_unused_object_linker(_: *mut c_void)->*mut c_void {ptr::null_mut()}
-unsafe extern "C" fn sandbox_unused_object_index(_: *mut c_void)->i32 {-1}
-unsafe extern "C" fn sandbox_unused_find_linker(_: *mut c_void,_:*mut c_void,_:*mut *const i32)->i32 {1}
-unsafe extern "C" fn sandbox_unused_package_count(_: *mut c_void)->i32 {0}
-unsafe extern "C" fn sandbox_unused_package_base(_: *mut c_void)->i32 {0}
-unsafe extern "C" fn sandbox_unused_export(_: *mut c_void,_:i32,_:*mut *mut c_void)->i32 {1}
-static PACKAGE_MAP_SERVICES: crate::package_map::Hp2PackageMapServices = crate::package_map::Hp2PackageMapServices {
-    object_linker:sandbox_unused_object_linker,
-    object_linker_index:sandbox_unused_object_index,
-    find_linker:sandbox_unused_find_linker,
-    package_len:sandbox_package_len,
-    package_at:sandbox_package_at,
-    package_parent:sandbox_package_parent,
-    package_object_count:sandbox_unused_package_count,
-    package_object_base:sandbox_unused_package_base,
-    export_object:sandbox_unused_export,
-};
+unsafe extern "C" fn sandbox_unused_object_linker(_: *mut c_void) -> *mut c_void {
+    ptr::null_mut()
+}
+unsafe extern "C" fn sandbox_unused_object_index(_: *mut c_void) -> i32 {
+    -1
+}
+unsafe extern "C" fn sandbox_unused_find_linker(_: *mut c_void, _: *mut c_void, _: *mut *const i32) -> i32 {
+    1
+}
+unsafe extern "C" fn sandbox_unused_package_count(_: *mut c_void) -> i32 {
+    0
+}
+unsafe extern "C" fn sandbox_unused_package_base(_: *mut c_void) -> i32 {
+    0
+}
+unsafe extern "C" fn sandbox_unused_export(_: *mut c_void, _: i32, _: *mut *mut c_void) -> i32 {
+    1
+}
+static PACKAGE_MAP_SERVICES: crate::package_map::Hp2PackageMapServices =
+    crate::package_map::Hp2PackageMapServices {
+        object_linker: sandbox_unused_object_linker,
+        object_linker_index: sandbox_unused_object_index,
+        find_linker: sandbox_unused_find_linker,
+        package_len: sandbox_package_len,
+        package_at: sandbox_package_at,
+        package_parent: sandbox_package_parent,
+        package_object_count: sandbox_unused_package_count,
+        package_object_base: sandbox_unused_package_base,
+        export_object: sandbox_unused_export,
+    };
 
-fn sandbox_supports_package(access:CoreAccess<'_>,map:*mut UPackageMap,outer:*mut UObject)->RuntimeResult<bool> {
-    if map.is_null(){return Ok(true);}
-    let list=unsafe{ptr::addr_of!((*map.cast::<crate::core_records::PackageMapRecord>()).list).read_unaligned()};
-    if list.num<0||list.max<list.num||(list.num>0&&list.data.is_null()){return Err(RuntimeError::new("Invalid PackageMap sandbox list"));}
-    let supported=unsafe{crate::package_map::supports_package(map.cast(),outer.cast(),&PACKAGE_MAP_SERVICES)}
-        .map(|result|result!=0)
-        .map_err(|code|RuntimeError::new(&format!("Unable to check PackageMap sandbox ({code})")))?;
+fn sandbox_supports_package(
+    access: CoreAccess<'_>,
+    map: *mut UPackageMap,
+    outer: *mut UObject,
+) -> RuntimeResult<bool> {
+    if map.is_null() {
+        return Ok(true);
+    }
+    let list = unsafe {
+        ptr::addr_of!((*map.cast::<crate::core_records::PackageMapRecord>()).list).read_unaligned()
+    };
+    if list.num < 0 || list.max < list.num || (list.num > 0 && list.data.is_null()) {
+        return Err(RuntimeError::new("Invalid PackageMap sandbox list"));
+    }
+    let supported =
+        unsafe { crate::package_map::supports_package(map.cast(), outer.cast(), &PACKAGE_MAP_SERVICES) }
+            .map(|result| result != 0)
+            .map_err(|code| RuntimeError::new(&format!("Unable to check PackageMap sandbox ({code})")))?;
     if !supported {
-        let package_name=access.name_text(i32::from_ne_bytes(unsafe{(*outer).name}))?;
-        let message=core_error(access,crate::lit!("Sandbox"),&[&package_name])?;
-        let category=access.intern_str("Log",crate::name_owner::FindName::Add)?;
-        access.emit_log(category,&message)?;
+        let package_name = access.name_text(i32::from_ne_bytes(unsafe { (*outer).name }))?;
+        let message = core_error(access, crate::lit!("Sandbox"), &[&package_name])?;
+        let category = access.intern_str("Log", crate::name_owner::FindName::Add)?;
+        access.emit_log(category, &message)?;
     }
     Ok(supported)
 }
@@ -71,7 +105,9 @@ pub(crate) unsafe fn static_load_object(
     name: &[u32],
     flags: u32,
 ) -> RuntimeResult<*mut UObject> {
-    uncaught(unsafe { static_load_object_with_sandbox(access,class,outer,name,flags,None,ptr::null_mut())? })
+    uncaught(unsafe {
+        static_load_object_with_sandbox(access, class, outer, name, flags, None, ptr::null_mut())?
+    })
 }
 
 /// `UObject::StaticLoadObject`: the load runs in its own load scope, then the `catch`
@@ -87,7 +123,9 @@ unsafe fn static_load_object_with_sandbox(
     sandbox: *mut UPackageMap,
 ) -> RuntimeResult<Result<*mut UObject, Vec<u32>>> {
     let loaded = unsafe {
-        core_loader::with_load_scope(access, || load_object(access, class, outer, name, flags, filename, sandbox))?
+        core_loader::with_load_scope(access, || {
+            load_object(access, class, outer, name, flags, filename, sandbox)
+        })?
     };
     let failure = match loaded {
         Ok(object) => return Ok(Ok(object)),
@@ -96,12 +134,24 @@ unsafe fn static_load_object_with_sandbox(
     let mut failure = failure;
     // Core initializes GObjPackageRemap with this single mapping. Retry after
     // EndLoad, with NoRemap set, before reporting the original caught error.
-    if !failure.outer.is_null() && flags & LOAD_NO_REMAP == 0 && filename.is_none()
+    if !failure.outer.is_null()
+        && flags & LOAD_NO_REMAP == 0
+        && filename.is_none()
         && i32::from_ne_bytes(unsafe { (*failure.outer).name })
             == access.intern(crate::lit!("UnrealI"), FindName::Find)?
     {
         failure.outer = create_package(access, ptr::null_mut(), &crate::lit!("UnrealShare")[..11])?;
-        match unsafe { static_load_object_with_sandbox(access, class, failure.outer, &failure.name, flags | LOAD_NO_REMAP, None, sandbox)? } {
+        match unsafe {
+            static_load_object_with_sandbox(
+                access,
+                class,
+                failure.outer,
+                &failure.name,
+                flags | LOAD_NO_REMAP,
+                None,
+                sandbox,
+            )?
+        } {
             Ok(object) if !object.is_null() => return Ok(Ok(object)),
             Err(error) => return Ok(Err(error)),
             Ok(_) => {}
@@ -109,8 +159,11 @@ unsafe fn static_load_object_with_sandbox(
     }
     let class_name = object_name(access, class.cast())?;
     let outer_name = object_name(access, failure.outer)?;
-    let message = core_error(access, crate::lit!("FailedLoadObject"),
-        &[&class_name, &outer_name, &failure.name, &failure.error])?;
+    let message = core_error(
+        access,
+        crate::lit!("FailedLoadObject"),
+        &[&class_name, &outer_name, &failure.name, &failure.error],
+    )?;
     Ok(if safe_load_error(access, flags, &message)? { Err(failure.error) } else { Ok(ptr::null_mut()) })
 }
 
@@ -152,7 +205,8 @@ unsafe fn load_object(
                 None => return package_not_found(access, flags, target_outer, segment),
             };
         }
-        if !sandbox.is_null() && !target_outer.is_null()
+        if !sandbox.is_null()
+            && !target_outer.is_null()
             && !sandbox_supports_package(access, sandbox, target_outer)?
         {
             // GetPackageLinker rejects the file, not an already existing object.
@@ -167,11 +221,14 @@ unsafe fn load_object(
         let (class_name, class_package) = unsafe {
             let object = class.cast::<UObject>();
             let package = (*object).outer.cast::<UObject>();
-            if package.is_null() { return Err(RuntimeError::new("Object class has no package")); }
+            if package.is_null() {
+                return Err(RuntimeError::new("Object class has no package"));
+            }
             (i32::from_ne_bytes((*object).name), i32::from_ne_bytes((*package).name))
         };
         // SAFETY: this is the live initialized linker selected above.
-        let mut row = unsafe { core_loader::find_export_index(linker, class_name, class_package, name_index)? };
+        let mut row =
+            unsafe { core_loader::find_export_index(linker, class_name, class_package, name_index)? };
         if row.is_none() && class_name == access.intern(crate::lit!("Mesh"), FindName::Find)? {
             let lod_mesh = access.intern(crate::lit!("LodMesh"), FindName::Add)?;
             // SAFETY: the alias uses the same live initialized linker.
@@ -183,7 +240,9 @@ unsafe fn load_object(
             }
             // SAFETY: the row came from this initialized linker's export hash.
             let object = unsafe { core_loader::create_export(access, linker, row)? };
-            unsafe { preload(access, object)?; }
+            unsafe {
+                preload(access, object)?;
+            }
             return Ok(Ok(object));
         }
     }
@@ -207,7 +266,9 @@ fn get_package_linker_file(
     };
     let linker = unsafe { core_loader::get_package_linker(access, &path, flags, outer, None) }
         .map_err(|error| error.with_context("UObject::GetPackageLinker"))?;
-    if linker.is_null() { return Err(RuntimeError::new("Package loader returned a null linker")); }
+    if linker.is_null() {
+        return Err(RuntimeError::new("Package loader returned a null linker"));
+    }
     Ok(Some(linker))
 }
 
@@ -224,7 +285,7 @@ pub(crate) unsafe fn static_load_class(
     name: &[u32],
     flags: u32,
 ) -> RuntimeResult<*mut UClass> {
-    uncaught(unsafe { static_load_class_with_sandbox(access,base,outer,name,flags,ptr::null_mut())? })
+    uncaught(unsafe { static_load_class_with_sandbox(access, base, outer, name, flags, ptr::null_mut())? })
 }
 
 /// `UObject::StaticLoadClass`: loads with `LOAD_Throw`, so a failure is reported once by
@@ -239,15 +300,37 @@ unsafe fn static_load_class_with_sandbox(
 ) -> RuntimeResult<Result<*mut UClass, Vec<u32>>> {
     let class_meta = access.native_class("Class")?;
     let class_context = static_class_context(access, class_meta.cast(), outer, name)?;
-    let loaded = unsafe { static_load_object_with_sandbox(access, class_meta.cast(), outer, name, flags | LOAD_THROW, None, sandbox) }
-        .map_err(|error| error.with_context("UObject::StaticLoadObject").with_context(&class_context).with_context("UObject::StaticLoadClass"))?;
+    let loaded = unsafe {
+        static_load_object_with_sandbox(
+            access,
+            class_meta.cast(),
+            outer,
+            name,
+            flags | LOAD_THROW,
+            None,
+            sandbox,
+        )
+    }
+    .map_err(|error| {
+        error
+            .with_context("UObject::StaticLoadObject")
+            .with_context(&class_context)
+            .with_context("UObject::StaticLoadClass")
+    })?;
     let class = match loaded {
         Ok(object) => object.cast::<UClass>(),
         Err(error) => {
-            return Ok(if safe_load_error(access, flags, &error)? { Err(error) } else { Ok(ptr::null_mut()) });
+            return Ok(if safe_load_error(access, flags, &error)? {
+                Err(error)
+            } else {
+                Ok(ptr::null_mut())
+            });
         }
     };
-    if !base.is_null() && !class.is_null() && !unsafe { crate::object_model::is_child_of(class.cast(), base.cast()) } {
+    if !base.is_null()
+        && !class.is_null()
+        && !unsafe { crate::object_model::is_child_of(class.cast(), base.cast()) }
+    {
         let full_name = |class: *mut UClass| -> RuntimeResult<Vec<u32>> {
             let mut name = object_name(access, class_meta.cast())?;
             name.push(u32::from(' '));
@@ -256,7 +339,11 @@ unsafe fn static_load_class_with_sandbox(
         };
         // Retail Core.int has three placeholders, but the original passes two
         // arguments. Keep the defined arguments; never read an absent vararg.
-        let error = core_error(access, crate::lit!("LoadClassMismatch"), &[&full_name(class)?, &full_name(base)?, &[]])?;
+        let error = core_error(
+            access,
+            crate::lit!("LoadClassMismatch"),
+            &[&full_name(class)?, &full_name(base)?, &[]],
+        )?;
         return Ok(if safe_load_error(access, flags, &error)? { Err(error) } else { Ok(ptr::null_mut()) });
     }
     Ok(Ok(class))
@@ -276,17 +363,15 @@ fn static_class_context(
         class_name.into_iter().filter_map(char::from_u32).collect()
     } else {
         let package_index = i32::from_ne_bytes(unsafe { (*class_package).name });
-        let package_name: String = access.name_text(package_index)?.into_iter()
-            .filter_map(char::from_u32).collect();
+        let package_name: String =
+            access.name_text(package_index)?.into_iter().filter_map(char::from_u32).collect();
         format!("{package_name}.{}", class_name.into_iter().filter_map(char::from_u32).collect::<String>())
     };
     let outer_name = if outer.is_null() {
         "NULL".to_owned()
     } else {
         let index = i32::from_ne_bytes(unsafe { (*outer).name });
-        access.name_text(index)?.into_iter()
-            .filter_map(char::from_u32)
-            .collect()
+        access.name_text(index)?.into_iter().filter_map(char::from_u32).collect()
     };
     let object_name = native_name_for(name);
     Ok(format!("({class_name} {object_name} {outer_name})"))
@@ -378,26 +463,42 @@ fn object_path_name(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResu
     Ok(path)
 }
 
-
 /// `CreatePackage`: package-class lookup, so a class with the same name is not
 /// mistaken for a package group.
-fn create_package(access: CoreAccess<'_>, outer: *mut UObject, segment: &[u32]) -> RuntimeResult<*mut UObject> {
+fn create_package(
+    access: CoreAccess<'_>,
+    outer: *mut UObject,
+    segment: &[u32],
+) -> RuntimeResult<*mut UObject> {
     let package_class = access.native_class("Core.Package")?;
     let name = access.intern(segment, FindName::Add)?;
     let package = unsafe { access.find_object(package_class, outer, name, false) };
-    if !package.is_null() { return Ok(package); }
+    if !package.is_null() {
+        return Ok(package);
+    }
     unsafe {
-        access.construct_object(package_class, outer, name,
-            hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.public_flag, ptr::null_mut())
+        access.construct_object(
+            package_class,
+            outer,
+            name,
+            hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.public_flag,
+            ptr::null_mut(),
+        )
     }
 }
 
 /// Resolve every dotted prefix before opening the file. StaticLoadObject then
 /// normalizes this result to its top-level package, even for DisallowFiles.
-fn create_name_packages(access: CoreAccess<'_>, mut outer: *mut UObject, text: &[u32]) -> RuntimeResult<*mut UObject> {
+fn create_name_packages(
+    access: CoreAccess<'_>,
+    mut outer: *mut UObject,
+    text: &[u32],
+) -> RuntimeResult<*mut UObject> {
     if let Some(dot) = text.iter().rposition(|unit| *unit == u32::from('.')) {
         for segment in text[..dot].split(|unit| *unit == u32::from('.')) {
-            if segment.is_empty() { return Err(RuntimeError::new("Package name is empty")); }
+            if segment.is_empty() {
+                return Err(RuntimeError::new("Package name is empty"));
+            }
             outer = create_package(access, outer, segment)?;
         }
     }
@@ -407,7 +508,9 @@ fn create_name_packages(access: CoreAccess<'_>, mut outer: *mut UObject, text: &
 fn top_level(mut object: *mut UObject) -> *mut UObject {
     while !object.is_null() {
         let parent = unsafe { (*object).outer.cast::<UObject>() };
-        if parent.is_null() { break; }
+        if parent.is_null() {
+            break;
+        }
         object = parent;
     }
     object
@@ -454,7 +557,8 @@ fn not_found(
 ) -> RuntimeResult<Result<*mut UObject, LoadFailure>> {
     let outer_name = object_path_name(access, outer)?;
     let class_name = object_name(access, class.cast())?;
-    let error = core_error(access, crate::lit!("ObjectNotFound"), &[&class_name, &outer_name, last_segment(text)])?;
+    let error =
+        core_error(access, crate::lit!("ObjectNotFound"), &[&class_name, &outer_name, last_segment(text)])?;
     Ok(Err(LoadFailure { error, outer, name: text.to_vec() }))
 }
 
@@ -486,9 +590,11 @@ impl CoreAccess<'_> {
         filename: &[u32],
         flags: u32,
     ) -> RuntimeResult<*mut UObject> {
-        unsafe { static_load_object_with_sandbox(self, class, outer, name, flags, Some(filename), ptr::null_mut()) }
-            .and_then(uncaught)
-            .map_err(|error| error.with_context("UObject::StaticLoadObject"))
+        unsafe {
+            static_load_object_with_sandbox(self, class, outer, name, flags, Some(filename), ptr::null_mut())
+        }
+        .and_then(uncaught)
+        .map_err(|error| error.with_context("UObject::StaticLoadObject"))
     }
 
     /// Loads a class export and verifies that it derives from the requested base.
@@ -516,6 +622,6 @@ impl CoreAccess<'_> {
         flags: u32,
         sandbox: *mut UPackageMap,
     ) -> RuntimeResult<*mut UClass> {
-        uncaught(unsafe { static_load_class_with_sandbox(self,base,outer,name,flags,sandbox)? })
+        uncaught(unsafe { static_load_class_with_sandbox(self, base, outer, name, flags, sandbox)? })
     }
 }

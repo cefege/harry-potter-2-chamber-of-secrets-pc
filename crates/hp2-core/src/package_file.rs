@@ -133,9 +133,7 @@ impl Resolver<'_> {
 
     unsafe fn equal(&self, left: *const Tchar, right: *const Tchar) -> Result<bool, i32> {
         let mut result = 0;
-        status(unsafe {
-            (self.services.compare)(self.context, left.cast(), right.cast(), &mut result)
-        })?;
+        status(unsafe { (self.services.compare)(self.context, left.cast(), right.cast(), &mut result) })?;
         Ok(result == 0)
     }
 
@@ -221,9 +219,7 @@ unsafe extern "C" fn visit(context: *mut c_void, filename: *const c_void) -> i32
         unsafe {
             let filename = filename.cast::<Tchar>();
             if state.resolver.equal(filename, state.normalized.ptr())?
-                || state
-                    .resolver
-                    .equal(filename, state.input_extension.ptr())?
+                || state.resolver.equal(filename, state.input_extension.ptr())?
                 || state.resolver.equal(filename, state.base.ptr())?
                 || state.resolver.equal(filename, state.base_extension.ptr())?
             {
@@ -272,11 +268,7 @@ unsafe extern "C" fn complete(context: *mut c_void) -> i32 {
 /// # Safety
 /// `output` must have `capacity >= 1` writable TCHARs.
 unsafe fn publish(output: *mut Tchar, capacity: usize, text: &Text) {
-    let source: &[Tchar] = if text.0.len() <= capacity {
-        &text.0
-    } else {
-        &[0]
-    };
+    let source: &[Tchar] = if text.0.len() <= capacity { &text.0 } else { &[0] };
     unsafe { std::ptr::copy_nonoverlapping(source.as_ptr(), output, source.len()) };
 }
 
@@ -331,19 +323,12 @@ unsafe fn search(
         let mut copied = 0;
         while *input.add(copied) != 0 {
             let ch = *input.add(copied);
-            normalized.push_units(&[if ch == b'\\' as Tchar {
-                b'/' as Tchar
-            } else {
-                ch
-            }]);
+            normalized.push_units(&[if ch == b'\\' as Tchar { b'/' as Tchar } else { ch }]);
             copied += 1;
         }
         let mut base = Text::new();
-        let base_start = normalized
-            .units()
-            .iter()
-            .rposition(|&ch| ch == b'/' as Tchar)
-            .map_or(0, |slash| slash + 1);
+        let base_start =
+            normalized.units().iter().rposition(|&ch| ch == b'/' as Tchar).map_or(0, |slash| slash + 1);
         base.push_units(&normalized.units()[base_start..]);
         let has_directory = base_start != 0;
         let output = candidate.insert(Text::new());
@@ -365,11 +350,7 @@ unsafe fn search(
                     while variant < variants {
                         output.set(&prefix);
                         if index < resolver.count()? {
-                            output.push_units(if variant == 0 {
-                                normalized.units()
-                            } else {
-                                base.units()
-                            });
+                            output.push_units(if variant == 0 { normalized.units() } else { base.units() });
                         } else {
                             output.push(resolver.string(GUID, 0)?);
                         }

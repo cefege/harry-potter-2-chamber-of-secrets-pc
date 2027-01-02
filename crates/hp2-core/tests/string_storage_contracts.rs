@@ -26,19 +26,10 @@ struct Node {
 }
 impl Node {
     fn new(env: &Env) -> Self {
-        Self {
-            data: UnsafeCell::new(ptr::null_mut()),
-            num: UnsafeCell::new(0),
-            max: UnsafeCell::new(0),
-            env,
-        }
+        Self { data: UnsafeCell::new(ptr::null_mut()), num: UnsafeCell::new(0), max: UnsafeCell::new(0), env }
     }
     fn slots(&self) -> Hp2ArraySlots {
-        Hp2ArraySlots {
-            data: self.data.get(),
-            num: self.num.get(),
-            max: self.max.get(),
-        }
+        Hp2ArraySlots { data: self.data.get(), num: self.num.get(), max: self.max.get() }
     }
     fn svc(&self) -> Hp2FStringStorageServices {
         Hp2FStringStorageServices {
@@ -69,17 +60,12 @@ impl Node {
             if *self.num.get() == 0 {
                 Vec::new()
             } else {
-                std::slice::from_raw_parts((*self.data.get()).cast(), *self.num.get() as usize)
-                    .to_vec()
+                std::slice::from_raw_parts((*self.data.get()).cast(), *self.num.get() as usize).to_vec()
             }
         }
     }
     fn text(&self) -> String {
-        self.raw()
-            .into_iter()
-            .take_while(|c| *c != 0)
-            .map(|c| char::from_u32(c as u32).unwrap())
-            .collect()
+        self.raw().into_iter().take_while(|c| *c != 0).map(|c| char::from_u32(c as u32).unwrap()).collect()
     }
     fn pointer(&self) -> *mut c_void {
         ptr::from_ref(self).cast_mut().cast()
@@ -120,17 +106,9 @@ unsafe extern "C" fn reallocate(
         if env.fail_alloc.get() {
             return 17;
         }
-        let next = if bytes == 0 {
-            ptr::null_mut()
-        } else {
-            alloc(layout(bytes))
-        };
+        let next = if bytes == 0 { ptr::null_mut() } else { alloc(layout(bytes)) };
         if !old.is_null() {
-            let previous = env
-                .allocations
-                .borrow_mut()
-                .remove(&(old as usize))
-                .unwrap();
+            let previous = env.allocations.borrow_mut().remove(&(old as usize)).unwrap();
             if bytes != 0 {
                 ptr::copy_nonoverlapping(old.cast::<u8>(), next, bytes.min(previous));
             }
@@ -163,11 +141,7 @@ unsafe extern "C" fn free_buffer(context: *mut c_void, buffer: *mut c_void) -> i
     unsafe {
         let env = &*context.cast::<Env>();
         env.events.borrow_mut().push("free");
-        let n = env
-            .allocations
-            .borrow_mut()
-            .remove(&(buffer as usize))
-            .unwrap();
+        let n = env.allocations.borrow_mut().remove(&(buffer as usize)).unwrap();
         dealloc(buffer.cast(), layout(n));
         0
     }
@@ -204,12 +178,7 @@ unsafe extern "C" fn set_tag(context: *mut c_void, tag: *const c_void) -> i32 {
 unsafe extern "C" fn object_slots(node: *const c_void) -> Hp2ArraySlots {
     unsafe { (&*node.cast::<Node>()).slots() }
 }
-unsafe extern "C" fn assign_range(
-    dst: *mut c_void,
-    src: *const c_void,
-    start: i32,
-    count: i32,
-) -> i32 {
+unsafe extern "C" fn assign_range(dst: *mut c_void, src: *const c_void, start: i32, count: i32) -> i32 {
     unsafe {
         let source = &*src.cast::<Node>();
         let env = &*source.env;
@@ -219,15 +188,7 @@ unsafe extern "C" fn assign_range(
         }
         let temp = source.value(3, start, count);
         let dst = &*dst.cast::<Node>();
-        string::assign(
-            dst.slots(),
-            Some(temp.slots()),
-            ptr::null(),
-            false,
-            source.svc(),
-        )
-        .err()
-        .unwrap_or(0)
+        string::assign(dst.slots(), Some(temp.slots()), ptr::null(), false, source.svc()).err().unwrap_or(0)
     }
 }
 
@@ -241,46 +202,18 @@ fn counted_copy_pointer_identity_and_allocated_terminator_are_distinct() {
     }
     let copy = Node::new(&env);
     unsafe {
-        string::assign(
-            copy.slots(),
-            Some(source.slots()),
-            ptr::null(),
-            true,
-            copy.svc(),
-        )
-        .unwrap();
+        string::assign(copy.slots(), Some(source.slots()), ptr::null(), true, copy.svc()).unwrap();
     }
     assert_eq!(copy.raw(), [97, 0, 99, 100, 0]);
     let terminated = Node::new(&env);
     unsafe {
-        string::assign(
-            terminated.slots(),
-            None,
-            (*source.data.get()).cast(),
-            true,
-            source.svc(),
-        )
-        .unwrap();
+        string::assign(terminated.slots(), None, (*source.data.get()).cast(), true, source.svc()).unwrap();
     }
     assert_eq!(terminated.raw(), [97, 0]);
     env.events.borrow_mut().clear();
     unsafe {
-        string::assign(
-            source.slots(),
-            Some(source.slots()),
-            ptr::null(),
-            false,
-            source.svc(),
-        )
-        .unwrap();
-        string::assign(
-            source.slots(),
-            None,
-            (*source.data.get()).cast(),
-            false,
-            source.svc(),
-        )
-        .unwrap();
+        string::assign(source.slots(), Some(source.slots()), ptr::null(), false, source.svc()).unwrap();
+        string::assign(source.slots(), None, (*source.data.get()).cast(), false, source.svc()).unwrap();
     }
     assert!(env.events.borrow().is_empty());
     let empty = Node::new(&env);
@@ -312,20 +245,14 @@ fn noinit_self_assignment_does_not_read_storage() {
     let initialized = Node::new(&env);
     unsafe {
         let size = getpagesize() as usize;
-        let anonymous = if cfg!(target_os = "macos") {
-            0x1000
-        } else {
-            0x20
-        };
+        let anonymous = if cfg!(target_os = "macos") { 0x1000 } else { 0x20 };
         // Inaccessible payload makes even an otherwise-unused eager read fail.
         let page = mmap(ptr::null_mut(), size, 0, 0x02 | anonymous, -1, 0);
         assert_ne!(page, usize::MAX as *mut c_void);
         let slots = Hp2ArraySlots {
             data: page.cast(),
             num: page.byte_add(size_of::<*mut c_void>()).cast(),
-            max: page
-                .byte_add(size_of::<*mut c_void>() + size_of::<i32>())
-                .cast(),
+            max: page.byte_add(size_of::<*mut c_void>() + size_of::<i32>()).cast(),
         };
         let result = string::assign(slots, Some(slots), ptr::null(), false, initialized.svc());
         assert_eq!(munmap(page, size), 0);
@@ -384,14 +311,7 @@ fn split_reloads_live_source_and_separator_after_left_assignment() {
     sep.set("::");
     unsafe {
         assert_eq!(
-            string::split(
-                s.pointer(),
-                sep.pointer(),
-                s.pointer(),
-                right.pointer(),
-                false,
-                s.svc()
-            ),
+            string::split(s.pointer(), sep.pointer(), s.pointer(), right.pointer(), false, s.svc()),
             Ok(true)
         );
     }
@@ -400,44 +320,21 @@ fn split_reloads_live_source_and_separator_after_left_assignment() {
     s.set("long::tail");
     sep.set("::");
     unsafe {
-        string::split(
-            s.pointer(),
-            sep.pointer(),
-            sep.pointer(),
-            right.pointer(),
-            false,
-            s.svc(),
-        )
-        .unwrap();
+        string::split(s.pointer(), sep.pointer(), sep.pointer(), right.pointer(), false, s.svc()).unwrap();
     }
     assert_eq!(sep.text(), "long");
     assert_eq!(right.text(), "il");
     s.set("ab::tail");
     sep.set("::");
     unsafe {
-        string::split(
-            s.pointer(),
-            sep.pointer(),
-            right.pointer(),
-            right.pointer(),
-            false,
-            s.svc(),
-        )
-        .unwrap();
+        string::split(s.pointer(), sep.pointer(), right.pointer(), right.pointer(), false, s.svc()).unwrap();
     }
     assert_eq!(right.text(), "tail");
     sep.set("missing");
     env.events.borrow_mut().clear();
     unsafe {
         assert_eq!(
-            string::split(
-                s.pointer(),
-                sep.pointer(),
-                right.pointer(),
-                right.pointer(),
-                false,
-                s.svc()
-            ),
+            string::split(s.pointer(), sep.pointer(), right.pointer(), right.pointer(), false, s.svc()),
             Ok(false)
         );
     }
@@ -462,25 +359,13 @@ fn append_path_padding_case_and_chr_keep_native_value_rules() {
     assert_eq!(s.value(7, 6, 0).raw(), [97, 0, 67, 955, 32, 32, 0]);
     s.set("base");
     unsafe {
-        string::path_append(
-            s.slots(),
-            wide("file").as_ptr(),
-            wide("/").as_ptr(),
-            s.svc(),
-        )
-        .unwrap();
+        string::path_append(s.slots(), wide("file").as_ptr(), wide("/").as_ptr(), s.svc()).unwrap();
         string::append(s.slots(), wide("").as_ptr(), s.svc()).unwrap();
     }
     assert_eq!(s.text(), "base/file");
     s.set("base/");
     unsafe {
-        string::path_append(
-            s.slots(),
-            wide("file").as_ptr(),
-            wide("/").as_ptr(),
-            s.svc(),
-        )
-        .unwrap();
+        string::path_append(s.slots(), wide("file").as_ptr(), wide("/").as_ptr(), s.svc()).unwrap();
     }
     assert_eq!(s.text(), "base/file");
 }
@@ -514,10 +399,7 @@ fn allocation_and_checked_size_errors_preserve_publication_order() {
     env.events.borrow_mut().clear();
     env.fail_alloc.set(true);
     unsafe {
-        assert_eq!(
-            string::assign(s.slots(), None, wide("longer").as_ptr(), false, s.svc()),
-            Err(17)
-        );
+        assert_eq!(string::assign(s.slots(), None, wide("longer").as_ptr(), false, s.svc()), Err(17));
         assert_eq!((*s.num.get(), *s.max.get()), (7, 7));
         assert_eq!(*s.data.get(), old);
     }
@@ -526,10 +408,7 @@ fn allocation_and_checked_size_errors_preserve_publication_order() {
     env.fail_size.set(true);
     env.events.borrow_mut().clear();
     unsafe {
-        assert_eq!(
-            string::assign(s.slots(), None, wide("new").as_ptr(), false, s.svc()),
-            Err(29)
-        );
+        assert_eq!(string::assign(s.slots(), None, wide("new").as_ptr(), false, s.svc()), Err(29));
     }
     assert_eq!(*env.events.borrow(), ["allocate", "size"]);
     env.fail_size.set(false);
@@ -543,14 +422,7 @@ fn checked_size_reentry_reloads_counted_source_storage() {
     let output = Node::new(&env);
     env.reenter_size.set(&source);
     unsafe {
-        string::assign(
-            output.slots(),
-            Some(source.slots()),
-            ptr::null(),
-            true,
-            source.svc(),
-        )
-        .unwrap();
+        string::assign(output.slots(), Some(source.slots()), ptr::null(), true, source.svc()).unwrap();
     }
     assert_eq!(output.text(), "moving");
 }
@@ -563,30 +435,17 @@ fn case_and_split_stop_at_first_captured_error() {
     let output = Node::new(&env);
     env.fail_case_at.set(Some(98));
     unsafe {
-        assert_eq!(
-            string::value(output.slots(), s.slots(), 4, 0, 0, s.svc()),
-            Err(37)
-        );
+        assert_eq!(string::value(output.slots(), s.slots(), 4, 0, 0, s.svc()), Err(37));
     }
     assert_eq!(output.text(), "Abc");
-    assert_eq!(
-        env.events.borrow().iter().filter(|e| **e == "case").count(),
-        2
-    );
+    assert_eq!(env.events.borrow().iter().filter(|e| **e == "case").count(), 2);
     let sep = Node::new(&env);
     sep.set("b");
     env.fail_range.set(true);
     env.events.borrow_mut().clear();
     unsafe {
         assert_eq!(
-            string::split(
-                s.pointer(),
-                sep.pointer(),
-                output.pointer(),
-                output.pointer(),
-                false,
-                s.svc()
-            ),
+            string::split(s.pointer(), sep.pointer(), output.pointer(), output.pointer(), false, s.svc()),
             Err(43)
         );
     }

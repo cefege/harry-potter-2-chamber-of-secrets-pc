@@ -5,12 +5,12 @@
 use crate::array_storage::{self, Hp2ArrayServices, Hp2ArraySlots};
 use crate::map_storage::{self, Hp2MapServices, Hp2MapSlots};
 use hp2_abi::engine::generated::{
-    FRepRecord, TArrayRaw, UArrayProperty, UBoolProperty, UClass, UField,
-    UFixedArrayProperty, UMapProperty, UObject, UProperty, UStruct, UStructProperty,
+    FRepRecord, TArrayRaw, UArrayProperty, UBoolProperty, UClass, UField, UFixedArrayProperty, UMapProperty,
+    UObject, UProperty, UStruct, UStructProperty,
 };
 use std::ffi::c_void;
-use std::ptr::{self, null_mut};
 use std::mem::size_of;
+use std::ptr::{self, null_mut};
 
 type Object = *mut c_void;
 pub const PROPERTY: i32 = 1;
@@ -140,17 +140,23 @@ impl TypeLayoutOps for LegacyTypeLayoutOps {
     type Error = i32;
     fn is_kind(&self, property: Object, kind: Hp2PropertyTypeLayoutKind) -> Result<bool, i32> {
         let mut value = 0;
-        unsafe { status((self.services.is_kind)(property, kind, &mut value))?; }
+        unsafe {
+            status((self.services.is_kind)(property, kind, &mut value))?;
+        }
         Ok(value != 0)
     }
     fn owner_size(&self, property: Object) -> Result<i32, i32> {
         let mut value = 0;
-        unsafe { status((self.services.owner_size)(property, &mut value))?; }
+        unsafe {
+            status((self.services.owner_size)(property, &mut value))?;
+        }
         Ok(value)
     }
     fn owner_merge_bools(&self, property: Object) -> Result<bool, i32> {
         let mut value = 0;
-        unsafe { status((self.services.owner_merge_bools)(property, &mut value))?; }
+        unsafe {
+            status((self.services.owner_merge_bools)(property, &mut value))?;
+        }
         Ok(value != 0)
     }
     fn preload(&self, object: Object) -> Result<(), i32> {
@@ -161,7 +167,9 @@ impl TypeLayoutOps for LegacyTypeLayoutOps {
     }
     fn checked_size(&self, bytes: u64) -> Result<i32, i32> {
         let mut value = 0;
-        unsafe { status((self.services.checked_size)(bytes, &mut value))?; }
+        unsafe {
+            status((self.services.checked_size)(bytes, &mut value))?;
+        }
         Ok(value)
     }
 }
@@ -169,7 +177,9 @@ impl TypeLayoutOps for LegacyTypeLayoutOps {
 /// # Safety
 /// Objects and services satisfy the native property layout contract.
 pub unsafe fn type_alignment(
-    property: *mut UProperty, abi: &Hp2PropertyTypeLayoutAbi, services: Hp2PropertyTypeLayoutServices,
+    property: *mut UProperty,
+    abi: &Hp2PropertyTypeLayoutAbi,
+    services: Hp2PropertyTypeLayoutServices,
 ) -> Result<i32, i32> {
     unsafe { type_alignment_with(property, abi, &LegacyTypeLayoutOps { archive: null_mut(), services }) }
 }
@@ -177,8 +187,12 @@ pub unsafe fn type_alignment(
 /// # Safety
 /// Property, archive, previous property and services remain live through hooks.
 pub unsafe fn type_layout(
-    property: *mut UProperty, archive: Object, previous: Object, kind: Hp2PropertyTypeLayoutKind,
-    abi: &Hp2PropertyTypeLayoutAbi, services: Hp2PropertyTypeLayoutServices,
+    property: *mut UProperty,
+    archive: Object,
+    previous: Object,
+    kind: Hp2PropertyTypeLayoutKind,
+    abi: &Hp2PropertyTypeLayoutAbi,
+    services: Hp2PropertyTypeLayoutServices,
 ) -> Result<(), i32> {
     unsafe { type_layout_with(property, previous, kind, abi, &LegacyTypeLayoutOps { archive, services }) }
 }
@@ -189,13 +203,14 @@ fn type_align(size: i32, alignment: i32) -> i32 {
     size.wrapping_add(alignment.wrapping_sub(1)) & !alignment.wrapping_sub(1)
 }
 
-
 /// # Safety
 /// Objects must have their actual compiler-probed native layout and remain
 /// live across exception-bridged callbacks. Successful family classification
 /// permits the corresponding derived cast. `abi` is immutable and disjoint.
 pub(crate) unsafe fn type_alignment_with<O: TypeLayoutOps>(
-    property: *mut UProperty, abi: &Hp2PropertyTypeLayoutAbi, ops: &O,
+    property: *mut UProperty,
+    abi: &Hp2PropertyTypeLayoutAbi,
+    ops: &O,
 ) -> Result<i32, O::Error> {
     use Hp2PropertyTypeLayoutKind::*;
     unsafe {
@@ -218,15 +233,10 @@ pub(crate) unsafe fn type_alignment_with<O: TypeLayoutOps>(
             return Ok(abi.map_alignment.min(abi.property_alignment));
         }
         if ops.is_kind(property.cast(), TypeLayoutFixedArray)? {
-            return type_alignment_with(
-                (*property.cast::<UFixedArrayProperty>()).inner.cast(), abi, ops,
-            );
+            return type_alignment_with((*property.cast::<UFixedArrayProperty>()).inner.cast(), abi, ops);
         }
         if ops.is_kind(property.cast(), TypeLayoutStruct)? {
-            return Ok((*(*property.cast::<UStructProperty>())
-                .r#struct
-                .cast::<UStruct>())
-            .properties_align);
+            return Ok((*(*property.cast::<UStructProperty>()).r#struct.cast::<UStruct>()).properties_align);
         }
         Ok(if (*property).element_size == 2 {
             2
@@ -244,8 +254,11 @@ pub(crate) unsafe fn type_alignment_with<O: TypeLayoutOps>(
 /// No object reference is retained across a callback. Failed leaves preserve
 /// the original statement's committed prefix, without rollback.
 pub(crate) unsafe fn type_layout_with<O: TypeLayoutOps>(
-    property: *mut UProperty, previous: Object, kind: Hp2PropertyTypeLayoutKind,
-    abi: &Hp2PropertyTypeLayoutAbi, ops: &O,
+    property: *mut UProperty,
+    previous: Object,
+    kind: Hp2PropertyTypeLayoutKind,
+    abi: &Hp2PropertyTypeLayoutAbi,
+    ops: &O,
 ) -> Result<(), O::Error> {
     use Hp2PropertyTypeLayoutKind::*;
     unsafe {
@@ -258,16 +271,14 @@ pub(crate) unsafe fn type_layout_with<O: TypeLayoutOps>(
                     (*property).offset = native_offset;
                     (*boolean).bit_mask = native_mask;
                 } else {
-                    let previous_bool =
-                        !previous.is_null() && ops.is_kind(previous, TypeLayoutBool)?;
+                    let previous_bool = !previous.is_null() && ops.is_kind(previous, TypeLayoutBool)?;
                     let merge = ops.owner_merge_bools(property.cast())?;
                     if merge
                         && previous_bool
                         && (*previous.cast::<UBoolProperty>()).bit_mask.wrapping_shl(1) != 0
                     {
                         (*property).offset = (*previous.cast::<UProperty>()).offset;
-                        (*boolean).bit_mask =
-                            (*previous.cast::<UBoolProperty>()).bit_mask.wrapping_shl(1);
+                        (*boolean).bit_mask = (*previous.cast::<UBoolProperty>()).bit_mask.wrapping_shl(1);
                     } else {
                         let size = ops.owner_size(property.cast())?;
                         (*property).offset = type_align(size, abi.bool_size);
@@ -302,8 +313,7 @@ pub(crate) unsafe fn type_layout_with<O: TypeLayoutOps>(
             TypeLayoutStruct => {
                 let structure = property.cast::<UStructProperty>();
                 ops.preload((*structure).r#struct)?;
-                (*property).element_size =
-                    (*(*structure).r#struct.cast::<UStruct>()).properties_size;
+                (*property).element_size = (*(*structure).r#struct.cast::<UStruct>()).properties_size;
             }
             TypeLayoutByte => (*property).element_size = abi.byte_size,
             TypeLayoutInt => (*property).element_size = abi.int_size,
@@ -321,11 +331,9 @@ pub(crate) unsafe fn type_layout_with<O: TypeLayoutOps>(
         match kind {
             TypeLayoutFixedArray => {
                 if (*property).property_flags & NATIVE == 0 {
-                    (*property).property_flags |= (*(*property.cast::<UFixedArrayProperty>())
-                        .inner
-                        .cast::<UProperty>())
-                    .property_flags
-                        & CTOR as u32;
+                    (*property).property_flags |=
+                        (*(*property.cast::<UFixedArrayProperty>()).inner.cast::<UProperty>()).property_flags
+                            & CTOR as u32;
                 }
             }
             TypeLayoutString | TypeLayoutArray | TypeLayoutMap => {
@@ -334,15 +342,13 @@ pub(crate) unsafe fn type_layout_with<O: TypeLayoutOps>(
                 }
             }
             TypeLayoutStruct
-                if !(*(*property.cast::<UStructProperty>())
-                    .r#struct
-                    .cast::<UStruct>())
-                .constructor_link
-                .is_null()
-                    && (*property).property_flags & NATIVE == 0
-                => {
-                    (*property).property_flags |= CTOR as u32;
-                }
+                if !(*(*property.cast::<UStructProperty>()).r#struct.cast::<UStruct>())
+                    .constructor_link
+                    .is_null()
+                    && (*property).property_flags & NATIVE == 0 =>
+            {
+                (*property).property_flags |= CTOR as u32;
+            }
             _ => {}
         }
     }
@@ -381,11 +387,7 @@ struct Fields {
 }
 impl Fields {
     unsafe fn new(root: Object, mask: i32, s: &Hp2PropertyLinkServices) -> Result<Self, i32> {
-        let mut it = Self {
-            structure: root,
-            field: unsafe { pointer(s, root, CHILDREN)? },
-            mask,
-        };
+        let mut it = Self { structure: root, field: unsafe { pointer(s, root, CHILDREN)? }, mask };
         unsafe {
             it.seek(s)?;
         }
@@ -459,8 +461,7 @@ pub unsafe fn layout(
                         ALIGN,
                         (s.integer)(root, ALIGN).max((s.integer)(field, PROPERTY_ALIGN)),
                     );
-                    let end =
-                        (s.integer)(field, OFFSET).wrapping_add((s.integer)(field, PROPERTY_SIZE));
+                    let end = (s.integer)(field, OFFSET).wrapping_add((s.integer)(field, PROPERTY_SIZE));
                     (s.set_integer)(root, SIZE, (s.integer)(root, SIZE).max(end));
                 }
                 previous = field;
@@ -469,8 +470,7 @@ pub unsafe fn layout(
         }
         if props != 0 {
             let align = (s.integer)(root, ALIGN);
-            let size = (s.integer)(root, SIZE).wrapping_add(align.wrapping_sub(1))
-                & !align.wrapping_sub(1);
+            let size = (s.integer)(root, SIZE).wrapping_add(align.wrapping_sub(1)) & !align.wrapping_sub(1);
             (s.set_integer)(root, SIZE, size);
         }
     }
@@ -479,17 +479,9 @@ pub unsafe fn layout(
 
 /// # Safety
 /// Same live-storage and exception-bridge contract as `layout`.
-pub unsafe fn reference_chain(
-    root: Object,
-    chain: i32,
-    s: &Hp2PropertyLinkServices,
-) -> Result<(), i32> {
+pub unsafe fn reference_chain(root: Object, chain: i32, s: &Hp2PropertyLinkServices) -> Result<(), i32> {
     unsafe {
-        let mask = if chain == REFERENCE_CHAIN {
-            OBJECT_PROPERTY
-        } else {
-            STRUCT_PROPERTY
-        };
+        let mask = if chain == REFERENCE_CHAIN { OBJECT_PROPERTY } else { STRUCT_PROPERTY };
         let mut it = Fields::new(root, mask, s)?;
         let mut previous = null_mut();
         while !it.field.is_null() {
@@ -548,10 +540,7 @@ impl ConditionEnds {
         // SAFETY: Derive disjoint slot pointers from one owner pointer. Callbacks
         // use raw field accesses, never reborrow the entire owner over these slots.
         let slots = unsafe {
-            Hp2MapSlots {
-                hash: ptr::addr_of_mut!((*map).hash),
-                count: ptr::addr_of_mut!((*map).hash_count),
-            }
+            Hp2MapSlots { hash: ptr::addr_of_mut!((*map).hash), count: ptr::addr_of_mut!((*map).hash_count) }
         };
         let services = Hp2MapServices {
             context: map.cast(),
@@ -608,11 +597,8 @@ impl ConditionEnds {
             } else {
                 status((self.arrays.free)(self.arrays.context, hash.cast()))
             };
-            let pairs_result = if pairs.is_null() {
-                Ok(())
-            } else {
-                status((self.arrays.free)(self.arrays.context, pairs))
-            };
+            let pairs_result =
+                if pairs.is_null() { Ok(()) } else { status((self.arrays.free)(self.arrays.context, pairs)) };
             unpublished_result.and(hash_result).and(pairs_result)
         }
     }
@@ -648,11 +634,7 @@ unsafe extern "C" fn condition_hash_realloc(
     }
 }
 
-unsafe extern "C" fn condition_hash_checked_size(
-    context: Object,
-    bytes: usize,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn condition_hash_checked_size(context: Object, bytes: usize, out: *mut i32) -> i32 {
     // SAFETY: The copied engine allocator remains live throughout the operation.
     unsafe {
         let arrays = ptr::addr_of!((*context.cast::<ConditionEnds>()).arrays).read();
@@ -864,10 +846,7 @@ unsafe fn compare(s: &Hp2ClassNetworkServices, a: Object, b: Object) -> Result<i
 /// # Safety
 /// `class` must address live canonical NetFields. Comparisons may reenter and
 /// relocate its buffer, but must preserve the original live index range.
-pub unsafe fn sort_network_fields(
-    class: *mut UClass,
-    s: &Hp2ClassNetworkServices,
-) -> Result<(), i32> {
+pub unsafe fn sort_network_fields(class: *mut UClass, s: &Hp2ClassNetworkServices) -> Result<(), i32> {
     // SAFETY: every access reloads the canonical buffer after any callback.
     unsafe {
         let slots = network_slots(ptr::addr_of_mut!((*class).net_fields));
@@ -911,9 +890,8 @@ unsafe fn add_network_field(
 ) -> Result<(), i32> {
     // SAFETY: fields are trivial pointer elements; reload storage after allocation.
     unsafe {
-        let index = array_storage::add(
-            slots, 1, size_of::<Object>() as i32, NETWORK_TAG.as_ptr().cast(), arrays,
-        )?;
+        let index =
+            array_storage::add(slots, 1, size_of::<Object>() as i32, NETWORK_TAG.as_ptr().cast(), arrays)?;
         slots.data.read_unaligned().cast::<Object>().add(index as usize).write_unaligned(field);
         Ok(())
     }
@@ -938,7 +916,10 @@ unsafe fn copy_network_reps(
         let mut i = 0;
         while !parent.is_null() && i < (*parent).class_reps.num {
             let index = array_storage::add(target, 1, width, NETWORK_TAG.as_ptr().cast(), arrays)?;
-            let source = ptr::addr_of!((*parent).class_reps.data).read_unaligned().cast::<FRepRecord>().add(i as usize);
+            let source = ptr::addr_of!((*parent).class_reps.data)
+                .read_unaligned()
+                .cast::<FRepRecord>()
+                .add(i as usize);
             let destination = target.data.read_unaligned().cast::<FRepRecord>().add(index as usize);
             // The opaque trailing field is not Rust padding and may be
             // uninitialized. Only the two native members may be materialized.
@@ -981,8 +962,11 @@ pub unsafe fn network(
                         let mut index = 0;
                         while index < (s.integer)(field, ARRAY_DIM) {
                             let slot = array_storage::add(
-                                reps, 1, size_of::<FRepRecord>() as i32,
-                                NETWORK_TAG.as_ptr().cast(), arrays,
+                                reps,
+                                1,
+                                size_of::<FRepRecord>() as i32,
+                                NETWORK_TAG.as_ptr().cast(),
+                                arrays,
                             )?;
                             let record = reps.data.read_unaligned().cast::<FRepRecord>().add(slot as usize);
                             ptr::addr_of_mut!((*record).property).write_unaligned(field);
@@ -1031,19 +1015,35 @@ unsafe fn network_owned(
         let mut field = (*class.cast::<UStruct>()).children.cast::<UField>();
         while !field.is_null() && (*field.cast::<UObject>()).outer == class.cast() {
             let kind = access.record_kind(field.cast())?;
-            if matches!(kind,
-                K::Property | K::IntProperty | K::FloatProperty | K::BoolProperty
-                    | K::ByteProperty | K::ObjectProperty | K::ClassProperty
-                    | K::NameProperty | K::StringProperty | K::FixedArrayProperty
-                    | K::ArrayProperty | K::MapProperty | K::StructProperty
+            if matches!(
+                kind,
+                K::Property
+                    | K::IntProperty
+                    | K::FloatProperty
+                    | K::BoolProperty
+                    | K::ByteProperty
+                    | K::ObjectProperty
+                    | K::ClassProperty
+                    | K::NameProperty
+                    | K::StringProperty
+                    | K::FixedArrayProperty
+                    | K::ArrayProperty
+                    | K::MapProperty
+                    | K::StructProperty
             ) {
                 let property = field.cast::<UProperty>();
                 if (*property).property_flags & NET as u32 != 0 {
                     add_network_field(fields, field.cast(), arrays).map_err(allocation_error)?;
                     (*property).rep_index = reps.num.read() as u16;
                     for element in 0..(*property).array_dim {
-                        let index = array_storage::add(reps, 1, size_of::<FRepRecord>() as i32,
-                            NETWORK_TAG.as_ptr().cast(), arrays).map_err(allocation_error)?;
+                        let index = array_storage::add(
+                            reps,
+                            1,
+                            size_of::<FRepRecord>() as i32,
+                            NETWORK_TAG.as_ptr().cast(),
+                            arrays,
+                        )
+                        .map_err(allocation_error)?;
                         let record = reps.data.read_unaligned().cast::<FRepRecord>().add(index as usize);
                         ptr::addr_of_mut!((*record).property).write_unaligned(property.cast());
                         ptr::addr_of_mut!((*record).index).write_unaligned(element);
@@ -1118,12 +1118,10 @@ unsafe fn authored_native_offset(
 ) -> crate::core_access::RuntimeResult<i32> {
     use crate::core_access::RuntimeError;
     let name = i32::from_ne_bytes(unsafe {
-        ptr::addr_of!((*property.cast::<hp2_abi::engine::generated::UObject>()).name)
-            .read_unaligned()
+        ptr::addr_of!((*property.cast::<hp2_abi::engine::generated::UObject>()).name).read_unaligned()
     });
     let owner = unsafe {
-        ptr::addr_of!((*property.cast::<hp2_abi::engine::generated::UObject>()).outer)
-            .read_unaligned()
+        ptr::addr_of!((*property.cast::<hp2_abi::engine::generated::UObject>()).outer).read_unaligned()
     };
     if let Some(offset) = access.cpp_property_offset(owner.cast(), name) {
         return Ok(offset);
@@ -1134,12 +1132,15 @@ unsafe fn authored_native_offset(
                 continue;
             }
             let expected_kind = match declaration.kind {
-                crate::core_class_specs::StartupScalarKind::Byte =>
-                    crate::core_class_specs::NativeRecordKind::ByteProperty,
-                crate::core_class_specs::StartupScalarKind::Int =>
-                    crate::core_class_specs::NativeRecordKind::IntProperty,
-                crate::core_class_specs::StartupScalarKind::Float =>
-                    crate::core_class_specs::NativeRecordKind::FloatProperty,
+                crate::core_class_specs::StartupScalarKind::Byte => {
+                    crate::core_class_specs::NativeRecordKind::ByteProperty
+                }
+                crate::core_class_specs::StartupScalarKind::Int => {
+                    crate::core_class_specs::NativeRecordKind::IntProperty
+                }
+                crate::core_class_specs::StartupScalarKind::Float => {
+                    crate::core_class_specs::NativeRecordKind::FloatProperty
+                }
             };
             let actual_kind = unsafe { access.record_kind(property.cast())? };
             let array_dim = unsafe { ptr::addr_of!((*property).array_dim).read_unaligned() };
@@ -1154,7 +1155,8 @@ unsafe fn authored_native_offset(
         return Err(RuntimeError::new("Native property has no owning class"));
     }
     let metadata = unsafe { access.class_metadata(class)? };
-    let spec = metadata.native_spec
+    let spec = metadata
+        .native_spec
         .ok_or_else(|| RuntimeError::new("Native property class has no static declaration"))?;
     for candidate in spec.properties {
         if access.intern_str(candidate.name, crate::name_owner::FindName::Find)? == name {
@@ -1162,17 +1164,20 @@ unsafe fn authored_native_offset(
                 .map_err(|_| RuntimeError::new("Native property offset exceeds INT"));
         }
     }
-    let property_name: String = access.name_text(name)?.into_iter()
+    let property_name: String = access
+        .name_text(name)?
+        .into_iter()
         .map(|unit| char::from_u32(unit).unwrap_or(char::REPLACEMENT_CHARACTER))
         .collect();
     let owner_name = if owner.is_null() {
         "<null>".to_owned()
     } else {
         let owner_index = i32::from_ne_bytes(unsafe {
-            ptr::addr_of!((*owner.cast::<hp2_abi::engine::generated::UObject>()).name)
-                .read_unaligned()
+            ptr::addr_of!((*owner.cast::<hp2_abi::engine::generated::UObject>()).name).read_unaligned()
         });
-        access.name_text(owner_index)?.into_iter()
+        access
+            .name_text(owner_index)?
+            .into_iter()
             .map(|unit| char::from_u32(unit).unwrap_or(char::REPLACEMENT_CHARACTER))
             .collect()
     };
@@ -1202,7 +1207,8 @@ const OWNED_LAYOUT_ABI: Hp2PropertyTypeLayoutAbi = Hp2PropertyTypeLayoutAbi {
 };
 
 fn owned_layout_kind(
-    access: crate::core_access::CoreAccess<'_>, property: Object,
+    access: crate::core_access::CoreAccess<'_>,
+    property: Object,
 ) -> crate::core_access::RuntimeResult<Hp2PropertyTypeLayoutKind> {
     use crate::core_class_specs::NativeRecordKind as K;
     use Hp2PropertyTypeLayoutKind::*;
@@ -1236,7 +1242,9 @@ impl TypeLayoutOps for OwnedTypeLayoutOps<'_, '_, '_> {
         use crate::core_class_specs::NativeRecordKind as K;
         let owner = unsafe { (*property.cast::<UObject>()).outer.cast::<UObject>() };
         Ok(match unsafe { self.access.record_kind(owner)? } {
-            K::Struct | K::State | K::Class | K::Function => unsafe { (*owner.cast::<UStruct>()).properties_size },
+            K::Struct | K::State | K::Class | K::Function => unsafe {
+                (*owner.cast::<UStruct>()).properties_size
+            },
             _ => 0,
         })
     }
@@ -1246,7 +1254,9 @@ impl TypeLayoutOps for OwnedTypeLayoutOps<'_, '_, '_> {
     }
     fn preload(&self, object: Object) -> Result<(), Self::Error> {
         if self.archive.is_some() {
-            unsafe { crate::core_loader::preload(self.access, object.cast())?; }
+            unsafe {
+                crate::core_loader::preload(self.access, object.cast())?;
+            }
         }
         Ok(())
     }
@@ -1287,8 +1297,8 @@ pub(crate) unsafe fn link_struct_owned(
     archive: Option<&crate::object_archive::ObjectArchive<'_>>,
     link_properties: bool,
 ) -> crate::core_access::RuntimeResult<()> {
-    use crate::core_class_specs::NativeRecordKind as K;
     use crate::core_access::RuntimeError;
+    use crate::core_class_specs::NativeRecordKind as K;
 
     if structure.is_null() {
         return Err(RuntimeError::new("Cannot link null UStruct"));
@@ -1336,19 +1346,36 @@ pub(crate) unsafe fn link_struct_owned(
             let kind = access.record_kind(field.cast())?;
             if matches!(
                 kind,
-                K::Property | K::IntProperty | K::FloatProperty | K::BoolProperty
-                    | K::ByteProperty | K::ObjectProperty | K::ClassProperty
-                    | K::NameProperty | K::StringProperty | K::FixedArrayProperty
-                    | K::ArrayProperty | K::MapProperty | K::StructProperty
+                K::Property
+                    | K::IntProperty
+                    | K::FloatProperty
+                    | K::BoolProperty
+                    | K::ByteProperty
+                    | K::ObjectProperty
+                    | K::ClassProperty
+                    | K::NameProperty
+                    | K::StringProperty
+                    | K::FixedArrayProperty
+                    | K::ArrayProperty
+                    | K::MapProperty
+                    | K::StructProperty
             ) {
                 let property = field.cast::<UProperty>();
-                if runtime_replication && ptr::addr_of!((*property).property_flags).read_unaligned() & NET as u32 != 0 {
+                if runtime_replication
+                    && ptr::addr_of!((*property).property_flags).read_unaligned() & NET as u32 != 0
+                {
                     net_property_count += 1;
                 }
                 let dim = ptr::addr_of!((*property).array_dim).read_unaligned();
                 let saved_offset = ptr::addr_of!((*property).offset).read_unaligned();
                 let layout_kind = owned_layout_kind(access, property.cast())?;
-                type_layout_with(property, previous_property.cast(), layout_kind, &OWNED_LAYOUT_ABI, &layout_ops)?;
+                type_layout_with(
+                    property,
+                    previous_property.cast(),
+                    layout_kind,
+                    &OWNED_LAYOUT_ABI,
+                    &layout_ops,
+                )?;
                 let element_size = ptr::addr_of!((*property).element_size).read_unaligned();
                 let alignment_for_property = type_alignment_with(property, &OWNED_LAYOUT_ABI, &layout_ops)?;
                 if dim <= 0
@@ -1367,13 +1394,16 @@ pub(crate) unsafe fn link_struct_owned(
                 }
                 if link_properties {
                     if object_loading_layout
-                        && let Some(offset) = owned_object_member_offset(access, property)? {
-                            ptr::addr_of_mut!((*property).offset).write_unaligned(offset);
-                        }
+                        && let Some(offset) = owned_object_member_offset(access, property)?
+                    {
+                        ptr::addr_of_mut!((*property).offset).write_unaligned(offset);
+                    }
                     let offset = ptr::addr_of!((*property).offset).read_unaligned();
-                    let span = dim.checked_mul(element_size)
+                    let span = dim
+                        .checked_mul(element_size)
                         .ok_or_else(|| RuntimeError::new("Reflected property layout overflow"))?;
-                    let end = offset.checked_add(span)
+                    let end = offset
+                        .checked_add(span)
                         .filter(|_| offset >= 0)
                         .ok_or_else(|| RuntimeError::new("Invalid reflected property offset"))?;
                     ptr::addr_of_mut!((*property).offset).write_unaligned(offset);
@@ -1392,13 +1422,9 @@ pub(crate) unsafe fn link_struct_owned(
         }
         let mut owner = super_field.cast::<UStruct>();
         while !owner.is_null() {
-            let mut inherited = ptr::addr_of!((*owner).children)
-                .read_unaligned()
-                .cast::<UField>();
+            let mut inherited = ptr::addr_of!((*owner).children).read_unaligned().cast::<UField>();
             while !inherited.is_null() {
-                if ptr::addr_of!((*inherited.cast::<UObject>()).outer).read_unaligned()
-                    != owner.cast()
-                {
+                if ptr::addr_of!((*inherited.cast::<UObject>()).outer).read_unaligned() != owner.cast() {
                     break;
                 }
                 if let Some(archive) = archive {
@@ -1408,13 +1434,24 @@ pub(crate) unsafe fn link_struct_owned(
                 let inherited_kind = access.record_kind(inherited.cast())?;
                 if matches!(
                     inherited_kind,
-                    K::Property | K::IntProperty | K::FloatProperty | K::BoolProperty
-                        | K::ByteProperty | K::ObjectProperty | K::ClassProperty
-                        | K::NameProperty | K::StringProperty | K::FixedArrayProperty
-                        | K::ArrayProperty | K::MapProperty | K::StructProperty
+                    K::Property
+                        | K::IntProperty
+                        | K::FloatProperty
+                        | K::BoolProperty
+                        | K::ByteProperty
+                        | K::ObjectProperty
+                        | K::ClassProperty
+                        | K::NameProperty
+                        | K::StringProperty
+                        | K::FixedArrayProperty
+                        | K::ArrayProperty
+                        | K::MapProperty
+                        | K::StructProperty
                 ) {
                     let property = inherited.cast::<UProperty>();
-                    if runtime_replication && ptr::addr_of!((*property).property_flags).read_unaligned() & NET as u32 != 0 {
+                    if runtime_replication
+                        && ptr::addr_of!((*property).property_flags).read_unaligned() & NET as u32 != 0
+                    {
                         net_property_count += 1;
                     }
                     if !previous_property.is_null() {
@@ -1427,9 +1464,7 @@ pub(crate) unsafe fn link_struct_owned(
                 }
                 inherited = ptr::addr_of!((*inherited).next).read_unaligned().cast();
             }
-            owner = ptr::addr_of!((*owner.cast::<UField>()).super_field)
-                .read_unaligned()
-                .cast::<UStruct>();
+            owner = ptr::addr_of!((*owner.cast::<UField>()).super_field).read_unaligned().cast::<UStruct>();
         }
         ptr::addr_of_mut!((*structure).property_link).write_unaligned(property_head.cast());
         if !previous_property.is_null() {
@@ -1437,7 +1472,8 @@ pub(crate) unsafe fn link_struct_owned(
         }
         if link_properties {
             ptr::addr_of_mut!((*structure).properties_align).write_unaligned(alignment);
-            let rounded = size.checked_add(alignment - 1)
+            let rounded = size
+                .checked_add(alignment - 1)
                 .ok_or_else(|| RuntimeError::new("Reflected property layout overflow"))?
                 & !(alignment - 1);
             let minimum = if access.record_kind(structure.cast())? == K::Class {
@@ -1445,8 +1481,7 @@ pub(crate) unsafe fn link_struct_owned(
             } else {
                 0
             };
-            ptr::addr_of_mut!((*structure).properties_size)
-                .write_unaligned(rounded.max(minimum));
+            ptr::addr_of_mut!((*structure).properties_size).write_unaligned(rounded.max(minimum));
         }
 
         ptr::addr_of_mut!((*structure).ref_link).write_unaligned(ptr::null_mut());
@@ -1463,15 +1498,20 @@ pub(crate) unsafe fn link_struct_owned(
             let mut child = ptr::addr_of!((*owner).children).read_unaligned().cast::<UField>();
             while !child.is_null() {
                 let child_owner = ptr::addr_of!((*child.cast::<UObject>()).outer).read_unaligned();
-                if child_owner != owner.cast() { break; }
+                if child_owner != owner.cast() {
+                    break;
+                }
                 let field_kind = access.record_kind(child.cast())?;
                 if matches!(field_kind, K::ObjectProperty | K::ClassProperty) {
                     let property = child.cast::<hp2_abi::engine::generated::UObjectProperty>();
                     if reference_tail.is_null() {
                         ptr::addr_of_mut!((*structure).ref_link).write_unaligned(child.cast());
                     } else {
-                        ptr::addr_of_mut!((*reference_tail.cast::<hp2_abi::engine::generated::UObjectProperty>()).next_reference)
-                            .write_unaligned(child.cast());
+                        ptr::addr_of_mut!(
+                            (*reference_tail.cast::<hp2_abi::engine::generated::UObjectProperty>())
+                                .next_reference
+                        )
+                        .write_unaligned(child.cast());
                     }
                     reference_tail = child.cast();
                     let _ = property;
@@ -1486,10 +1526,19 @@ pub(crate) unsafe fn link_struct_owned(
                 }
                 if matches!(
                     field_kind,
-                    K::Property | K::IntProperty | K::FloatProperty | K::BoolProperty
-                        | K::ByteProperty | K::ObjectProperty | K::ClassProperty
-                        | K::NameProperty | K::StringProperty | K::FixedArrayProperty
-                        | K::ArrayProperty | K::MapProperty | K::StructProperty
+                    K::Property
+                        | K::IntProperty
+                        | K::FloatProperty
+                        | K::BoolProperty
+                        | K::ByteProperty
+                        | K::ObjectProperty
+                        | K::ClassProperty
+                        | K::NameProperty
+                        | K::StringProperty
+                        | K::FixedArrayProperty
+                        | K::ArrayProperty
+                        | K::MapProperty
+                        | K::StructProperty
                 ) {
                     let property = child.cast::<UProperty>();
                     let flags = ptr::addr_of!((*property).property_flags).read_unaligned();
@@ -1497,7 +1546,9 @@ pub(crate) unsafe fn link_struct_owned(
                         // Match cleanup_chains' field order and last equivalent
                         // condition owner, including inherited declaring-class code.
                         ptr::addr_of_mut!((*property).rep_owner).write_unaligned(property.cast());
-                        let declaring = ptr::addr_of!((*property.cast::<UObject>()).outer).read_unaligned().cast::<UStruct>();
+                        let declaring = ptr::addr_of!((*property.cast::<UObject>()).outer)
+                            .read_unaligned()
+                            .cast::<UStruct>();
                         let script = ptr::addr_of!((*declaring).script).read_unaligned();
                         if script.num < 0 || script.data.is_null() {
                             return Err(RuntimeError::new("Missing replication condition script"));
@@ -1505,8 +1556,9 @@ pub(crate) unsafe fn link_struct_owned(
                         let bytes = std::slice::from_raw_parts(script.data.cast::<u8>(), script.num as usize);
                         let offset = i32::from(ptr::addr_of!((*property).rep_offset).read_unaligned());
                         let end = access.runtime_expression_end(bytes, offset)?;
-                        let condition = bytes.get(offset as usize..end as usize)
-                            .ok_or_else(|| RuntimeError::new("Replication condition outside declaring script"))?;
+                        let condition = bytes.get(offset as usize..end as usize).ok_or_else(|| {
+                            RuntimeError::new("Replication condition outside declaring script")
+                        })?;
                         for &(earlier, previous) in &conditions {
                             if previous == condition {
                                 ptr::addr_of_mut!((*earlier).rep_owner).write_unaligned(property.cast());
@@ -1518,7 +1570,8 @@ pub(crate) unsafe fn link_struct_owned(
                         if config_tail.is_null() {
                             ptr::addr_of_mut!((*structure).config_link).write_unaligned(property.cast());
                         } else {
-                            ptr::addr_of_mut!((*config_tail).config_link_next).write_unaligned(property.cast());
+                            ptr::addr_of_mut!((*config_tail).config_link_next)
+                                .write_unaligned(property.cast());
                         }
                         config_tail = property;
                     }
@@ -1526,7 +1579,8 @@ pub(crate) unsafe fn link_struct_owned(
                         if constructor_tail.is_null() {
                             ptr::addr_of_mut!((*structure).constructor_link).write_unaligned(property.cast());
                         } else {
-                            ptr::addr_of_mut!((*constructor_tail).constructor_link_next).write_unaligned(property.cast());
+                            ptr::addr_of_mut!((*constructor_tail).constructor_link_next)
+                                .write_unaligned(property.cast());
                         }
                         constructor_tail = property;
                     }
@@ -1536,18 +1590,22 @@ pub(crate) unsafe fn link_struct_owned(
             let super_struct = if access.record_kind(owner.cast())? == K::Function {
                 ptr::null_mut()
             } else {
-                ptr::addr_of!((*owner.cast::<UField>()).super_field)
-                    .read_unaligned().cast::<UStruct>()
+                ptr::addr_of!((*owner.cast::<UField>()).super_field).read_unaligned().cast::<UStruct>()
             };
-            if super_struct.is_null() { break; }
+            if super_struct.is_null() {
+                break;
+            }
             owner = super_struct;
         }
         if !reference_tail.is_null() {
-            ptr::addr_of_mut!((*reference_tail.cast::<hp2_abi::engine::generated::UObjectProperty>()).next_reference)
-                .write_unaligned(ptr::null_mut());
+            ptr::addr_of_mut!(
+                (*reference_tail.cast::<hp2_abi::engine::generated::UObjectProperty>()).next_reference
+            )
+            .write_unaligned(ptr::null_mut());
         }
         if !struct_tail.is_null() {
-            ptr::addr_of_mut!((*struct_tail.cast::<UStructProperty>()).next_struct).write_unaligned(ptr::null_mut());
+            ptr::addr_of_mut!((*struct_tail.cast::<UStructProperty>()).next_struct)
+                .write_unaligned(ptr::null_mut());
         }
         if !config_tail.is_null() {
             ptr::addr_of_mut!((*config_tail).config_link_next).write_unaligned(ptr::null_mut());
@@ -1568,11 +1626,7 @@ pub(crate) unsafe fn link_struct_owned(
                     size_of::<*mut c_void>() * crate::class_metadata::METADATA_HASH_COUNT as usize,
                 );
             } else {
-                ptr::copy(
-                    ptr::addr_of!((*parent).vf_hash),
-                    hash,
-                    1,
-                );
+                ptr::copy(ptr::addr_of!((*parent).vf_hash), hash, 1);
             }
             let mut owner = structure;
             let mut child = ptr::addr_of!((*owner).children).read_unaligned().cast::<UField>();
@@ -1588,25 +1642,18 @@ pub(crate) unsafe fn link_struct_owned(
                     child = ptr::addr_of!((*owner).children).read_unaligned().cast();
                 }
                 if child.is_null()
-                    || ptr::addr_of!((*child.cast::<UObject>()).outer).read_unaligned()
-                        != structure.cast()
+                    || ptr::addr_of!((*child.cast::<UObject>()).outer).read_unaligned() != structure.cast()
                 {
                     break;
                 }
                 let child_kind = access.record_kind(child.cast())?;
-                if matches!(
-                    child_kind,
-                    K::Struct | K::State | K::Class | K::Function | K::Enum
-                ) {
-                    let name = i32::from_ne_bytes(
-                        ptr::addr_of!((*child.cast::<UObject>()).name).read_unaligned(),
-                    );
+                if matches!(child_kind, K::Struct | K::State | K::Class | K::Function | K::Enum) {
+                    let name =
+                        i32::from_ne_bytes(ptr::addr_of!((*child.cast::<UObject>()).name).read_unaligned());
                     let bucket = name & (crate::class_metadata::METADATA_HASH_COUNT - 1);
-                    let bucket_ptr = ptr::addr_of_mut!((*state).vf_hash)
-                        .cast::<*mut c_void>()
-                        .add(bucket as usize);
-                    ptr::addr_of_mut!((*child).hash_next)
-                        .write_unaligned(bucket_ptr.read_unaligned());
+                    let bucket_ptr =
+                        ptr::addr_of_mut!((*state).vf_hash).cast::<*mut c_void>().add(bucket as usize);
+                    ptr::addr_of_mut!((*child).hash_next).write_unaligned(bucket_ptr.read_unaligned());
                     bucket_ptr.write_unaligned(child.cast());
                 }
                 child = ptr::addr_of!((*child).next).read_unaligned().cast();

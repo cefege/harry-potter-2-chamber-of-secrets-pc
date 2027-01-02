@@ -33,11 +33,7 @@ struct Registry {
 
 impl Registry {
     fn new() -> Self {
-        Self {
-            table: [None; NATIVE_COUNT],
-            initialized: false,
-            duplicate: 0,
-        }
+        Self { table: [None; NATIVE_COUNT], initialized: false, duplicate: 0 }
     }
 
     fn register(&mut self, index: i32, function: Hp2VmNativeHandler) {
@@ -171,13 +167,7 @@ fn registered_handlers_execute_and_preserve_status_and_output() {
         registry.register(23, handler);
         let selected = registry.table[23].unwrap();
         assert_eq!(
-            unsafe {
-                selected(
-                    (&raw mut context).cast(),
-                    std::ptr::null_mut(),
-                    (&raw mut result).cast(),
-                )
-            },
+            unsafe { selected((&raw mut context).cast(), std::ptr::null_mut(), (&raw mut result).cast(),) },
             status
         );
         assert_eq!(result, output);
@@ -185,11 +175,7 @@ fn registered_handlers_execute_and_preserve_status_and_output() {
     registry.register(23, UNDEFINED);
     assert_eq!(
         unsafe {
-            registry.table[23].unwrap()(
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-            )
+            registry.table[23].unwrap()(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut())
         },
         61
     );
@@ -287,11 +273,7 @@ impl DispatchProbe {
     }
 }
 
-unsafe extern "C" fn observe_dispatch(
-    object: *mut c_void,
-    frame: *mut c_void,
-    result: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn observe_dispatch(object: *mut c_void, frame: *mut c_void, result: *mut c_void) -> i32 {
     let probe = object.cast::<DispatchProbe>();
     unsafe {
         (*probe).calls += 1;
@@ -302,11 +284,7 @@ unsafe extern "C" fn observe_dispatch(
     }
 }
 
-unsafe extern "C" fn nested_dispatch(
-    object: *mut c_void,
-    frame: *mut c_void,
-    result: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn nested_dispatch(object: *mut c_void, frame: *mut c_void, result: *mut c_void) -> i32 {
     let probe = object.cast::<DispatchProbe>();
     let frame = frame.cast::<FFrame>();
     unsafe {
@@ -419,13 +397,8 @@ fn nested_high_dispatch_reads_live_table_and_cursor_and_returns_first_status() {
                 },
                 status
             );
-            let expected_code = unsafe {
-                if redirect {
-                    redirected.as_mut_ptr().add(1)
-                } else {
-                    code.as_mut_ptr().add(2)
-                }
-            };
+            let expected_code =
+                unsafe { if redirect { redirected.as_mut_ptr().add(1) } else { code.as_mut_ptr().add(2) } };
             assert_eq!(incoming.calls, 2);
             assert_eq!(frame_object.calls, 0);
             assert_eq!(incoming.outer_code, unsafe { code.as_mut_ptr().add(1) });

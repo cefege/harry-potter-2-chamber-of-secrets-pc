@@ -63,11 +63,7 @@ pub struct LocalizeServices {
 unsafe fn sprintf_texts(dest: *mut Tchar, texts: &[*const Tchar]) {
     let mut out = 0;
     for &text in texts {
-        let text = if text.is_null() {
-            NULL_TEXT.as_ptr()
-        } else {
-            text
-        };
+        let text = if text.is_null() { NULL_TEXT.as_ptr() } else { text };
         if !unsafe { append_text(dest, SPRINTF_COUNT, &mut out, text) } {
             unsafe { dest.write(0) };
             return;
@@ -154,9 +150,8 @@ pub unsafe fn localize(
         if optional {
             return 0;
         }
-        let status = unsafe {
-            (services.log_missing)(package.cast(), section.cast(), key.cast(), lang.cast())
-        };
+        let status =
+            unsafe { (services.log_missing)(package.cast(), section.cast(), key.cast(), lang.cast()) };
         if status != 0 {
             return status;
         }
@@ -200,8 +195,8 @@ impl crate::core_access::CoreAccess<'_> {
             .unwrap_or(active_language);
         let mut selected_language = requested_language.clone();
         loop {
-            let filename = path_text(&unsafe { &*config }
-                .localization_filename_for(package, Some(&selected_language))?);
+            let filename =
+                path_text(&unsafe { &*config }.localization_filename_for(package, Some(&selected_language))?);
             if let Some(value) = unsafe { &mut *config }.get(Some(&filename), section, key)? {
                 return Ok(value.into_iter().take(1023).collect());
             }
@@ -211,7 +206,9 @@ impl crate::core_access::CoreAccess<'_> {
             }
             break;
         }
-        if optional { return Ok(Vec::new()); }
+        if optional {
+            return Ok(Vec::new());
+        }
         let mut message = Vec::new();
         message.extend("No localization: ".encode_utf16().map(u32::from));
         append(&mut message, package);
@@ -262,20 +259,30 @@ impl crate::core_access::CoreAccess<'_> {
                     any_object,
                 )
             }
-            .map_err(|status| crate::core_access::RuntimeError::new("Object iteration failed")
-                .with_context(&format!("status {status}")))?;
-            if index >= self.object_count() { break; }
+            .map_err(|status| {
+                crate::core_access::RuntimeError::new("Object iteration failed")
+                    .with_context(&format!("status {status}"))
+            })?;
+            if index >= self.object_count() {
+                break;
+            }
             let object = self.object_at(index);
-            if !object.is_null() { unsafe { self.load_localized(object)?; } }
+            if !object.is_null() {
+                unsafe {
+                    self.load_localized(object)?;
+                }
+            }
         }
         self.flush_localized()
     }
 }
 
 fn ascii_equal(a: &[u32], b: &[u32]) -> bool {
-    a.iter().copied().take_while(|&unit| unit != 0)
-        .map(lower_ascii_unit)
-        .eq(b.iter().copied().take_while(|&unit| unit != 0).map(lower_ascii_unit))
+    a.iter().copied().take_while(|&unit| unit != 0).map(lower_ascii_unit).eq(b
+        .iter()
+        .copied()
+        .take_while(|&unit| unit != 0)
+        .map(lower_ascii_unit))
 }
 
 fn lower_ascii_unit(unit: u32) -> u32 {
@@ -288,7 +295,9 @@ fn append(output: &mut Vec<u32>, input: &[u32]) {
     output.extend(input.iter().copied().take_while(|&unit| unit != 0));
 }
 unsafe extern "C" fn any_object(_: *mut std::ffi::c_void, _: *mut std::ffi::c_void, found: *mut i32) -> i32 {
-    unsafe { found.write(1); }
+    unsafe {
+        found.write(1);
+    }
     0
 }
 
@@ -360,12 +369,7 @@ mod tests {
     ) -> i32 {
         MOCK.with_borrow_mut(|m| {
             let filename = unsafe { read(filename) };
-            m.lookups.push((
-                unsafe { read(section) },
-                unsafe { read(key) },
-                filename.clone(),
-                size,
-            ));
+            m.lookups.push((unsafe { read(section) }, unsafe { read(key) }, filename.clone(), size));
             let value = value.cast::<Tchar>();
             unsafe { value.write(0) };
             if m.get_status != 0 {
@@ -392,29 +396,19 @@ mod tests {
         lang_ext: *const c_void,
     ) -> i32 {
         MOCK.with_borrow_mut(|m| {
-            m.logs
-                .push(unsafe { [read(package), read(section), read(key), read(lang_ext)] });
+            m.logs.push(unsafe { [read(package), read(section), read(key), read(lang_ext)] });
             m.log_status
         })
     }
 
-    const SERVICES: LocalizeServices = LocalizeServices {
-        config_ready: ready,
-        language,
-        get_string,
-        log_missing,
-    };
+    const SERVICES: LocalizeServices =
+        LocalizeServices { config_ready: ready, language, get_string, log_missing };
 
     fn run(mock: Mock, lang_ext: Option<&str>, optional: bool) -> (i32, String, Mock) {
         run_in("Core", mock, lang_ext, optional)
     }
 
-    fn run_in(
-        package: &str,
-        mock: Mock,
-        lang_ext: Option<&str>,
-        optional: bool,
-    ) -> (i32, String, Mock) {
+    fn run_in(package: &str, mock: Mock, lang_ext: Option<&str>, optional: bool) -> (i32, String, Mock) {
         let _ring = RING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         MOCK.set(mock);
         let (section, key, package) = (wide("Errors"), wide("Missing"), wide(package));
@@ -437,40 +431,23 @@ mod tests {
     }
 
     fn ready_mock(language: &str) -> Mock {
-        Mock {
-            ready: true,
-            language: wide(language),
-            ..Mock::default()
-        }
+        Mock { ready: true, language: wide(language), ..Mock::default() }
     }
 
     #[test]
     fn before_startup_returns_key_without_leaves() {
-        let (status, text, mock) = run(
-            Mock {
-                language_status: 9,
-                ..Mock::default()
-            },
-            None,
-            false,
-        );
+        let (status, text, mock) = run(Mock { language_status: 9, ..Mock::default() }, None, false);
         assert_eq!((status, text.as_str()), (0, "Missing"));
         assert!(mock.lookups.is_empty() && mock.logs.is_empty());
     }
 
     #[test]
     fn active_language_hit_reads_one_file() {
-        let mock = Mock {
-            hit: Some(("Core.det".into(), "Fehlt".into())),
-            ..ready_mock("det")
-        };
+        let mock = Mock { hit: Some(("Core.det".into(), "Fehlt".into())), ..ready_mock("det") };
         let (status, text, mock) = run(mock, None, false);
         assert_eq!((status, text.as_str()), (0, "Fehlt"));
         let size = STATIC_STRING_LEN as i32;
-        assert_eq!(
-            mock.lookups,
-            [("Errors".into(), "Missing".into(), "Core.det".into(), size)]
-        );
+        assert_eq!(mock.lookups, [("Errors".into(), "Missing".into(), "Core.det".into(), size)]);
     }
 
     #[test]
@@ -479,10 +456,7 @@ mod tests {
         assert_eq!((status, text.as_str()), (0, "<?int?Core.Errors.Missing?>"));
         let files: Vec<_> = mock.lookups.iter().map(|l| l.2.as_str()).collect();
         assert_eq!(files, ["Core.det", "Core.int"]);
-        assert_eq!(
-            mock.logs,
-            [["Core", "Errors", "Missing", "int"].map(String::from)]
-        );
+        assert_eq!(mock.logs, [["Core", "Errors", "Missing", "int"].map(String::from)]);
     }
 
     #[test]
@@ -501,28 +475,11 @@ mod tests {
 
     #[test]
     fn leaf_status_stops_lookup() {
-        let mock = Mock {
-            language_status: 7,
-            ..ready_mock("det")
-        };
+        let mock = Mock { language_status: 7, ..ready_mock("det") };
         assert_eq!(run(mock, None, false).0, 7);
-        let (status, _, mock) = run(
-            Mock {
-                get_status: 5,
-                ..ready_mock("det")
-            },
-            None,
-            false,
-        );
+        let (status, _, mock) = run(Mock { get_status: 5, ..ready_mock("det") }, None, false);
         assert_eq!((status, mock.lookups.len()), (5, 1));
-        let (status, text, _) = run(
-            Mock {
-                log_status: 3,
-                ..ready_mock("det")
-            },
-            None,
-            false,
-        );
+        let (status, text, _) = run(Mock { log_status: 3, ..ready_mock("det") }, None, false);
         assert_eq!((status, text.as_str()), (3, ""));
     }
 

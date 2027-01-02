@@ -60,13 +60,7 @@ fn object_text(access: CoreAccess<'_>, object: *mut c_void) -> String {
     out
 }
 
-pub fn goto_state(
-    access: CoreAccess<'_>,
-    object: *mut c_void,
-    old_state: i32,
-    new_state: i32,
-    label: i32,
-) {
+pub fn goto_state(access: CoreAccess<'_>, object: *mut c_void, old_state: i32, new_state: i32, label: i32) {
     if !enabled() {
         return;
     }
@@ -101,20 +95,12 @@ pub fn vm_call(access: CoreAccess<'_>, object: *mut c_void, function: *mut c_voi
     let mut line = format!("HP2_CALL {object_name}::{function_name}");
     if function_name == "CastSpell" && !object.is_null() {
         let location = unsafe { (*(object.cast::<AActor>())).location };
-        line.push_str(&format!(
-            " wand_loc=({:.2},{:.2},{:.2})",
-            location.x, location.y, location.z
-        ));
+        line.push_str(&format!(" wand_loc=({:.2},{:.2},{:.2})", location.x, location.y, location.z));
     }
     eprintln!("{line}");
 }
 
-pub fn trigger_event(
-    access: CoreAccess<'_>,
-    instigator: *mut c_void,
-    event: i32,
-    target: *mut c_void,
-) {
+pub fn trigger_event(access: CoreAccess<'_>, instigator: *mut c_void, event: i32, target: *mut c_void) {
     if !enabled() {
         return;
     }

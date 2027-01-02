@@ -53,8 +53,7 @@ pub enum Hp2GenericFileLeaf {
 #[derive(Clone, Copy)]
 pub struct Hp2GenericFileServices {
     pub context: *mut c_void,
-    pub call:
-        unsafe extern "C" fn(*mut c_void, Hp2GenericFileLeaf, *const c_void, *mut c_void) -> i32,
+    pub call: unsafe extern "C" fn(*mut c_void, Hp2GenericFileLeaf, *const c_void, *mut c_void) -> i32,
     pub filewrite_no_replace: u32,
     pub filewrite_even_if_read_only: u32,
 }
@@ -70,11 +69,7 @@ impl Hp2GenericFileServices {
     unsafe fn value<T>(&self, leaf: Hp2GenericFileLeaf, input: *const c_void) -> Result<T, i32> {
         let mut output = MaybeUninit::<T>::uninit();
         let status = unsafe { (self.call)(self.context, leaf, input, output.as_mut_ptr().cast()) };
-        if status == 0 {
-            Ok(unsafe { output.assume_init() })
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(unsafe { output.assume_init() }) } else { Err(status) }
     }
 
     unsafe fn int(&self, leaf: Hp2GenericFileLeaf) -> Result<i32, i32> {
@@ -121,15 +116,8 @@ pub unsafe fn copy(
         }
         if services.int(L::CreateReader)? != 0 {
             let size = services.int(L::SourceSize)?;
-            let flags = if replace_existing != 0 {
-                0
-            } else {
-                services.filewrite_no_replace
-            } | if even_if_read_only != 0 {
-                services.filewrite_even_if_read_only
-            } else {
-                0
-            };
+            let flags = if replace_existing != 0 { 0 } else { services.filewrite_no_replace }
+                | if even_if_read_only != 0 { services.filewrite_even_if_read_only } else { 0 };
             if services.value::<i32>(L::CreateWriter, (&flags as *const u32).cast())? != 0 {
                 let mut buffer = MaybeUninit::<[u8; 4096]>::uninit();
                 let mut total = 0_i32;
@@ -138,17 +126,12 @@ pub unsafe fn copy(
                         data: buffer.as_mut_ptr().cast(),
                         count: (size - total).min(4096),
                     };
-                    services.action(
-                        L::ReadSource,
-                        (&transfer as *const Hp2GenericFileTransfer).cast(),
-                    )?;
+                    services.action(L::ReadSource, (&transfer as *const Hp2GenericFileTransfer).cast())?;
                     if services.int(L::SourceError)? != 0 {
                         break;
                     }
-                    services.action(
-                        L::WriteDestination,
-                        (&transfer as *const Hp2GenericFileTransfer).cast(),
-                    )?;
+                    services
+                        .action(L::WriteDestination, (&transfer as *const Hp2GenericFileTransfer).cast())?;
                     if services.int(L::DestinationError)? != 0 {
                         break;
                     }
@@ -220,10 +203,7 @@ pub unsafe fn make_directory(
 /// # Safety
 /// `path` is a valid native string and the services enter a synchronous native
 /// scope containing the original directly constructed FString and TArray.
-pub unsafe fn delete_directory(
-    services: Hp2GenericFileServices,
-    path: *const Tchar,
-) -> Result<i32, i32> {
+pub unsafe fn delete_directory(services: Hp2GenericFileServices, path: *const Tchar) -> Result<i32, i32> {
     unsafe {
         if crate::unix_text::tchar_length(path) == 0 {
             return Ok(0);
@@ -251,8 +231,7 @@ pub unsafe fn delete_directory_scope(services: Hp2GenericFileServices) -> Result
         services.action(L::RefreshDirectories, null())?;
         index = 0;
         while index < services.int(L::ListCount)? {
-            if services.value::<i32>(L::DeleteListedDirectory, (&index as *const i32).cast())? == 0
-            {
+            if services.value::<i32>(L::DeleteListedDirectory, (&index as *const i32).cast())? == 0 {
                 return Ok(0);
             }
             index += 1;
@@ -304,8 +283,7 @@ pub unsafe fn is_drive(services: Hp2GenericFileServices, path: *const Tchar) -> 
         if upper != lower && *path.add(1) == b':' as Tchar && *path.add(2) == 0 {
             return Ok(1);
         }
-        if services.int(L::CompareBackslash)? == 0 || services.int(L::CompareDoubleBackslash)? == 0
-        {
+        if services.int(L::CompareBackslash)? == 0 || services.int(L::CompareDoubleBackslash)? == 0 {
             return Ok(1);
         }
         if *path == b'\\' as Tchar && *path.add(1) == b'\\' as Tchar {

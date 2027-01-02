@@ -1,8 +1,8 @@
 use hp2_core::{
     property_archive::Hp2PropertyArchiveTag as Tag,
     property_tag::{
-        self, Hp2PropertyTagCountContinuation, Hp2PropertyTagInteger as Integer,
-        Hp2PropertyTagKind as Kind, Hp2PropertyTagServices,
+        self, Hp2PropertyTagCountContinuation, Hp2PropertyTagInteger as Integer, Hp2PropertyTagKind as Kind,
+        Hp2PropertyTagServices,
     },
 };
 use std::{ffi::c_void, mem::MaybeUninit, ptr};
@@ -43,32 +43,17 @@ impl Archive {
         }
     }
     fn loading(bytes: Vec<u8>) -> Self {
-        Self {
-            loading: true,
-            bytes,
-            ..Self::saving()
-        }
+        Self { loading: true, bytes, ..Self::saving() }
     }
     fn object(&mut self) -> Object {
         (self as *mut Self).cast()
     }
 }
 fn tag(info: u8, size: i32, index: i32) -> Tag {
-    Tag {
-        property_type: info & 15,
-        info,
-        name: 24,
-        item_name: 39,
-        size,
-        array_index: index,
-    }
+    Tag { property_type: info & 15, info, name: 24, item_name: 39, size, array_index: index }
 }
 fn property(flavor: Flavor, size: i32) -> Property {
-    Property {
-        flavor,
-        size,
-        mask: 0x8000_0000,
-    }
+    Property { flavor, size, mask: 0x8000_0000 }
 }
 unsafe fn transfer(archive: Object, value: *mut u8, size: usize) -> i32 {
     let a = unsafe { &mut *archive.cast::<Archive>() };
@@ -125,11 +110,7 @@ unsafe extern "C" fn count_scope(
     size: *mut i32,
 ) -> i32 {
     let item_error = unsafe { (*archive.cast::<Archive>()).item_error };
-    let mut count = Archive {
-        counting: true,
-        item_error,
-        ..Archive::saving()
-    };
+    let mut count = Archive { counting: true, item_error, ..Archive::saving() };
     let code = unsafe { body(user, count.object()) };
     unsafe {
         *size = count.counted;
@@ -196,34 +177,14 @@ unsafe fn construct(
     value: *mut u32,
 ) -> Result<(), i32> {
     unsafe {
-        property_tag::construct(
-            t,
-            a.object(),
-            (p as *mut Property).cast(),
-            index,
-            value.cast(),
-            &SERVICES,
-        )
+        property_tag::construct(t, a.object(), (p as *mut Property).cast(), index, value.cast(), &SERVICES)
     }
 }
 unsafe fn wire(t: *mut Tag, a: &mut Archive) -> Result<(), i32> {
     unsafe { property_tag::wire(t, a.object(), ptr::null_mut(), &SERVICES) }
 }
-unsafe fn payload(
-    t: *const Tag,
-    a: &mut Archive,
-    p: &mut Property,
-    value: *mut u32,
-) -> Result<(), i32> {
-    unsafe {
-        property_tag::payload(
-            t,
-            a.object(),
-            (p as *mut Property).cast(),
-            value.cast(),
-            &SERVICES,
-        )
-    }
+unsafe fn payload(t: *const Tag, a: &mut Archive, p: &mut Property, value: *mut u32) -> Result<(), i32> {
+    unsafe { property_tag::payload(t, a.object(), (p as *mut Property).cast(), value.cast(), &SERVICES) }
 }
 
 #[test]
@@ -259,10 +220,7 @@ fn constructed_sizes_preserve_all_legacy_codes_including_65536_truncation() {
         unsafe {
             wire(&mut decoded, &mut input).unwrap();
         }
-        assert_eq!(
-            (decoded.property_type, decoded.size, decoded.array_index),
-            (5, encoded_size, 0)
-        );
+        assert_eq!((decoded.property_type, decoded.size, decoded.array_index), (5, encoded_size, 0));
         assert_eq!(input.position, input.bytes.len());
     }
 }
@@ -310,10 +268,7 @@ fn struct_name_precedes_extended_size_and_array_index() {
     unsafe {
         wire(&mut decoded, &mut input).unwrap();
     }
-    assert_eq!(
-        (decoded.item_name, decoded.size, decoded.array_index),
-        (39, 9, 128)
-    );
+    assert_eq!((decoded.item_name, decoded.size, decoded.array_index), (39, 9, 128));
 }
 #[test]
 fn none_name_ends_without_reading_uninitialized_tag_fields() {
@@ -336,15 +291,7 @@ fn loader_initializes_present_fields_without_reading_absent_item_name() {
     }
     let p = t.as_ptr();
     assert_eq!(
-        unsafe {
-            (
-                (*p).name,
-                (*p).property_type,
-                (*p).info,
-                (*p).size,
-                (*p).array_index,
-            )
-        },
+        unsafe { ((*p).name, (*p).property_type, (*p).info, (*p).size, (*p).array_index,) },
         (24, 5, 0x95, 2, 16383)
     );
 }
@@ -383,10 +330,7 @@ fn bool_constructor_keeps_zero_size_and_legacy_nonzero_index_flag() {
             construct(&mut t, &mut a, &mut p, index, &mut bits).unwrap();
             wire(&mut t, &mut a).unwrap();
         }
-        assert_eq!(
-            (t.info, t.size, t.array_index),
-            (BOOL as u8 | 0x50 | flag, 0, 0)
-        );
+        assert_eq!((t.info, t.size, t.array_index), (BOOL as u8 | 0x50 | flag, 0, 0));
         assert_eq!(a.bytes.len(), 6);
     }
 }
@@ -416,10 +360,7 @@ fn failed_size_read_keeps_size_and_index_but_publishes_prior_header_fields() {
     a.fail_after = Some(6);
     let mut t = tag(0, 999, 4321);
     assert_eq!(unsafe { wire(&mut t, &mut a) }, Err(77));
-    assert_eq!(
-        (t.name, t.info, t.property_type, t.size, t.array_index),
-        (24, 0xe5, 5, 999, 4321)
-    );
+    assert_eq!((t.name, t.info, t.property_type, t.size, t.array_index), (24, 0xe5, 5, 999, 4321));
     assert_eq!(a.position, 6);
 }
 #[test]
@@ -454,9 +395,6 @@ fn mask_assertion_and_virtual_payload_failure_do_not_publish_value_mutations() {
     a.item_error = 59;
     assert_eq!(unsafe { payload(&t, &mut a, &mut p, &mut bits) }, Err(59));
     assert_eq!(bits, 0x1234_5678);
-    assert_eq!(
-        unsafe { construct(&mut t, &mut a, &mut p, 0, &mut bits) },
-        Err(59)
-    );
+    assert_eq!(unsafe { construct(&mut t, &mut a, &mut p, 0, &mut bits) }, Err(59));
     assert_eq!(a.position, 0);
 }

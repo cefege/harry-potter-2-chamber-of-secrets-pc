@@ -1,6 +1,6 @@
 use super::{
-    CACHE, CRLF, FILE, HEADER, Hp2ConfigArgs, Hp2ConfigOperation, Hp2ConfigResult,
-    Hp2ConfigServices, PAIR, execute, find_tagged,
+    CACHE, CRLF, FILE, HEADER, Hp2ConfigArgs, Hp2ConfigOperation, Hp2ConfigResult, Hp2ConfigServices, PAIR,
+    execute, find_tagged,
 };
 use crate::ansi::{self, Tchar};
 use std::ffi::{c_char, c_void};
@@ -39,21 +39,14 @@ struct FContext {
     scratch: FStr,
 }
 
-
-
 impl Default for FContext {
     fn default() -> Self {
-        Self {
-            scratch: FStr { text: vec![0] },
-        }
+        Self { scratch: FStr { text: vec![0] } }
     }
 }
 
 fn terminate(values: &[Tchar]) -> Vec<Tchar> {
-    let end = values
-        .iter()
-        .position(|unit| *unit == 0)
-        .unwrap_or(values.len());
+    let end = values.iter().position(|unit| *unit == 0).unwrap_or(values.len());
     let mut text = values[..end].to_vec();
     text.push(0);
     text
@@ -138,9 +131,7 @@ unsafe extern "C" fn host_find(
                 file.sections
                     .iter_mut()
                     .find(|(stored, _)| ansi::stricmp(stored.as_ptr(), name) == 0)
-                    .map_or(null_mut(), |(_, section)| {
-                        (&mut **section as *mut FSection).cast()
-                    })
+                    .map_or(null_mut(), |(_, section)| (&mut **section as *mut FSection).cast())
             }
             _ => {
                 let section = &mut *map.cast::<FSection>();
@@ -182,9 +173,7 @@ unsafe extern "C" fn host_insert(
             }
             _ => {
                 let section = &mut *map.cast::<FSection>();
-                let mut slot = Box::new(FStr {
-                    text: terminate_ptr(value.cast::<Tchar>()),
-                });
+                let mut slot = Box::new(FStr { text: terminate_ptr(value.cast::<Tchar>()) });
                 let pointer = (&mut *slot as *mut FStr).cast::<c_void>();
                 section.values.push((name, slot));
                 *out = pointer;
@@ -209,9 +198,7 @@ unsafe extern "C" fn host_remove(cache: *mut c_void, key: *const c_void) -> i32 
     unsafe {
         let cache = &mut *cache.cast::<FCache>();
         let name = key.cast::<Tchar>();
-        cache
-            .files
-            .retain(|(stored, _)| ansi::stricmp(stored.as_ptr(), name) != 0);
+        cache.files.retain(|(stored, _)| ansi::stricmp(stored.as_ptr(), name) != 0);
         0
     }
 }
@@ -260,11 +247,7 @@ unsafe extern "C" fn host_pair(
     }
 }
 
-unsafe extern "C" fn host_flags(
-    file: *mut c_void,
-    dirty: *mut *mut i32,
-    no_save: *mut *mut i32,
-) -> i32 {
+unsafe extern "C" fn host_flags(file: *mut c_void, dirty: *mut *mut i32, no_save: *mut *mut i32) -> i32 {
     unsafe {
         let file = &mut *file.cast::<FFile>();
         *dirty = &mut file.dirty;
@@ -273,18 +256,10 @@ unsafe extern "C" fn host_flags(
     }
 }
 
-unsafe extern "C" fn host_default_string(
-    cache: *mut c_void,
-    user: i32,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn host_default_string(cache: *mut c_void, user: i32, out: *mut *mut c_void) -> i32 {
     unsafe {
         let cache = &mut *cache.cast::<FCache>();
-        let string: *mut FStr = if user != 0 {
-            &mut cache.user
-        } else {
-            &mut cache.system
-        };
+        let string: *mut FStr = if user != 0 { &mut cache.user } else { &mut cache.system };
         *out = string.cast();
         0
     }
@@ -314,20 +289,14 @@ unsafe extern "C" fn host_compare(
     unsafe {
         let left = left.cast::<Tchar>();
         let right = right.cast::<Tchar>();
-        *out = if sensitive != 0 {
-            ansi::strcmp(left, right)
-        } else {
-            ansi::stricmp(left, right)
-        };
+        *out = if sensitive != 0 { ansi::strcmp(left, right) } else { ansi::stricmp(left, right) };
         0
     }
 }
 
 unsafe extern "C" fn host_file_size(name: *const c_void, out: *mut i32) -> i32 {
     unsafe {
-        *out = fs::metadata(path_of(name.cast::<Tchar>()))
-            .map(|meta| meta.len() as i32)
-            .unwrap_or(-1);
+        *out = fs::metadata(path_of(name.cast::<Tchar>())).map(|meta| meta.len() as i32).unwrap_or(-1);
         0
     }
 }
@@ -342,9 +311,7 @@ unsafe extern "C" fn host_scratch(context: *mut c_void, out: *mut *mut c_void) -
 unsafe extern "C" fn host_load(context: *mut c_void, name: *const c_void, out: *mut i32) -> i32 {
     unsafe {
         let path = path_of(name.cast::<Tchar>());
-        let loaded = fs::read(&path)
-            .ok()
-            .and_then(|bytes| crate::file_persistence::decode_ini_text(&bytes));
+        let loaded = fs::read(&path).ok().and_then(|bytes| crate::file_persistence::decode_ini_text(&bytes));
         match loaded {
             Some(text) => {
                 (*context.cast::<FContext>()).scratch.text = terminate(&text);
@@ -360,14 +327,8 @@ unsafe extern "C" fn host_save(context: *mut c_void, name: *const c_void, out: *
     unsafe {
         let path = path_of(name.cast::<Tchar>());
         let scratch = &(*context.cast::<FContext>()).scratch.text;
-        let length = scratch
-            .iter()
-            .position(|unit| *unit == 0)
-            .unwrap_or(scratch.len());
-        *out = i32::from(crate::file_persistence::save_text_to_path(
-            &path,
-            &scratch[..length],
-        ));
+        let length = scratch.iter().position(|unit| *unit == 0).unwrap_or(scratch.len());
+        *out = i32::from(crate::file_persistence::save_text_to_path(&path, &scratch[..length]));
         0
     }
 }
@@ -380,10 +341,7 @@ unsafe extern "C" fn host_append_format(
 ) -> i32 {
     unsafe {
         let text = &mut (*context.cast::<FContext>()).scratch.text;
-        let end = text
-            .iter()
-            .position(|unit| *unit == 0)
-            .unwrap_or(text.len());
+        let end = text.iter().position(|unit| *unit == 0).unwrap_or(text.len());
         text.truncate(end);
         let format = format.cast::<Tchar>();
         if ansi::strcmp(format, HEADER.as_ptr()) == 0 {
@@ -449,11 +407,8 @@ unsafe extern "C" fn host_format(kind: i32, value: *const c_void, text: *mut c_v
             ansi::format_float(*value.cast::<f32>(), &mut number);
         }
         // SAFETY: the formatters initialize a NUL-terminated prefix of `number`.
-        let units: Vec<Tchar> = number
-            .iter()
-            .map(|unit| unit.assume_init_read())
-            .take_while(|&unit| unit != 0)
-            .collect();
+        let units: Vec<Tchar> =
+            number.iter().map(|unit| unit.assume_init_read()).take_while(|&unit| unit != 0).collect();
         let out = text.cast::<Tchar>();
         if units.len() < 30 {
             out.copy_from_nonoverlapping(units.as_ptr(), units.len());
@@ -514,12 +469,7 @@ unsafe extern "C" fn host_get_string(
         a.filename = filename;
         a.output = output;
         a.size = size;
-        match execute(
-            &SERVICES,
-            host_context(),
-            Hp2ConfigOperation::Hp2ConfigGetString,
-            &a,
-        ) {
+        match execute(&SERVICES, host_context(), Hp2ConfigOperation::Hp2ConfigGetString, &a) {
             Ok(result) => {
                 *out = result.integer;
                 0
@@ -542,12 +492,7 @@ unsafe extern "C" fn host_set_string(
         a.key = key;
         a.value = value;
         a.filename = filename;
-        match execute(
-            &SERVICES,
-            host_context(),
-            Hp2ConfigOperation::Hp2ConfigSetString,
-            &a,
-        ) {
+        match execute(&SERVICES, host_context(), Hp2ConfigOperation::Hp2ConfigSetString, &a) {
             Ok(_) => 0,
             Err(code) => code,
         }
@@ -559,12 +504,7 @@ unsafe extern "C" fn host_flush(cache: *mut c_void, read: i32, filename: *const 
         let mut a = args(cache);
         a.filename = filename;
         a.flag = read;
-        match execute(
-            &SERVICES,
-            host_context(),
-            Hp2ConfigOperation::Hp2ConfigFlush,
-            &a,
-        ) {
+        match execute(&SERVICES, host_context(), Hp2ConfigOperation::Hp2ConfigFlush, &a) {
             Ok(_) => 0,
             Err(code) => code,
         }
@@ -640,12 +580,8 @@ fn run(operation: Hp2ConfigOperation, a: &Hp2ConfigArgs) -> Result<Hp2ConfigResu
 fn cache_new(system: &[Tchar], user: &[Tchar]) -> *mut FCache {
     Box::into_raw(Box::new(FCache {
         files: Vec::new(),
-        system: FStr {
-            text: terminate(system),
-        },
-        user: FStr {
-            text: terminate(user),
-        },
+        system: FStr { text: terminate(system) },
+        user: FStr { text: terminate(user) },
     }))
 }
 
@@ -697,13 +633,7 @@ fn empty_section(cache: *mut FCache, section: &[Tchar], filename: *const Tchar) 
     run(Hp2ConfigOperation::Hp2ConfigEmptySection, &a).unwrap();
 }
 
-fn set_string(
-    cache: *mut FCache,
-    section: &[Tchar],
-    key: &[Tchar],
-    value: &[Tchar],
-    filename: *const Tchar,
-) {
+fn set_string(cache: *mut FCache, section: &[Tchar], key: &[Tchar], value: &[Tchar], filename: *const Tchar) {
     let mut a = args(cache.cast());
     a.section = section.as_ptr().cast();
     a.key = key.as_ptr().cast();
@@ -725,9 +655,7 @@ fn get_string(
     a.filename = filename.cast();
     a.output = output.as_mut_ptr().cast();
     a.size = output.len() as i32;
-    run(Hp2ConfigOperation::Hp2ConfigGetString, &a)
-        .unwrap()
-        .integer
+    run(Hp2ConfigOperation::Hp2ConfigGetString, &a).unwrap().integer
 }
 
 fn get_fstring(
@@ -742,25 +670,16 @@ fn get_fstring(
     a.key = key.as_ptr().cast();
     a.filename = filename.cast();
     a.output = output.cast();
-    run(Hp2ConfigOperation::Hp2ConfigGetFString, &a)
-        .unwrap()
-        .integer
+    run(Hp2ConfigOperation::Hp2ConfigGetFString, &a).unwrap().integer
 }
 
-fn get_section(
-    cache: *mut FCache,
-    section: &[Tchar],
-    output: &mut [Tchar],
-    filename: *const Tchar,
-) -> i32 {
+fn get_section(cache: *mut FCache, section: &[Tchar], output: &mut [Tchar], filename: *const Tchar) -> i32 {
     let mut a = args(cache.cast());
     a.section = section.as_ptr().cast();
     a.filename = filename.cast();
     a.output = output.as_mut_ptr().cast();
     a.size = output.len() as i32;
-    run(Hp2ConfigOperation::Hp2ConfigGetSection, &a)
-        .unwrap()
-        .integer
+    run(Hp2ConfigOperation::Hp2ConfigGetSection, &a).unwrap().integer
 }
 
 fn get_int(
@@ -775,9 +694,7 @@ fn get_int(
     a.key = key.as_ptr().cast();
     a.filename = filename.cast();
     a.output = (value as *mut i32).cast();
-    run(Hp2ConfigOperation::Hp2ConfigGetInt, &a)
-        .unwrap()
-        .integer
+    run(Hp2ConfigOperation::Hp2ConfigGetInt, &a).unwrap().integer
 }
 
 fn get_float(
@@ -792,9 +709,7 @@ fn get_float(
     a.key = key.as_ptr().cast();
     a.filename = filename.cast();
     a.output = (value as *mut f32).cast();
-    run(Hp2ConfigOperation::Hp2ConfigGetFloat, &a)
-        .unwrap()
-        .integer
+    run(Hp2ConfigOperation::Hp2ConfigGetFloat, &a).unwrap().integer
 }
 
 fn get_bool(
@@ -809,18 +724,10 @@ fn get_bool(
     a.key = key.as_ptr().cast();
     a.filename = filename.cast();
     a.output = (value as *mut i32).cast();
-    run(Hp2ConfigOperation::Hp2ConfigGetBool, &a)
-        .unwrap()
-        .integer
+    run(Hp2ConfigOperation::Hp2ConfigGetBool, &a).unwrap().integer
 }
 
-fn set_int(
-    cache: *mut FCache,
-    section: &[Tchar],
-    key: &[Tchar],
-    value: i32,
-    filename: *const Tchar,
-) {
+fn set_int(cache: *mut FCache, section: &[Tchar], key: &[Tchar], value: i32, filename: *const Tchar) {
     let mut a = args(cache.cast());
     a.section = section.as_ptr().cast();
     a.key = key.as_ptr().cast();
@@ -829,13 +736,7 @@ fn set_int(
     run(Hp2ConfigOperation::Hp2ConfigSetInt, &a).unwrap();
 }
 
-fn set_float(
-    cache: *mut FCache,
-    section: &[Tchar],
-    key: &[Tchar],
-    value: f32,
-    filename: *const Tchar,
-) {
+fn set_float(cache: *mut FCache, section: &[Tchar], key: &[Tchar], value: f32, filename: *const Tchar) {
     let mut a = args(cache.cast());
     a.section = section.as_ptr().cast();
     a.key = key.as_ptr().cast();
@@ -844,13 +745,7 @@ fn set_float(
     run(Hp2ConfigOperation::Hp2ConfigSetFloat, &a).unwrap();
 }
 
-fn set_bool(
-    cache: *mut FCache,
-    section: &[Tchar],
-    key: &[Tchar],
-    value: i32,
-    filename: *const Tchar,
-) {
+fn set_bool(cache: *mut FCache, section: &[Tchar], key: &[Tchar], value: i32, filename: *const Tchar) {
     let mut a = args(cache.cast());
     a.section = section.as_ptr().cast();
     a.key = key.as_ptr().cast();
@@ -878,25 +773,16 @@ fn cache_has(cache: *mut FCache, name: &[Tchar]) -> bool {
 
 fn cache_dirty(cache: *mut FCache, name: &[Tchar]) -> Option<i32> {
     let file = cache_file(cache, name);
-    if file.is_null() {
-        None
-    } else {
-        Some(unsafe { (*file).dirty })
-    }
+    if file.is_null() { None } else { Some(unsafe { (*file).dirty }) }
 }
 
 fn section_value(file: *mut FFile, section: &[Tchar], key: &[Tchar]) -> Option<Vec<Tchar>> {
     unsafe {
         let file = &*file;
-        let (_, section) = file
-            .sections
-            .iter()
-            .find(|(name, _)| ansi::stricmp(name.as_ptr(), section.as_ptr()) == 0)?;
-        let (_, value) = section
-            .values
-            .iter()
-            .rev()
-            .find(|(name, _)| ansi::stricmp(name.as_ptr(), key.as_ptr()) == 0)?;
+        let (_, section) =
+            file.sections.iter().find(|(name, _)| ansi::stricmp(name.as_ptr(), section.as_ptr()) == 0)?;
+        let (_, value) =
+            section.values.iter().rev().find(|(name, _)| ansi::stricmp(name.as_ptr(), key.as_ptr()) == 0)?;
         Some(value.text.clone())
     }
 }
@@ -904,18 +790,13 @@ fn section_value(file: *mut FFile, section: &[Tchar], key: &[Tchar]) -> Option<V
 fn count_values(file: *mut FFile, section: &[Tchar], key: &[Tchar]) -> i32 {
     unsafe {
         let file = &*file;
-        let Some((_, section)) = file
-            .sections
-            .iter()
-            .find(|(name, _)| ansi::stricmp(name.as_ptr(), section.as_ptr()) == 0)
+        let Some((_, section)) =
+            file.sections.iter().find(|(name, _)| ansi::stricmp(name.as_ptr(), section.as_ptr()) == 0)
         else {
             return 0;
         };
-        section
-            .values
-            .iter()
-            .filter(|(name, _)| ansi::stricmp(name.as_ptr(), key.as_ptr()) == 0)
-            .count() as i32
+        section.values.iter().filter(|(name, _)| ansi::stricmp(name.as_ptr(), key.as_ptr()) == 0).count()
+            as i32
     }
 }
 
@@ -931,92 +812,22 @@ fn parse_semantics_table() {
         ("plain", b"[S]\r\nK=V\r\n", "S", "K", true, "V"),
         ("lf_only", b"[S]\nK=V\n", "S", "K", true, "V"),
         ("cr_only", b"[S]\rK=V\r", "S", "K", true, "V"),
-        (
-            "second_equals_in_value",
-            b"[S]\nK=a=b\n",
-            "S",
-            "K",
-            true,
-            "a=b",
-        ),
+        ("second_equals_in_value", b"[S]\nK=a=b\n", "S", "K", true, "a=b"),
         ("empty_value", b"[S]\nK=\n", "S", "K", true, ""),
         ("leading_equals_value", b"[S]\nK==v\n", "S", "K", true, "=v"),
         ("quoted", b"[S]\nK=\"quoted\"\n", "S", "K", true, "quoted"),
-        (
-            "quoted_inner_quotes",
-            b"[S]\nK=\"a\"b\"\n",
-            "S",
-            "K",
-            true,
-            "a\"b",
-        ),
-        (
-            "unterminated_quote",
-            b"[S]\nK=\"partial\n",
-            "S",
-            "K",
-            true,
-            "\"partial",
-        ),
-        (
-            "untrimmed_value",
-            b"[S]\nK= untrimmed \n",
-            "S",
-            "K",
-            true,
-            " untrimmed ",
-        ),
-        (
-            "untrimmed_key",
-            b"[S]\n  Key =  Val \n",
-            "S",
-            "  Key ",
-            true,
-            "  Val ",
-        ),
-        (
-            "inline_comment_is_value",
-            b"[S]\nc=x ; tail\n",
-            "S",
-            "c",
-            true,
-            "x ; tail",
-        ),
-        (
-            "comment_with_equals_is_pair",
-            b"[S]\n; note=x\n",
-            "S",
-            "; note",
-            true,
-            "x",
-        ),
-        (
-            "quoted_key_verbatim",
-            b"[S]\n\"Q\"=1\n",
-            "S",
-            "\"Q\"",
-            true,
-            "1",
-        ),
+        ("quoted_inner_quotes", b"[S]\nK=\"a\"b\"\n", "S", "K", true, "a\"b"),
+        ("unterminated_quote", b"[S]\nK=\"partial\n", "S", "K", true, "\"partial"),
+        ("untrimmed_value", b"[S]\nK= untrimmed \n", "S", "K", true, " untrimmed "),
+        ("untrimmed_key", b"[S]\n  Key =  Val \n", "S", "  Key ", true, "  Val "),
+        ("inline_comment_is_value", b"[S]\nc=x ; tail\n", "S", "c", true, "x ; tail"),
+        ("comment_with_equals_is_pair", b"[S]\n; note=x\n", "S", "; note", true, "x"),
+        ("quoted_key_verbatim", b"[S]\n\"Q\"=1\n", "S", "\"Q\"", true, "1"),
         ("leading_blanks", b"\n\n[S]\nK=V\n", "S", "K", true, "V"),
         ("before_section_dropped", b"K=V\n[S]\n", "S", "K", false, ""),
         ("no_equals_dropped", b"[S]\nK\n", "S", "K", false, ""),
-        (
-            "unclosed_section_dropped",
-            b"[Unclosed\nK=V\n",
-            "Unclosed",
-            "K",
-            false,
-            "",
-        ),
-        (
-            "section_with_trailing_junk_dropped",
-            b"[S]tray\nK=V\n",
-            "S",
-            "K",
-            false,
-            "",
-        ),
+        ("unclosed_section_dropped", b"[Unclosed\nK=V\n", "Unclosed", "K", false, ""),
+        ("section_with_trailing_junk_dropped", b"[S]tray\nK=V\n", "S", "K", false, ""),
         ("empty_section_name", b"[]\nK=V\n", "", "K", true, "V"),
         ("empty_file", b"", "S", "K", false, ""),
     ];
@@ -1026,14 +837,10 @@ fn parse_semantics_table() {
         read_file(file, &path_wide(&dir, name));
         let value = section_value(file, &wide(section), &wide(key));
         if found {
-            let value =
-                value.unwrap_or_else(|| panic!("{name}: expected [{section}]{key} to parse"));
+            let value = value.unwrap_or_else(|| panic!("{name}: expected [{section}]{key} to parse"));
             assert_text(&value, expected, &format!("{name}: [{section}]{key}"));
         } else {
-            assert!(
-                value.is_none(),
-                "{name}: expected [{section}]{key} NOT to parse"
-            );
+            assert!(value.is_none(), "{name}: expected [{section}]{key} NOT to parse");
         }
     }
 }
@@ -1045,17 +852,14 @@ fn parse_semantics_duplicates_and_sections() {
     // Missing file: Read leaves the config empty (no error, no throw).
     let file = file_new();
     read_file(file, &path_wide(&dir, "definitely_missing_file.ini"));
-    assert!(
-        section_value(file, &wide("S"), &wide("K")).is_none(),
-        "missing file must yield an empty config"
-    );
+    assert!(section_value(file, &wide("S"), &wide("K")).is_none(), "missing file must yield an empty config");
 
     // Duplicate keys: both pairs retained, the LAST occurrence wins lookups.
     fs::write(dir.join("dup_keys"), b"[S]\nA=1\nA=2\n").unwrap();
     let file = file_new();
     read_file(file, &path_wide(&dir, "dup_keys"));
-    let value = section_value(file, &wide("S"), &wide("A"))
-        .expect("duplicate key: expected last-wins value \"2\"");
+    let value =
+        section_value(file, &wide("S"), &wide("A")).expect("duplicate key: expected last-wins value \"2\"");
     assert_text(&value, "2", "duplicate key: expected last-wins value \"2\"");
     assert_eq!(
         count_values(file, &wide("S"), &wide("A")),
@@ -1069,18 +873,10 @@ fn parse_semantics_duplicates_and_sections() {
     read_file(file, &path_wide(&dir, "dup_case_keys"));
     let value = section_value(file, &wide("S"), &wide("A"))
         .expect("case-differing duplicates: expected \"2\" for lookup A");
-    assert_text(
-        &value,
-        "2",
-        "case-differing duplicates: expected \"2\" for lookup A",
-    );
+    assert_text(&value, "2", "case-differing duplicates: expected \"2\" for lookup A");
     let value = section_value(file, &wide("S"), &wide("a"))
         .expect("case-differing duplicates: lookup must be case-insensitive");
-    assert_text(
-        &value,
-        "2",
-        "case-differing duplicates: lookup must be case-insensitive",
-    );
+    assert_text(&value, "2", "case-differing duplicates: lookup must be case-insensitive");
     assert_eq!(
         count_values(file, &wide("S"), &wide("A")),
         2,
@@ -1088,28 +884,17 @@ fn parse_semantics_duplicates_and_sections() {
     );
 
     // Case-variant section headers merge into the FIRST-seen spelling.
-    fs::write(
-        dir.join("section_case_merge"),
-        b"[Render]\nk=1\n[RENDER]\nk2=2\n",
-    )
-    .unwrap();
+    fs::write(dir.join("section_case_merge"), b"[Render]\nk=1\n[RENDER]\nk2=2\n").unwrap();
     let file = file_new();
     read_file(file, &path_wide(&dir, "section_case_merge"));
-    let value = section_value(file, &wide("render"), &wide("K"))
-        .expect("section lookup must be case-insensitive");
+    let value =
+        section_value(file, &wide("render"), &wide("K")).expect("section lookup must be case-insensitive");
     assert_text(&value, "1", "section lookup must be case-insensitive");
     let value = section_value(file, &wide("Render"), &wide("K2"))
         .expect("case-variant section headers must merge into one section");
-    assert_text(
-        &value,
-        "2",
-        "case-variant section headers must merge into one section",
-    );
+    assert_text(&value, "2", "case-variant section headers must merge into one section");
     let sections = unsafe { (*file).sections.len() };
-    assert_eq!(
-        sections, 1,
-        "merged case-variant sections must produce a single section, got {sections}"
-    );
+    assert_eq!(sections, 1, "merged case-variant sections must produce a single section, got {sections}");
 
     // Same key name in different sections stays independent.
     fs::write(dir.join("two_sections"), b"[S]\nk=v\n[T]\nk=w\n").unwrap();
@@ -1175,10 +960,7 @@ fn typed_getters_int_cases() {
             1,
             "GetInt({key}) must return 1 for an existing key"
         );
-        assert_eq!(
-            value, expected,
-            "GetInt({key}): expected {expected}, got {value}"
-        );
+        assert_eq!(value, expected, "GetInt({key}): expected {expected}, got {value}");
     }
 
     // Missing key: returns 0 and leaves the caller's Value untouched.
@@ -1201,12 +983,7 @@ fn typed_getters_float_and_bool_cases() {
     let nums = wide("Nums");
     let bools = wide("Bools");
 
-    let cases: [(&str, f32); 4] = [
-        ("F1", 1.5),
-        ("FExp", 20.0),
-        ("FGarbage", 0.0),
-        ("FComma", 1.0),
-    ];
+    let cases: [(&str, f32); 4] = [("F1", 1.5), ("FExp", 20.0), ("FGarbage", 0.0), ("FComma", 1.0)];
     for (key, expected) in cases {
         let mut value = -1.0f32;
         assert_eq!(
@@ -1214,19 +991,13 @@ fn typed_getters_float_and_bool_cases() {
             1,
             "GetFloat({key}) must return 1 for an existing key"
         );
-        assert_eq!(
-            value, expected,
-            "GetFloat({key}): expected {expected}, got {value}"
-        );
+        assert_eq!(value, expected, "GetFloat({key}): expected {expected}, got {value}");
     }
 
     // Integer text converts through atof exactly.
     let mut value = -1.0f32;
     get_float(cache, &nums, &wide("IntPlain"), &mut value, file.as_ptr());
-    assert_eq!(
-        value, 42.0f32,
-        "GetFloat(IntPlain): expected 42, got {value}"
-    );
+    assert_eq!(value, 42.0f32, "GetFloat(IntPlain): expected 42, got {value}");
 
     let cases: [(&str, i32); 10] = [
         ("BTrue", 1),
@@ -1247,10 +1018,7 @@ fn typed_getters_float_and_bool_cases() {
             1,
             "GetBool({key}) must return 1 for an existing key"
         );
-        assert_eq!(
-            value, expected,
-            "GetBool({key}): expected {expected}, got {value}"
-        );
+        assert_eq!(value, expected, "GetBool({key}): expected {expected}, got {value}");
     }
 
     // Missing key: returns 0, Value untouched.
@@ -1275,16 +1043,8 @@ fn typed_getters_string_and_section_buffers() {
     let key = wide("K");
     let mut buffer = [b'Z' as Tchar; 5];
     buffer[4] = 0;
-    assert_eq!(
-        get_string(cache, &section, &key, &mut buffer, file.as_ptr()),
-        1,
-        "GetString must find K"
-    );
-    assert_text(
-        &buffer,
-        "abcd",
-        "GetString(Size=5) must truncate to 4 chars",
-    );
+    assert_eq!(get_string(cache, &section, &key, &mut buffer, file.as_ptr()), 1, "GetString must find K");
+    assert_text(&buffer, "abcd", "GetString(Size=5) must truncate to 4 chars");
     let mut tiny = [b'Z' as Tchar; 1];
     assert_eq!(
         get_string(cache, &section, &key, &mut tiny, file.as_ptr()),
@@ -1298,26 +1058,15 @@ fn typed_getters_string_and_section_buffers() {
     let cache = cache_new(&[], &[]);
     let file = path_wide(&dir, "two_sections.ini");
     let mut section_out = [0 as Tchar; 64];
-    assert_eq!(
-        get_section(cache, &section, &mut section_out, file.as_ptr()),
-        1,
-        "GetSection must find S"
-    );
+    assert_eq!(get_section(cache, &section, &mut section_out, file.as_ptr()), 1, "GetSection must find S");
     assert_text(&section_out, "k=v", "GetSection layout mismatch");
-    assert_eq!(
-        section_out[4], 0,
-        "GetSection layout mismatch: layout is \"k=v\" '\\0' '\\0'"
-    );
+    assert_eq!(section_out[4], 0, "GetSection layout mismatch: layout is \"k=v\" '\\0' '\\0'");
 
     fs::write(dir.join("sect2.ini"), b"[S]\nK1=V1\nK2=V2\n").unwrap();
     let cache = cache_new(&[], &[]);
     let file = path_wide(&dir, "sect2.ini");
     let mut section_out = [0 as Tchar; 64];
-    assert_eq!(
-        get_section(cache, &section, &mut section_out, file.as_ptr()),
-        1,
-        "GetSection must find S"
-    );
+    assert_eq!(get_section(cache, &section, &mut section_out, file.as_ptr()), 1, "GetSection must find S");
     // "K1=V1" '\0' "K2=V2" '\0' plus the final terminator = 13 TCHARs.
     let expected: [Tchar; 13] = [
         b'K' as Tchar,
@@ -1334,11 +1083,7 @@ fn typed_getters_string_and_section_buffers() {
         0,
         0,
     ];
-    assert_eq!(
-        &section_out[..13],
-        &expected[..],
-        "GetSection two-pair layout mismatch"
-    );
+    assert_eq!(&section_out[..13], &expected[..], "GetSection two-pair layout mismatch");
 
     // Truncated GetSection: the loop stops before an entry that no longer fits.
     let mut truncated = [0 as Tchar; 8];
@@ -1347,15 +1092,8 @@ fn typed_getters_string_and_section_buffers() {
         1,
         "GetSection truncated must return 1"
     );
-    assert_text(
-        &truncated,
-        "K1=V1",
-        "GetSection(Size=8) must contain only the first pair",
-    );
-    assert_eq!(
-        truncated[6], 0,
-        "GetSection(Size=8) must contain only the first pair"
-    );
+    assert_text(&truncated, "K1=V1", "GetSection(Size=8) must contain only the first pair");
+    assert_eq!(truncated[6], 0, "GetSection(Size=8) must contain only the first pair");
 }
 
 // ---- 3. SetString/SetInt/SetFloat/SetBool, Dirty gating, Detach/NoSave ----
@@ -1369,13 +1107,7 @@ fn set_and_write_canonical_and_dirty_gating() {
     let _ = fs::remove_file(dir.join(name));
     let cache = cache_new(&[], &[]);
     let file = path_wide(&dir, name);
-    set_string(
-        cache,
-        &wide("Video"),
-        &wide("Mode"),
-        &wide("32"),
-        file.as_ptr(),
-    );
+    set_string(cache, &wide("Video"), &wide("Mode"), &wide("32"), file.as_ptr());
     flush(cache, file.as_ptr(), 0);
     assert_eq!(
         fs::read(dir.join(name)).unwrap(),
@@ -1389,17 +1121,9 @@ fn set_and_write_canonical_and_dirty_gating() {
     let cache = cache_new(&[], &[]);
     let file = path_wide(&dir, name);
     set_string(cache, &wide("S"), &wide("K"), &wide("v"), file.as_ptr());
-    assert_eq!(
-        cache_dirty(cache, &file),
-        Some(0),
-        "same-value SetString must leave the file clean"
-    );
+    assert_eq!(cache_dirty(cache, &file), Some(0), "same-value SetString must leave the file clean");
     flush(cache, file.as_ptr(), 0);
-    assert_eq!(
-        fs::read(dir.join(name)).unwrap(),
-        &b"[S]\nK=v\n"[..],
-        "clean file must not be rewritten"
-    );
+    assert_eq!(fs::read(dir.join(name)).unwrap(), &b"[S]\nK=v\n"[..], "clean file must not be rewritten");
 
     // QUIRK: a case-ONLY value change is a silent no-op.
     let name = "setwrite_case.ini";
@@ -1407,11 +1131,7 @@ fn set_and_write_canonical_and_dirty_gating() {
     let cache = cache_new(&[], &[]);
     let file = path_wide(&dir, name);
     set_string(cache, &wide("S"), &wide("K"), &wide("TRUE"), file.as_ptr());
-    assert_eq!(
-        cache_dirty(cache, &file),
-        Some(0),
-        "case-only SetString must not mark the file dirty"
-    );
+    assert_eq!(cache_dirty(cache, &file), Some(0), "case-only SetString must not mark the file dirty");
     flush(cache, file.as_ptr(), 0);
     assert_eq!(
         fs::read(dir.join(name)).unwrap(),
@@ -1424,11 +1144,7 @@ fn set_and_write_canonical_and_dirty_gating() {
         1,
         "GetString after case-only set"
     );
-    assert_text(
-        &buffer,
-        "True",
-        "case-only SetString must keep the old value",
-    );
+    assert_text(&buffer, "True", "case-only SetString must keep the old value");
 
     // A case-insensitively different value updates and dirties.
     let name = "setwrite_update.ini";
@@ -1436,11 +1152,7 @@ fn set_and_write_canonical_and_dirty_gating() {
     let cache = cache_new(&[], &[]);
     let file = path_wide(&dir, name);
     set_string(cache, &wide("S"), &wide("K"), &wide("False"), file.as_ptr());
-    assert_eq!(
-        cache_dirty(cache, &file),
-        Some(1),
-        "real value change must dirty the file"
-    );
+    assert_eq!(cache_dirty(cache, &file), Some(1), "real value change must dirty the file");
     flush(cache, file.as_ptr(), 0);
     assert_eq!(
         fs::read(dir.join(name)).unwrap(),
@@ -1490,17 +1202,9 @@ fn set_and_write_empty_section_detach_and_empty_write() {
     let cache = cache_new(&[], &[]);
     let file = path_wide(&dir, name);
     empty_section(cache, &wide("Absent"), file.as_ptr());
-    assert_eq!(
-        cache_dirty(cache, &file),
-        Some(0),
-        "EmptySection on missing section must not dirty"
-    );
+    assert_eq!(cache_dirty(cache, &file), Some(0), "EmptySection on missing section must not dirty");
     empty_section(cache, &wide("S"), file.as_ptr());
-    assert_eq!(
-        cache_dirty(cache, &file),
-        Some(1),
-        "EmptySection on existing section must dirty"
-    );
+    assert_eq!(cache_dirty(cache, &file), Some(1), "EmptySection on existing section must dirty");
     flush(cache, file.as_ptr(), 0);
     assert_eq!(
         fs::read(dir.join(name)).unwrap(),
@@ -1516,39 +1220,22 @@ fn set_and_write_empty_section_detach_and_empty_write() {
     set_string(cache, &wide("S"), &wide("K"), &wide("v"), file.as_ptr());
     detach(cache, file.as_ptr());
     flush(cache, file.as_ptr(), 0);
-    assert!(
-        !dir.join(name).exists(),
-        "detached (NoSave) file must not be written by Flush"
-    );
+    assert!(!dir.join(name).exists(), "detached (NoSave) file must not be written by Flush");
     exit(cache); // destructor Flush(1) — must also not write
-    assert!(
-        !dir.join(name).exists(),
-        "detached (NoSave) file must not be written by the destructor"
-    );
+    assert!(!dir.join(name).exists(), "detached (NoSave) file must not be written by the destructor");
 
     // Write of a dirty but EMPTY config: empty-string saves are refused.
     let name = "empty_dirty.ini";
     let _ = fs::remove_file(dir.join(name));
     let file_obj = file_new();
     let path = path_wide(&dir, name);
-    assert_eq!(
-        write_file(file_obj, &path),
-        1,
-        "clean Write must return 1 without writing"
-    );
+    assert_eq!(write_file(file_obj, &path), 1, "clean Write must return 1 without writing");
     assert!(!dir.join(name).exists(), "clean Write must create nothing");
     unsafe {
         (*file_obj).dirty = 1;
     }
-    assert_eq!(
-        write_file(file_obj, &path),
-        0,
-        "dirty empty Write must return 0 (empty string save refused)"
-    );
-    assert!(
-        !dir.join(name).exists(),
-        "dirty empty Write must create no file"
-    );
+    assert_eq!(write_file(file_obj, &path), 0, "dirty empty Write must return 0 (empty string save refused)");
+    assert!(!dir.join(name).exists(), "dirty empty Write must create no file");
 }
 
 // ---- 4. Rewrite normalization ----
@@ -1569,33 +1256,22 @@ fn rewrite_normalization_fixed_point() {
 
     let value = section_value(file, &wide("Render"), &wide("Quality"))
         .expect("rewrite input: quoted value must be stored unquoted");
-    assert_text(
-        &value,
-        "High",
-        "rewrite input: quoted value must be stored unquoted",
-    );
-    let value = section_value(file, &wide("Render"), &wide("MODE"))
-        .expect("rewrite input: duplicate key last-wins");
+    assert_text(&value, "High", "rewrite input: quoted value must be stored unquoted");
+    let value =
+        section_value(file, &wide("Render"), &wide("MODE")).expect("rewrite input: duplicate key last-wins");
     assert_text(&value, "16", "rewrite input: duplicate key last-wins");
     let value = section_value(file, &wide("Render"), &wide("; note"))
         .expect("rewrite input: comment-with-= must be a pair");
     assert_text(&value, "x", "rewrite input: comment-with-= must be a pair");
-    assert_eq!(
-        count_values(file, &wide("Render"), &wide("Mode")),
-        2,
-        "rewrite input: duplicates retained"
-    );
+    assert_eq!(count_values(file, &wide("Render"), &wide("Mode")), 2, "rewrite input: duplicates retained");
 
     unsafe {
         (*file).dirty = 1;
     }
     assert_eq!(write_file(file, &path), 1, "rewrite Write must succeed");
-    let expected: &[u8] = b"[Render]\r\nMode=32\r\n; note=x\r\nQuality=High\r\nMode=16\r\nExtra=1\r\n\r\n[Audio]\r\n\r\n";
-    assert_eq!(
-        fs::read(dir.join(name)).unwrap(),
-        expected,
-        "rewrite bytes mismatch"
-    );
+    let expected: &[u8] =
+        b"[Render]\r\nMode=32\r\n; note=x\r\nQuality=High\r\nMode=16\r\nExtra=1\r\n\r\n[Audio]\r\n\r\n";
+    assert_eq!(fs::read(dir.join(name)).unwrap(), expected, "rewrite bytes mismatch");
 
     // Re-reading the rewritten file is stable (fixed point).
     let again = file_new();
@@ -1605,11 +1281,7 @@ fn rewrite_normalization_fixed_point() {
     }
     let second = path_wide(&dir, "rewrite2.ini");
     assert_eq!(write_file(again, &second), 1, "second rewrite must succeed");
-    assert_eq!(
-        fs::read(dir.join("rewrite2.ini")).unwrap(),
-        expected,
-        "second rewrite must be a fixed point"
-    );
+    assert_eq!(fs::read(dir.join("rewrite2.ini")).unwrap(), expected, "second rewrite must be a fixed point");
 }
 
 // ---- 5. FConfigCacheIni filename handling ----
@@ -1632,25 +1304,13 @@ fn cache_filenames_aliases_and_extension() {
 
     // "user.ini" (any casing) is translated to UserIni.
     assert_eq!(
-        get_string(
-            cache,
-            &section,
-            &key,
-            &mut buffer,
-            wide("user.ini").as_ptr()
-        ),
+        get_string(cache, &section, &key, &mut buffer, wide("user.ini").as_ptr()),
         1,
         "user.ini translation must find the file"
     );
     assert_text(&buffer, "from_user", "user.ini must read UserIni");
     assert_eq!(
-        get_string(
-            cache,
-            &section,
-            &key,
-            &mut buffer,
-            wide("USER.INI").as_ptr()
-        ),
+        get_string(cache, &section, &key, &mut buffer, wide("USER.INI").as_ptr()),
         1,
         "USER.INI translation must be case-insensitive"
     );
@@ -1658,13 +1318,7 @@ fn cache_filenames_aliases_and_extension() {
 
     // "system.ini" likewise translates to SystemIni.
     assert_eq!(
-        get_string(
-            cache,
-            &section,
-            &key,
-            &mut buffer,
-            wide("system.ini").as_ptr()
-        ),
+        get_string(cache, &section, &key, &mut buffer, wide("system.ini").as_ptr()),
         1,
         "system.ini translation"
     );
@@ -1685,11 +1339,7 @@ fn cache_filenames_aliases_and_extension() {
         1,
         "extension must be appended to the extension-less path"
     );
-    assert_text(
-        &buffer,
-        "from_plain",
-        "extension-less path must resolve to PlainName.ini",
-    );
+    assert_text(&buffer, "from_plain", "extension-less path must resolve to PlainName.ini");
 
     // A name that already ends in ".ini" is used verbatim (absolute path).
     assert_eq!(
@@ -1697,11 +1347,7 @@ fn cache_filenames_aliases_and_extension() {
         1,
         "explicit .ini name must be used verbatim"
     );
-    assert_text(
-        &buffer,
-        "from_user",
-        "explicit .ini name must not be re-extended",
-    );
+    assert_text(&buffer, "from_user", "explicit .ini name must not be re-extended");
 
     // A missing file yields 0 and is not created (CreateIfNotFound=0).
     let missing = path_wide(&dir, "NopeMissing.ini");
@@ -1710,19 +1356,10 @@ fn cache_filenames_aliases_and_extension() {
         0,
         "missing file must return 0"
     );
-    assert!(
-        !dir.join("NopeMissing.ini").exists(),
-        "GetString must not create missing files"
-    );
+    assert!(!dir.join("NopeMissing.ini").exists(), "GetString must not create missing files");
 
     // The cache is keyed by the RESOLVED filename.
-    set_string(
-        cache,
-        &section,
-        &key,
-        &wide("changed"),
-        wide("user.ini").as_ptr(),
-    );
+    set_string(cache, &section, &key, &wide("changed"), wide("user.ini").as_ptr());
     assert!(
         !cache_file(cache, &usr).is_null(),
         "SetString via user.ini must populate the resolved UserIni entry"
@@ -1733,11 +1370,7 @@ fn cache_filenames_aliases_and_extension() {
         1,
         "resolved path must see the same cache entry"
     );
-    assert_text(
-        &buffer,
-        "changed",
-        "user.ini and UserIni path must share one cache entry",
-    );
+    assert_text(&buffer, "changed", "user.ini and UserIni path must share one cache entry");
 }
 
 #[test]
@@ -1755,15 +1388,9 @@ fn cache_filenames_resolution_rules() {
     let value = wide("v");
 
     set_string(rules, &section, &key, &value, wide("ab").as_ptr());
-    assert!(
-        cache_has(rules, &wide("ab.ini")),
-        "names shorter than five characters get .ini appended"
-    );
+    assert!(cache_has(rules, &wide("ab.ini")), "names shorter than five characters get .ini appended");
     set_string(rules, &section, &key, &value, wide("abcde").as_ptr());
-    assert!(
-        cache_has(rules, &wide("abcde.ini")),
-        "five-character name without a dot gets .ini appended"
-    );
+    assert!(cache_has(rules, &wide("abcde.ini")), "five-character name without a dot gets .ini appended");
     set_string(rules, &section, &key, &value, wide("a.b.c").as_ptr());
     assert!(
         cache_has(rules, &wide("a.b.c")) && !cache_has(rules, &wide("a.b.c.ini")),
@@ -1813,12 +1440,7 @@ fn cache_filenames_long_paths() {
         let section = wide("S");
         let key = wide("A");
         let system_ini = wide("system.ini");
-        let lookups: [*const Tchar; 4] = [
-            null(),
-            system_ini.as_ptr(),
-            full.as_ptr(),
-            no_extension.as_ptr(),
-        ];
+        let lookups: [*const Tchar; 4] = [null(), system_ini.as_ptr(), full.as_ptr(), no_extension.as_ptr()];
         for lookup in lookups {
             let mut actual = [0 as Tchar; 64];
             assert_eq!(
@@ -1855,16 +1477,8 @@ fn cache_filenames_long_paths() {
 fn unicode_roundtrip_bom_and_utf16_fixture() {
     let dir = test_dir("unicode_roundtrip");
     // "caf" + U+00E9 + U+4E2D + U+1F3AE (astral) + "!"
-    let text: Vec<Tchar> = vec![
-        b'c' as Tchar,
-        b'a' as Tchar,
-        b'f' as Tchar,
-        0x00E9,
-        0x4E2D,
-        0x1F3AE,
-        b'!' as Tchar,
-        0,
-    ];
+    let text: Vec<Tchar> =
+        vec![b'c' as Tchar, b'a' as Tchar, b'f' as Tchar, 0x00E9, 0x4E2D, 0x1F3AE, b'!' as Tchar, 0];
 
     let name = "unicode_rt.ini";
     let cache = cache_new(&[], &[]);
@@ -1882,15 +1496,10 @@ fn unicode_roundtrip_bom_and_utf16_fixture() {
         bytes[1]
     );
     // U+4E2D in UTF-16LE is the byte pair 2D 4E.
-    assert!(
-        bytes.windows(2).any(|pair| pair == [0x2D, 0x4E]),
-        "U+4E2D must appear as UTF-16LE bytes 2D 4E"
-    );
+    assert!(bytes.windows(2).any(|pair| pair == [0x2D, 0x4E]), "U+4E2D must appear as UTF-16LE bytes 2D 4E");
     // U+1F3AE encodes as D83C DFAE; little-endian that is 3C D8 AE DF.
     assert!(
-        bytes
-            .windows(4)
-            .any(|pair| pair == [0x3C, 0xD8, 0xAE, 0xDF]),
+        bytes.windows(4).any(|pair| pair == [0x3C, 0xD8, 0xAE, 0xDF]),
         "U+1F3AE must appear as the surrogate pair D83C DFAE (bytes 3C D8 AE DF)"
     );
 
@@ -1899,13 +1508,7 @@ fn unicode_roundtrip_bom_and_utf16_fixture() {
         let file = path_wide(&dir, name);
         let mut loaded = FStr { text: vec![0] };
         assert_eq!(
-            get_fstring(
-                cache,
-                &wide("Uni"),
-                &wide("Text"),
-                &mut loaded,
-                file.as_ptr()
-            ),
+            get_fstring(cache, &wide("Uni"), &wide("Text"), &mut loaded, file.as_ptr()),
             1,
             "unicode reload must find the key"
         );
@@ -1945,8 +1548,8 @@ fn unicode_roundtrip_bom_and_utf16_fixture() {
         fs::write(dir.join("utf16_fixture.ini"), &bytes16).unwrap();
         let file = file_new();
         read_file(file, &path_wide(&dir, "utf16_fixture.ini"));
-        let value = section_value(file, &wide("S"), &wide("K"))
-            .expect("UTF-16LE BOM fixture must decode and parse");
+        let value =
+            section_value(file, &wide("S"), &wide("K")).expect("UTF-16LE BOM fixture must decode and parse");
         assert_text(&value, "V", "UTF-16LE BOM fixture must decode and parse");
     }
 }

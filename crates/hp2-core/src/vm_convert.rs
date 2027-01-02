@@ -78,11 +78,7 @@ unsafe fn string_slots(value: *mut TArrayRaw) -> Hp2ArraySlots {
 unsafe fn string_text(value: *mut TArrayRaw) -> *const Tchar {
     unsafe {
         let slots = string_slots(value);
-        if slots.num.read() == 0 {
-            EMPTY.as_ptr()
-        } else {
-            slots.data.read_unaligned().cast()
-        }
+        if slots.num.read() == 0 { EMPTY.as_ptr() } else { slots.data.read_unaligned().cast() }
     }
 }
 
@@ -99,11 +95,7 @@ unsafe fn formatted<I>(
         let mut text = [std::mem::MaybeUninit::uninit(); 512];
         format(value, &mut text);
         // FString::Printf constructs a temporary before assigning the result.
-        let mut temporary = TArrayRaw {
-            data: std::ptr::null_mut(),
-            num: 0,
-            max: 0,
-        };
+        let mut temporary = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
         let slots = string_slots(&raw mut temporary);
         let operation = string_storage::assign_with_allocator(
             slots,
@@ -137,11 +129,7 @@ pub unsafe fn execute_byte_to_string(
     table: *const Hp2VmNativeHandler,
     arrays: Hp2ArrayServices,
 ) -> Result {
-    unsafe {
-        formatted(frame, result, table, arrays, 0_u8, |v, out| {
-            ansi::format_int(v as i32, out)
-        })
-    }
+    unsafe { formatted(frame, result, table, arrays, 0_u8, |v, out| ansi::format_int(v as i32, out)) }
 }
 
 /// # Safety
@@ -175,31 +163,20 @@ pub unsafe fn execute_vector_to_string(
     arrays: Hp2ArrayServices,
 ) -> Result {
     unsafe {
-        formatted(
-            frame,
-            result,
-            table,
-            arrays,
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            |value, out| {
-                let mut x = [std::mem::MaybeUninit::uninit(); 512];
-                let mut y = [std::mem::MaybeUninit::uninit(); 512];
-                let mut z = [std::mem::MaybeUninit::uninit(); 512];
-                ansi::format_float(value.x, &mut x);
-                ansi::format_float(value.y, &mut y);
-                ansi::format_float(value.z, &mut z);
-                let dest = out.as_mut_ptr().cast::<Tchar>();
-                ansi::strcpy(dest, x.as_ptr().cast());
-                ansi::strcat(dest, COMMA.as_ptr());
-                ansi::strcat(dest, y.as_ptr().cast());
-                ansi::strcat(dest, COMMA.as_ptr());
-                ansi::strcat(dest, z.as_ptr().cast());
-            },
-        )
+        formatted(frame, result, table, arrays, FVector { x: 0.0, y: 0.0, z: 0.0 }, |value, out| {
+            let mut x = [std::mem::MaybeUninit::uninit(); 512];
+            let mut y = [std::mem::MaybeUninit::uninit(); 512];
+            let mut z = [std::mem::MaybeUninit::uninit(); 512];
+            ansi::format_float(value.x, &mut x);
+            ansi::format_float(value.y, &mut y);
+            ansi::format_float(value.z, &mut z);
+            let dest = out.as_mut_ptr().cast::<Tchar>();
+            ansi::strcpy(dest, x.as_ptr().cast());
+            ansi::strcat(dest, COMMA.as_ptr());
+            ansi::strcat(dest, y.as_ptr().cast());
+            ansi::strcat(dest, COMMA.as_ptr());
+            ansi::strcat(dest, z.as_ptr().cast());
+        })
     }
 }
 
@@ -212,34 +189,23 @@ pub unsafe fn execute_rotator_to_string(
     arrays: Hp2ArrayServices,
 ) -> Result {
     unsafe {
-        formatted(
-            frame,
-            result,
-            table,
-            arrays,
-            FRotator {
-                pitch: 0,
-                yaw: 0,
-                roll: 0,
-            },
-            |value, out| {
-                let pitch = value.pitch & 65535;
-                let yaw = value.yaw & 65535;
-                let roll = value.roll & 65535;
-                let mut p = [std::mem::MaybeUninit::uninit(); 512];
-                let mut y = [std::mem::MaybeUninit::uninit(); 512];
-                let mut r = [std::mem::MaybeUninit::uninit(); 512];
-                ansi::format_int(pitch, &mut p);
-                ansi::format_int(yaw, &mut y);
-                ansi::format_int(roll, &mut r);
-                let dest = out.as_mut_ptr().cast::<Tchar>();
-                ansi::strcpy(dest, p.as_ptr().cast());
-                ansi::strcat(dest, COMMA.as_ptr());
-                ansi::strcat(dest, y.as_ptr().cast());
-                ansi::strcat(dest, COMMA.as_ptr());
-                ansi::strcat(dest, r.as_ptr().cast());
-            },
-        )
+        formatted(frame, result, table, arrays, FRotator { pitch: 0, yaw: 0, roll: 0 }, |value, out| {
+            let pitch = value.pitch & 65535;
+            let yaw = value.yaw & 65535;
+            let roll = value.roll & 65535;
+            let mut p = [std::mem::MaybeUninit::uninit(); 512];
+            let mut y = [std::mem::MaybeUninit::uninit(); 512];
+            let mut r = [std::mem::MaybeUninit::uninit(); 512];
+            ansi::format_int(pitch, &mut p);
+            ansi::format_int(yaw, &mut y);
+            ansi::format_int(roll, &mut r);
+            let dest = out.as_mut_ptr().cast::<Tchar>();
+            ansi::strcpy(dest, p.as_ptr().cast());
+            ansi::strcat(dest, COMMA.as_ptr());
+            ansi::strcat(dest, y.as_ptr().cast());
+            ansi::strcat(dest, COMMA.as_ptr());
+            ansi::strcat(dest, r.as_ptr().cast());
+        })
     }
 }
 
@@ -254,11 +220,7 @@ pub unsafe fn execute_bool_to_string(
     unsafe {
         let mut value = 0_u32;
         vm_frame::step_argument(frame, (&raw mut value).cast(), table)?;
-        let text = if value != 0 {
-            (&raw const G_TRUE).cast()
-        } else {
-            (&raw const G_FALSE).cast()
-        };
+        let text = if value != 0 { (&raw const G_TRUE).cast() } else { (&raw const G_FALSE).cast() };
         string_storage::assign_with_allocator(
             string_slots(result.cast()),
             None,
@@ -278,11 +240,7 @@ unsafe fn parsed<O>(
     parse: impl FnOnce(*const Tchar) -> Result<O>,
 ) -> Result {
     unsafe {
-        let mut value = TArrayRaw {
-            data: std::ptr::null_mut(),
-            num: 0,
-            max: 0,
-        };
+        let mut value = TArrayRaw { data: std::ptr::null_mut(), num: 0, max: 0 };
         let value = &raw mut value;
         let operation = (|| {
             vm_frame::step_argument(frame, value.cast(), table)?;
@@ -320,12 +278,7 @@ pub unsafe fn execute_name_to_string(
     }
 }
 
-unsafe fn object_path(
-    object: Object,
-    stop: Object,
-    text: *mut Tchar,
-    names: PublishedNames,
-) -> Result {
+unsafe fn object_path(object: Object, stop: Object, text: *mut Tchar, names: PublishedNames) -> Result {
     use Hp2IdentityLeaf::*;
     unsafe {
         object_identity::path(object as usize, stop as usize, |leaf, a, b| {
@@ -394,23 +347,11 @@ pub unsafe fn execute_string_to_name(
     arrays: Hp2ArrayServices,
     names: PublishedNames,
 ) -> Result {
-    unsafe {
-        parsed(frame, result.cast::<i32>(), table, arrays, |text| {
-            names.find(text)
-        })
-    }
+    unsafe { parsed(frame, result.cast::<i32>(), table, arrays, |text| names.find(text)) }
 }
 
 unsafe fn parse_integer(text: *const Tchar, ansi: ansi::PublishedAnsi) -> Result<i32> {
-    unsafe {
-        ansi::atoi(
-            &ansi.services,
-            text,
-            ansi.int_parse_file,
-            ansi.int_parse_line,
-        )
-        .map_err(|_| 1)
-    }
+    unsafe { ansi::atoi(&ansi.services, text, ansi.int_parse_file, ansi.int_parse_line).map_err(|_| 1) }
 }
 
 /// Parses one already-decoded Core string using the same CRT-backed conversion as the VM kernel.
@@ -418,10 +359,7 @@ unsafe fn parse_integer(text: *const Tchar, ansi: ansi::PublishedAnsi) -> Result
 /// # Safety
 /// `text` points to readable, NUL-terminated TCHAR storage and `ansi` is the published Core ANSI
 /// owner for this engine thread.
-pub(crate) unsafe fn parse_string_to_int(
-    text: *const Tchar,
-    ansi: ansi::PublishedAnsi,
-) -> Result<i32> {
+pub(crate) unsafe fn parse_string_to_int(text: *const Tchar, ansi: ansi::PublishedAnsi) -> Result<i32> {
     unsafe { parse_integer(text, ansi) }
 }
 
@@ -430,10 +368,7 @@ pub(crate) unsafe fn parse_string_to_int(
 /// # Safety
 /// `text` points to readable, NUL-terminated TCHAR storage and `ansi` is the published Core ANSI
 /// owner for this engine thread.
-pub(crate) unsafe fn parse_string_to_float(
-    text: *const Tchar,
-    ansi: ansi::PublishedAnsi,
-) -> Result<f32> {
+pub(crate) unsafe fn parse_string_to_float(text: *const Tchar, ansi: ansi::PublishedAnsi) -> Result<f32> {
     unsafe { ansi::atof(&ansi.services, text).map_err(|_| 1) }
 }
 
@@ -451,9 +386,13 @@ pub(crate) unsafe fn parse_string_to_vector(
         let mut values = [0.0_f32; 3];
         for (index, value) in values.iter_mut().enumerate() {
             *value = ansi::atof(&ansi.services, stream).map_err(|_| 1)?;
-            if index == 2 { break; }
+            if index == 2 {
+                break;
+            }
             stream = ansi::strstr(stream, COMMA.as_ptr());
-            if stream.is_null() { break; }
+            if stream.is_null() {
+                break;
+            }
             stream = stream.add(1);
         }
         Ok(FVector { x: values[0], y: values[1], z: values[2] })
@@ -474,9 +413,13 @@ pub(crate) unsafe fn parse_string_to_rotator(
         let mut values = [0_i32; 3];
         for (index, value) in values.iter_mut().enumerate() {
             *value = parse_integer(stream, ansi)?;
-            if index == 2 { break; }
+            if index == 2 {
+                break;
+            }
             stream = ansi::strstr(stream, COMMA.as_ptr());
-            if stream.is_null() { break; }
+            if stream.is_null() {
+                break;
+            }
             stream = stream.add(1);
         }
         Ok(FRotator { pitch: values[0], yaw: values[1], roll: values[2] })
@@ -488,14 +431,9 @@ pub(crate) unsafe fn parse_string_to_rotator(
 /// # Safety
 /// `text` points to readable, NUL-terminated TCHAR storage and `ansi` is the published Core ANSI
 /// owner for this engine thread.
-pub(crate) unsafe fn parse_string_to_bool(
-    text: *const Tchar,
-    ansi: ansi::PublishedAnsi,
-) -> Result<i32> {
+pub(crate) unsafe fn parse_string_to_bool(text: *const Tchar, ansi: ansi::PublishedAnsi) -> Result<i32> {
     unsafe {
-        if ansi::stricmp(text, TRUE.as_ptr()) == 0
-            || ansi::stricmp(text, (&raw const G_TRUE).cast()) == 0
-        {
+        if ansi::stricmp(text, TRUE.as_ptr()) == 0 || ansi::stricmp(text, (&raw const G_TRUE).cast()) == 0 {
             Ok(1)
         } else if ansi::stricmp(text, FALSE.as_ptr()) == 0
             || ansi::stricmp(text, (&raw const G_FALSE).cast()) == 0
@@ -518,9 +456,7 @@ pub unsafe fn execute_string_to_byte(
     ansi: ansi::PublishedAnsi,
 ) -> Result {
     unsafe {
-        parsed(frame, result.cast::<u8>(), table, arrays, |text| {
-            parse_integer(text, ansi).map(|v| v as u8)
-        })
+        parsed(frame, result.cast::<u8>(), table, arrays, |text| parse_integer(text, ansi).map(|v| v as u8))
     }
 }
 
@@ -533,11 +469,7 @@ pub unsafe fn execute_string_to_int(
     arrays: Hp2ArrayServices,
     ansi: ansi::PublishedAnsi,
 ) -> Result {
-    unsafe {
-        parsed(frame, result.cast::<i32>(), table, arrays, |text| {
-            parse_integer(text, ansi)
-        })
-    }
+    unsafe { parsed(frame, result.cast::<i32>(), table, arrays, |text| parse_integer(text, ansi)) }
 }
 
 /// # Safety
@@ -582,11 +514,7 @@ pub unsafe fn execute_string_to_vector(
                 }
                 stream = stream.add(1);
             }
-            Ok(FVector {
-                x: values[0],
-                y: values[1],
-                z: values[2],
-            })
+            Ok(FVector { x: values[0], y: values[1], z: values[2] })
         })
     }
 }
@@ -616,11 +544,7 @@ pub unsafe fn execute_string_to_rotator(
                 }
                 stream = stream.add(1);
             }
-            Ok(FRotator {
-                pitch: values[0],
-                yaw: values[1],
-                roll: values[2],
-            })
+            Ok(FRotator { pitch: values[0], yaw: values[1], roll: values[2] })
         })
     }
 }
@@ -638,8 +562,7 @@ pub unsafe fn execute_string_to_bool(
 ) -> Result {
     unsafe {
         parsed(frame, result.cast::<i32>(), table, arrays, |text| {
-            if ansi::stricmp(text, TRUE.as_ptr()) == 0
-                || ansi::stricmp(text, (&raw const G_TRUE).cast()) == 0
+            if ansi::stricmp(text, TRUE.as_ptr()) == 0 || ansi::stricmp(text, (&raw const G_TRUE).cast()) == 0
             {
                 Ok(1)
             } else if ansi::stricmp(text, FALSE.as_ptr()) == 0
@@ -901,15 +824,7 @@ pub unsafe fn execute_object_to_bool(
     result: Object,
     native_table: *const Hp2VmNativeHandler,
 ) -> Result {
-    unsafe {
-        expression(
-            frame,
-            result.cast(),
-            native_table,
-            std::ptr::null_mut(),
-            object_to_bool,
-        )
-    }
+    unsafe { expression(frame, result.cast(), native_table, std::ptr::null_mut(), object_to_bool) }
 }
 
 /// Decode one initialized i32 operand and publish its conversion only on success.
@@ -923,9 +838,7 @@ pub unsafe fn execute_name_to_bool(
     native_table: *const Hp2VmNativeHandler,
 ) -> Result {
     unsafe {
-        expression(frame, result.cast(), native_table, NAME_NONE, |value| {
-            name_to_bool(value, NAME_NONE)
-        })
+        expression(frame, result.cast(), native_table, NAME_NONE, |value| name_to_bool(value, NAME_NONE))
     }
 }
 
@@ -940,17 +853,7 @@ pub unsafe fn execute_vector_to_bool(
     native_table: *const Hp2VmNativeHandler,
 ) -> Result {
     unsafe {
-        expression(
-            frame,
-            result.cast(),
-            native_table,
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
-            vector_to_bool,
-        )
+        expression(frame, result.cast(), native_table, FVector { x: 0.0, y: 0.0, z: 0.0 }, vector_to_bool)
     }
 }
 
@@ -969,11 +872,7 @@ pub unsafe fn execute_vector_to_rotator(
             frame,
             result.cast(),
             native_table,
-            FVector {
-                x: 0.0,
-                y: 0.0,
-                z: 0.0,
-            },
+            FVector { x: 0.0, y: 0.0, z: 0.0 },
             math::vector_rotation,
         )
     }
@@ -994,11 +893,7 @@ pub unsafe fn execute_rotator_to_bool(
             frame,
             result.cast(),
             native_table,
-            FRotator {
-                pitch: 0,
-                yaw: 0,
-                roll: 0,
-            },
+            FRotator { pitch: 0, yaw: 0, roll: 0 },
             rotator_to_bool,
         )
     }
@@ -1015,17 +910,9 @@ pub unsafe fn execute_rotator_to_vector(
     native_table: *const Hp2VmNativeHandler,
 ) -> Result {
     unsafe {
-        expression(
-            frame,
-            result.cast(),
-            native_table,
-            FRotator {
-                pitch: 0,
-                yaw: 0,
-                roll: 0,
-            },
-            |r| math::rotator_vector(r, math::trig_table()),
-        )
+        expression(frame, result.cast(), native_table, FRotator { pitch: 0, yaw: 0, roll: 0 }, |r| {
+            math::rotator_vector(r, math::trig_table())
+        })
     }
 }
 /// Apply the source dynamic/metaclass cast policy over a direct class query.
@@ -1046,7 +933,9 @@ pub unsafe fn cast_with<E>(
     } else {
         unsafe { crate::object_model::is_a(object, class) }
     };
-    unsafe { result.write(if matches { object } else { std::ptr::null_mut() }); }
+    unsafe {
+        result.write(if matches { object } else { std::ptr::null_mut() });
+    }
     Ok(())
 }
 

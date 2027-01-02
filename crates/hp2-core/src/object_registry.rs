@@ -31,7 +31,9 @@ pub fn current_language() -> *const Tchar {
 /// Returns an error when the terminated language exceeds the historical 64-TCHAR buffer.
 pub fn synchronize_language(language: &[Tchar]) -> Result {
     let length = language.iter().position(|&unit| unit == 0).unwrap_or(language.len());
-    if length >= 64 { return Err(1); }
+    if length >= 64 {
+        return Err(1);
+    }
     unsafe {
         let slot = &raw mut LANGUAGE;
         let destination = &mut *slot;
@@ -41,20 +43,38 @@ pub fn synchronize_language(language: &[Tchar]) -> Result {
     Ok(())
 }
 
-
 /// cbindgen:prefix-with-name
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub enum Hp2ObjectRegistryOperation { Cache, Objects, Preferences, Language }
+pub enum Hp2ObjectRegistryOperation {
+    Cache,
+    Objects,
+    Preferences,
+    Language,
+}
 /// cbindgen:prefix-with-name
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub enum Hp2ObjectRegistryLeaf {
-    PathCount, Path, BaseDir, FindFiles, ReadPublic,
-    ParseDriverField, ParsePreferenceField, NativeCategory, DllExtension,
-    LanguageMetaClass, CheckClass, CheckMetaClass, ClassName, MetaClassName,
-    LocalizeWord, NextObjectIndex, ObjectCount,
-    ObjectAt, LanguageChange,
+    PathCount,
+    Path,
+    BaseDir,
+    FindFiles,
+    ReadPublic,
+    ParseDriverField,
+    ParsePreferenceField,
+    NativeCategory,
+    DllExtension,
+    LanguageMetaClass,
+    CheckClass,
+    CheckMetaClass,
+    ClassName,
+    MetaClassName,
+    LocalizeWord,
+    NextObjectIndex,
+    ObjectCount,
+    ObjectAt,
+    LanguageChange,
 }
 #[repr(C)]
 pub struct Hp2ObjectRegistryArgs {
@@ -79,7 +99,10 @@ pub struct Hp2ObjectRegistrySection {
     pub capacity: i32,
 }
 use Hp2ObjectRegistryLeaf as L;
-struct Flow<'a> { context: *mut c_void, services: &'a Hp2ObjectRegistryServices }
+struct Flow<'a> {
+    context: *mut c_void,
+    services: &'a Hp2ObjectRegistryServices,
+}
 impl Flow<'_> {
     unsafe fn call(&self, op: L, a: usize, b: usize) -> Result<usize> {
         let mut out = 0;
@@ -93,28 +116,53 @@ impl Flow<'_> {
 }
 unsafe fn slots(value: *mut TArrayRaw) -> Hp2ArraySlots {
     // SAFETY: Headers are canonical and live; packed pointer slots are unaligned.
-    unsafe { Hp2ArraySlots { data: ptr::addr_of_mut!((*value).data), num: ptr::addr_of_mut!((*value).num), max: ptr::addr_of_mut!((*value).max) } }
+    unsafe {
+        Hp2ArraySlots {
+            data: ptr::addr_of_mut!((*value).data),
+            num: ptr::addr_of_mut!((*value).num),
+            max: ptr::addr_of_mut!((*value).max),
+        }
+    }
 }
 unsafe fn text(value: *const TArrayRaw) -> *const Tchar {
-    unsafe { if ptr::addr_of!((*value).num).read_unaligned() == 0 { ZERO.as_ptr() } else { ptr::addr_of!((*value).data).read_unaligned().cast() } }
+    unsafe {
+        if ptr::addr_of!((*value).num).read_unaligned() == 0 {
+            ZERO.as_ptr()
+        } else {
+            ptr::addr_of!((*value).data).read_unaligned().cast()
+        }
+    }
 }
 unsafe fn snapshot(input: *const Tchar) -> Result<Vec<Tchar>> {
     let mut len = 0;
-    unsafe { while input.add(len).read() != 0 { len += 1; } }
+    unsafe {
+        while input.add(len).read() != 0 {
+            len += 1;
+        }
+    }
     let mut copy = Vec::new();
     copy.try_reserve_exact(len + 1).map_err(|_| 1)?;
-    unsafe { copy.extend_from_slice(std::slice::from_raw_parts(input, len + 1)); }
+    unsafe {
+        copy.extend_from_slice(std::slice::from_raw_parts(input, len + 1));
+    }
     Ok(copy)
 }
 const fn wide(value: &str) -> [Tchar; 16] {
     let mut out = [0; 16];
     let mut index = 0;
-    while index < value.len() { out[index] = value.as_bytes()[index] as Tchar; index += 1; }
+    while index < value.len() {
+        out[index] = value.as_bytes()[index] as Tchar;
+        index += 1;
+    }
     out
 }
-unsafe fn equal(a: *const Tchar, b: *const Tchar) -> bool { unsafe { ansi::stricmp(a, b) == 0 } }
+unsafe fn equal(a: *const Tchar, b: *const Tchar) -> bool {
+    unsafe { ansi::stricmp(a, b) == 0 }
+}
 unsafe fn assign(dst: *mut TArrayRaw, src: *const Tchar, arrays: Hp2ArrayServices) -> Result {
-    unsafe { string_storage::assign_with_allocator(slots(dst), None, src, false, arrays, TAG.as_ptr().cast()) }
+    unsafe {
+        string_storage::assign_with_allocator(slots(dst), None, src, false, arrays, TAG.as_ptr().cast())
+    }
 }
 unsafe fn take_header(value: *mut TArrayRaw) -> TArrayRaw {
     // Native headers may have four-byte rather than Rust pointer alignment.
@@ -127,18 +175,31 @@ unsafe fn take_header(value: *mut TArrayRaw) -> TArrayRaw {
 unsafe fn free_header(value: *mut TArrayRaw, arrays: Hp2ArrayServices) -> Result {
     // Detach before calling the allocator: reentry cannot free this owner twice.
     let data = unsafe { take_header(value).data };
-    if data.is_null() { return Ok(()); }
+    if data.is_null() {
+        return Ok(());
+    }
     let status = unsafe { (arrays.free)(arrays.context, data) };
     if status == 0 { Ok(()) } else { Err(status) }
 }
-struct OwnedArray { raw: UnsafeCell<TArrayRaw>, width: i32, strings: usize, arrays: Hp2ArrayServices }
+struct OwnedArray {
+    raw: UnsafeCell<TArrayRaw>,
+    width: i32,
+    strings: usize,
+    arrays: Hp2ArrayServices,
+}
 impl OwnedArray {
     fn new(width: usize, strings: usize, arrays: Hp2ArrayServices) -> Self {
         Self { raw: UnsafeCell::new(EMPTY), width: width as i32, strings, arrays }
     }
-    fn header(&self) -> *mut TArrayRaw { self.raw.get() }
-    unsafe fn len(&self) -> i32 { unsafe { (*self.header()).num } }
-    unsafe fn at(&self, index: i32) -> *mut u8 { unsafe { (*self.header()).data.cast::<u8>().add(index as usize * self.width as usize) } }
+    fn header(&self) -> *mut TArrayRaw {
+        self.raw.get()
+    }
+    unsafe fn len(&self) -> i32 {
+        unsafe { (*self.header()).num }
+    }
+    unsafe fn at(&self, index: i32) -> *mut u8 {
+        unsafe { (*self.header()).data.cast::<u8>().add(index as usize * self.width as usize) }
+    }
     unsafe fn append(&self) -> Result<i32> {
         let raw = self.header();
         let mut pending_num = unsafe { (*raw).num };
@@ -156,7 +217,12 @@ impl OwnedArray {
                 }
                 Ok(index)
             }
-            Err(status) => { unsafe { (*raw).max = before_max; } Err(status) }
+            Err(status) => {
+                unsafe {
+                    (*raw).max = before_max;
+                }
+                Err(status)
+            }
         }
     }
     unsafe fn clear(&self) -> Result {
@@ -173,20 +239,28 @@ impl Drop for OwnedArray {
         if let Err(status) = unsafe { OwnedArray::clear(self) } {
             unsafe {
                 let slot = DROP_STATUS;
-                if !slot.is_null() && slot.read() == 0 { slot.write(status); }
+                if !slot.is_null() && slot.read() == 0 {
+                    slot.write(status);
+                }
             }
         }
     }
 }
 unsafe fn clear_table(raw: *mut TArrayRaw, width: i32, strings: usize, arrays: Hp2ArrayServices) -> Result {
     let old = unsafe { take_header(raw) };
-    if old.data.is_null() { return Ok(()); }
+    if old.data.is_null() {
+        return Ok(());
+    }
     let mut first = Ok(());
     for index in 0..old.num {
         for field in 0..strings {
-            let header = unsafe { old.data.cast::<u8>().add(index as usize * width as usize).cast::<TArrayRaw>().add(field) };
+            let header = unsafe {
+                old.data.cast::<u8>().add(index as usize * width as usize).cast::<TArrayRaw>().add(field)
+            };
             let result = unsafe { free_header(header, arrays) };
-            if first.is_ok() { first = result; }
+            if first.is_ok() {
+                first = result;
+            }
         }
     }
     let status = unsafe { (arrays.free)(arrays.context, old.data) };
@@ -199,26 +273,33 @@ struct Cache {
 }
 impl Cache {
     fn new(arrays: Hp2ArrayServices) -> Self {
-        Self { language: OwnedArray::new(size_of::<Tchar>(), 0, arrays), drivers: OwnedArray::new(size_of::<FRegistryObjectInfo>(), 5, arrays), preferences: OwnedArray::new(size_of::<FPreferencesInfo>(), 3, arrays) }
+        Self {
+            language: OwnedArray::new(size_of::<Tchar>(), 0, arrays),
+            drivers: OwnedArray::new(size_of::<FRegistryObjectInfo>(), 5, arrays),
+            preferences: OwnedArray::new(size_of::<FPreferencesInfo>(), 3, arrays),
+        }
     }
 }
 // Engine-thread only. A call pins its cache generation while allocator/parser
 // callbacks may refresh or exit. Retired generations live until their last reader
 // returns; no pointer into a freed generation survives reentry.
 static mut CACHE: Option<Rc<Cache>> = None;
-unsafe fn current() -> Option<Rc<Cache>> { unsafe {
-    let cache = &raw const CACHE;
-    (*cache).clone()
-} }
+unsafe fn current() -> Option<Rc<Cache>> {
+    unsafe {
+        let cache = &raw const CACHE;
+        (*cache).clone()
+    }
+}
 unsafe fn publish(cache: Option<Rc<Cache>>) -> Result {
     let old = unsafe { ptr::replace(&raw mut CACHE, cache) };
     if let Some(old) = old
-        && let Ok(old) = Rc::try_unwrap(old) {
-            let preferences = { old.preferences.clear() };
-            let drivers = { old.drivers.clear() };
-            let language = { old.language.clear() };
-            return preferences.and(drivers).and(language);
-        }
+        && let Ok(old) = Rc::try_unwrap(old)
+    {
+        let preferences = { old.preferences.clear() };
+        let drivers = { old.drivers.clear() };
+        let language = { old.language.clear() };
+        return preferences.and(drivers).and(language);
+    }
     Ok(())
 }
 /// Release the registry generation, including its language, on subsystem exit.
@@ -233,13 +314,17 @@ pub unsafe fn release() -> Result {
 fn join(buffer: &mut [Tchar], at: usize, a: &[Tchar], b: &[Tchar]) {
     let mut out = at;
     for c in a.iter().take_while(|c| **c != 0).chain(b.iter().take_while(|c| **c != 0)) {
-        if out + 1 >= buffer.len() { break; }
+        if out + 1 >= buffer.len() {
+            break;
+        }
         buffer[out] = *c;
         out += 1;
     }
     buffer[out] = 0;
 }
-fn end(buffer: &[Tchar], start: usize) -> usize { buffer[start..].iter().position(|c| *c == 0).map_or(buffer.len(), |n| start + n) }
+fn end(buffer: &[Tchar], start: usize) -> usize {
+    buffer[start..].iter().position(|c| *c == 0).map_or(buffer.len(), |n| start + n)
+}
 fn find(buffer: &[Tchar], start: usize, needle: &[Tchar]) -> Option<usize> {
     let stop = end(buffer, start);
     buffer[start..stop].windows(needle.len()).position(|s| s == needle).map(|n| n + start)
@@ -277,26 +362,52 @@ unsafe fn parse_records(f: &Flow<'_>, cache: &Cache, buffer: &mut [Tchar]) -> Re
                     if driver || field < 3 {
                         let mut output = EMPTY;
                         let request = Hp2ObjectRegistryParse { output: (&raw mut output).cast(), field };
-                        let result = unsafe { f.call(if driver { L::ParseDriverField } else { L::ParsePreferenceField }, buffer.as_ptr().add(value) as usize, (&raw const request) as usize) };
-                        if result.is_err() { output.num = 0; if output.data.is_null() { output.max = 0; } }
-                        unsafe { table.at(index).cast::<TArrayRaw>().add(field).write_unaligned(output); }
+                        let result = unsafe {
+                            f.call(
+                                if driver { L::ParseDriverField } else { L::ParsePreferenceField },
+                                buffer.as_ptr().add(value) as usize,
+                                (&raw const request) as usize,
+                            )
+                        };
+                        if result.is_err() {
+                            output.num = 0;
+                            if output.data.is_null() {
+                                output.max = 0;
+                            }
+                        }
+                        unsafe {
+                            table.at(index).cast::<TArrayRaw>().add(field).write_unaligned(output);
+                        }
                         result?;
                     } else {
                         let mut output = 0i32;
                         let request = Hp2ObjectRegistryParse { output: (&raw mut output).cast(), field };
-                        let result = unsafe { f.call(L::ParsePreferenceField, buffer.as_ptr().add(value) as usize, (&raw const request) as usize) };
+                        let result = unsafe {
+                            f.call(
+                                L::ParsePreferenceField,
+                                buffer.as_ptr().add(value) as usize,
+                                (&raw const request) as usize,
+                            )
+                        };
                         let record = unsafe { table.at(index).cast::<FPreferencesInfo>() };
                         unsafe {
-                            if field == 3 { ptr::addr_of_mut!((*record).category).write_unaligned(output.to_ne_bytes()); }
-                            else { ptr::addr_of_mut!((*record).immediate).write_unaligned(output); }
+                            if field == 3 {
+                                ptr::addr_of_mut!((*record).category).write_unaligned(output.to_ne_bytes());
+                            } else {
+                                ptr::addr_of_mut!((*record).immediate).write_unaligned(output);
+                            }
                         }
                         result?;
                     }
                 }
                 if preference {
-                    let category = unsafe { ptr::addr_of!((*table.at(index).cast::<FPreferencesInfo>()).category).read_unaligned() };
+                    let category = unsafe {
+                        ptr::addr_of!((*table.at(index).cast::<FPreferencesInfo>()).category).read_unaligned()
+                    };
                     let mut category = i32::from_ne_bytes(category);
-                    unsafe { f.call(L::NativeCategory, (&raw mut category) as usize, 0)?; }
+                    unsafe {
+                        f.call(L::NativeCategory, (&raw mut category) as usize, 0)?;
+                    }
                 }
             }
         }
@@ -357,11 +468,15 @@ pub(crate) fn discover_public_with<O: RegistryDiscoveryOps>(ops: &O) -> std::res
 
 impl RegistryFiles for OwnedArray {
     type Error = i32;
-    fn len(&self) -> usize { unsafe { OwnedArray::len(self) as usize } }
+    fn len(&self) -> usize {
+        unsafe { OwnedArray::len(self) as usize }
+    }
     fn name(&self, index: usize) -> Result<Vec<Tchar>> {
         unsafe { snapshot(text(self.at(index as i32).cast())) }
     }
-    fn clear(self) -> Result { unsafe { OwnedArray::clear(&self) } }
+    fn clear(self) -> Result {
+        unsafe { OwnedArray::clear(&self) }
+    }
 }
 
 struct LegacyRegistryDiscovery<'a, 'b> {
@@ -372,20 +487,37 @@ struct LegacyRegistryDiscovery<'a, 'b> {
 impl RegistryDiscoveryOps for LegacyRegistryDiscovery<'_, '_> {
     type Error = i32;
     type Files = OwnedArray;
-    fn path_count(&self) -> Result<usize> { unsafe { self.flow.call(L::PathCount, 0, 0) } }
-    fn path(&self, index: usize) -> Result<Vec<Tchar>> { unsafe { self.flow.text(L::Path, index) } }
-    fn base_dir(&self) -> Result<Vec<Tchar>> { unsafe { self.flow.text(L::BaseDir, 0) } }
-    fn language(&self) -> Result<Vec<Tchar>> { unsafe { snapshot(current_language()) } }
+    fn path_count(&self) -> Result<usize> {
+        unsafe { self.flow.call(L::PathCount, 0, 0) }
+    }
+    fn path(&self, index: usize) -> Result<Vec<Tchar>> {
+        unsafe { self.flow.text(L::Path, index) }
+    }
+    fn base_dir(&self) -> Result<Vec<Tchar>> {
+        unsafe { self.flow.text(L::BaseDir, 0) }
+    }
+    fn language(&self) -> Result<Vec<Tchar>> {
+        unsafe { snapshot(current_language()) }
+    }
     fn files(&self, pattern: &[Tchar]) -> Result<OwnedArray> {
         let files = OwnedArray::new(size_of::<TArrayRaw>(), 1, self.arrays);
-        unsafe { self.flow.call(L::FindFiles, pattern.as_ptr() as usize, files.header() as usize)?; }
+        unsafe {
+            self.flow.call(L::FindFiles, pattern.as_ptr() as usize, files.header() as usize)?;
+        }
         Ok(files)
     }
     fn visit_public(&self, filename: &[Tchar]) -> Result<bool> {
         let mut buffer = [0 as Tchar; 32767];
-        let request = Hp2ObjectRegistrySection { buffer: buffer.as_mut_ptr().cast(), capacity: buffer.len() as i32 };
-        let found = unsafe { self.flow.call(L::ReadPublic, filename.as_ptr() as usize, (&raw const request) as usize)? } != 0;
-        if found { unsafe { parse_records(self.flow, self.cache, &mut buffer)?; } }
+        let request =
+            Hp2ObjectRegistrySection { buffer: buffer.as_mut_ptr().cast(), capacity: buffer.len() as i32 };
+        let found = unsafe {
+            self.flow.call(L::ReadPublic, filename.as_ptr() as usize, (&raw const request) as usize)?
+        } != 0;
+        if found {
+            unsafe {
+                parse_records(self.flow, self.cache, &mut buffer)?;
+            }
+        }
         Ok(found)
     }
 }
@@ -394,12 +526,20 @@ unsafe fn cache(f: &Flow<'_>, force: i32, arrays: Hp2ArrayServices) -> Result<Rc
     let language = unsafe { snapshot(current_language())? };
     if force == 0
         && let Some(old) = unsafe { current() }
-            && unsafe { equal(text(old.language.header()), language.as_ptr()) } { return Ok(old); }
+        && unsafe { equal(text(old.language.header()), language.as_ptr()) }
+    {
+        return Ok(old);
+    }
     let cache = Rc::new(Cache::new(arrays));
-    unsafe { assign(cache.language.header(), language.as_ptr(), arrays)?; publish(Some(cache.clone()))?; }
+    unsafe {
+        assign(cache.language.header(), language.as_ptr(), arrays)?;
+        publish(Some(cache.clone()))?;
+    }
     discover_public_with(&LegacyRegistryDiscovery { flow: f, cache: &cache, arrays })?;
     let core = OwnedArray::new(size_of::<TArrayRaw>(), 1, arrays);
-    unsafe { f.call(L::FindFiles, wide("Core.*").as_ptr() as usize, core.header() as usize)?; }
+    unsafe {
+        f.call(L::FindFiles, wide("Core.*").as_ptr() as usize, core.header() as usize)?;
+    }
     let mut file = 0;
     while file < unsafe { core.len() } {
         let name = unsafe { snapshot(text(core.at(file).cast()))? };
@@ -407,7 +547,11 @@ unsafe fn cache(f: &Flow<'_>, force: i32, arrays: Hp2ArrayServices) -> Result<Rc
         if let Some(dot) = name[..stop].iter().rposition(|c| *c == 46) {
             let extension = &name[dot..];
             let dll = unsafe { f.text(L::DllExtension, 0)? };
-            if !unsafe { equal(extension.as_ptr(), dll.as_ptr()) || equal(extension.as_ptr(), wide(".u").as_ptr()) || equal(extension.as_ptr(), wide(".ilk").as_ptr()) } {
+            if !unsafe {
+                equal(extension.as_ptr(), dll.as_ptr())
+                    || equal(extension.as_ptr(), wide(".u").as_ptr())
+                    || equal(extension.as_ptr(), wide(".ilk").as_ptr())
+            } {
                 let index = unsafe { cache.drivers.append()? };
                 let first = name[..stop].iter().position(|c| *c == 46).unwrap_or(dot);
                 for field in 0..3 {
@@ -416,23 +560,40 @@ unsafe fn cache(f: &Flow<'_>, force: i32, arrays: Hp2ArrayServices) -> Result<Rc
                     let value: &[Tchar] = match field {
                         0 => &name[first + 1..],
                         1 => &class,
-                        _ => { meta = unsafe { f.text(L::LanguageMetaClass, 0)? }; &meta }
+                        _ => {
+                            meta = unsafe { f.text(L::LanguageMetaClass, 0)? };
+                            &meta
+                        }
                     };
                     let mut output = EMPTY;
                     let result = unsafe { assign(&raw mut output, value.as_ptr(), arrays) };
-                    if result.is_err() { output.num = 0; if output.data.is_null() { output.max = 0; } }
-                    unsafe { cache.drivers.at(index).cast::<TArrayRaw>().add(field).write_unaligned(output); }
+                    if result.is_err() {
+                        output.num = 0;
+                        if output.data.is_null() {
+                            output.max = 0;
+                        }
+                    }
+                    unsafe {
+                        cache.drivers.at(index).cast::<TArrayRaw>().add(field).write_unaligned(output);
+                    }
                     result?;
                 }
             }
         }
         file += 1;
     }
-    { core.clear()?; }
+    {
+        core.clear()?;
+    }
     Ok(cache)
 }
 
-unsafe fn append_result(result: *mut TArrayRaw, source: &OwnedArray, index: i32, arrays: Hp2ArrayServices) -> Result {
+unsafe fn append_result(
+    result: *mut TArrayRaw,
+    source: &OwnedArray,
+    index: i32,
+    arrays: Hp2ArrayServices,
+) -> Result {
     // Copy headers, not payload ownership. The cache generation stays pinned and
     // its published strings are immutable while destination callbacks reenter.
     let mut headers = [EMPTY; 5];
@@ -442,26 +603,68 @@ unsafe fn append_result(result: *mut TArrayRaw, source: &OwnedArray, index: i32,
     let scalars = if source.strings == 3 {
         let record = unsafe { source.at(index).cast::<FPreferencesInfo>().read_unaligned() };
         Some((record.category, record.immediate))
-    } else { None };
+    } else {
+        None
+    };
     let destination = unsafe { slots(result) };
     let old_num = unsafe { destination.num.read() };
     let old_max = unsafe { destination.max.read() };
     let index = match unsafe { array::add(destination, 1, source.width, TAG.as_ptr().cast(), arrays) } {
         Ok(index) => index,
-        Err(status) => { unsafe { destination.num.write(old_num); destination.max.write(old_max); } return Err(status); }
+        Err(status) => {
+            unsafe {
+                destination.num.write(old_num);
+                destination.max.write(old_max);
+            }
+            return Err(status);
+        }
     };
-    unsafe { destination.data.read_unaligned().cast::<u8>().add(index as usize * source.width as usize).write_bytes(0, source.width as usize); }
+    unsafe {
+        destination
+            .data
+            .read_unaligned()
+            .cast::<u8>()
+            .add(index as usize * source.width as usize)
+            .write_bytes(0, source.width as usize);
+    }
     for (field, header) in headers.iter_mut().enumerate().take(source.strings) {
         let mut output = EMPTY;
-        let operation = unsafe { string_storage::assign_with_allocator(slots(&raw mut output), Some(slots(header)), ptr::null(), true, arrays, TAG.as_ptr().cast()) };
-        if operation.is_err() { output.num = 0; if output.data.is_null() { output.max = 0; } }
+        let operation = unsafe {
+            string_storage::assign_with_allocator(
+                slots(&raw mut output),
+                Some(slots(header)),
+                ptr::null(),
+                true,
+                arrays,
+                TAG.as_ptr().cast(),
+            )
+        };
+        if operation.is_err() {
+            output.num = 0;
+            if output.data.is_null() {
+                output.max = 0;
+            }
+        }
         // Reacquire after allocation: the result array may have relocated.
-        unsafe { destination.data.read_unaligned().cast::<u8>().add(index as usize * source.width as usize).cast::<TArrayRaw>().add(field).write_unaligned(output); }
+        unsafe {
+            destination
+                .data
+                .read_unaligned()
+                .cast::<u8>()
+                .add(index as usize * source.width as usize)
+                .cast::<TArrayRaw>()
+                .add(field)
+                .write_unaligned(output);
+        }
         operation?;
     }
     if let Some((category, immediate)) = scalars {
-        let record = unsafe { destination.data.read_unaligned().cast::<FPreferencesInfo>().add(index as usize) };
-        unsafe { ptr::addr_of_mut!((*record).category).write_unaligned(category); ptr::addr_of_mut!((*record).immediate).write_unaligned(immediate); }
+        let record =
+            unsafe { destination.data.read_unaligned().cast::<FPreferencesInfo>().add(index as usize) };
+        unsafe {
+            ptr::addr_of_mut!((*record).category).write_unaligned(category);
+            ptr::addr_of_mut!((*record).immediate).write_unaligned(immediate);
+        }
     }
     Ok(())
 }
@@ -469,58 +672,75 @@ unsafe fn append_result(result: *mut TArrayRaw, source: &OwnedArray, index: i32,
 /// Engine-thread serialized. Native arguments and guarded callbacks live for the
 /// synchronous call. Result headers must remain live across reentrant callbacks.
 /// Language input must be NUL-terminated and fit the historical 64-TCHAR buffer.
-pub unsafe fn run(operation: Hp2ObjectRegistryOperation, args: &Hp2ObjectRegistryArgs, context: *mut c_void, services: &Hp2ObjectRegistryServices) -> Result {
+pub unsafe fn run(
+    operation: Hp2ObjectRegistryOperation,
+    args: &Hp2ObjectRegistryArgs,
+    context: *mut c_void,
+    services: &Hp2ObjectRegistryServices,
+) -> Result {
     let f = Flow { context, services };
     use Hp2ObjectRegistryOperation as O;
     let mut cleanup_error = 0;
     let previous = unsafe { ptr::replace(&raw mut DROP_STATUS, &raw mut cleanup_error) };
     let result = (|| {
-    unsafe {
-        match operation {
-            O::Cache => { cache(&f, args.force_refresh, array::published_allocator()?)?; }
-            O::Objects => {
-                f.call(L::CheckClass, 0, 0)?;
-                f.call(L::CheckMetaClass, 0, 0)?;
-                let arrays = array::published_allocator()?;
-                let cache = cache(&f, args.force_refresh, arrays)?;
-                let class = f.text(L::ClassName, 0)?;
-                let meta = f.text(L::MetaClassName, 0)?;
-                let mut index = 0;
-                while index < cache.drivers.len() {
-                    let record = cache.drivers.at(index).cast::<FRegistryObjectInfo>();
-                    if equal(text(ptr::addr_of!((*record).class)), class.as_ptr()) && equal(text(ptr::addr_of!((*record).meta_class)), meta.as_ptr()) {
-                        append_result(args.results.cast(), &cache.drivers, index, arrays)?;
+        unsafe {
+            match operation {
+                O::Cache => {
+                    cache(&f, args.force_refresh, array::published_allocator()?)?;
+                }
+                O::Objects => {
+                    f.call(L::CheckClass, 0, 0)?;
+                    f.call(L::CheckMetaClass, 0, 0)?;
+                    let arrays = array::published_allocator()?;
+                    let cache = cache(&f, args.force_refresh, arrays)?;
+                    let class = f.text(L::ClassName, 0)?;
+                    let meta = f.text(L::MetaClassName, 0)?;
+                    let mut index = 0;
+                    while index < cache.drivers.len() {
+                        let record = cache.drivers.at(index).cast::<FRegistryObjectInfo>();
+                        if equal(text(ptr::addr_of!((*record).class)), class.as_ptr())
+                            && equal(text(ptr::addr_of!((*record).meta_class)), meta.as_ptr())
+                        {
+                            append_result(args.results.cast(), &cache.drivers, index, arrays)?;
+                        }
+                        index += 1;
                     }
-                    index += 1;
                 }
-            }
-            O::Preferences => {
-                let arrays = array::published_allocator()?;
-                let cache = cache(&f, args.force_refresh, arrays)?;
-                let parent = snapshot(args.text.cast())?;
-                clear_table(args.results.cast(), size_of::<FPreferencesInfo>() as i32, 3, arrays)?;
-                let mut index = 0;
-                while index < cache.preferences.len() {
-                    let record = cache.preferences.at(index).cast::<FPreferencesInfo>();
-                    if equal(text(ptr::addr_of!((*record).parent_caption)), parent.as_ptr()) { append_result(args.results.cast(), &cache.preferences, index, arrays)?; }
-                    index += 1;
+                O::Preferences => {
+                    let arrays = array::published_allocator()?;
+                    let cache = cache(&f, args.force_refresh, arrays)?;
+                    let parent = snapshot(args.text.cast())?;
+                    clear_table(args.results.cast(), size_of::<FPreferencesInfo>() as i32, 3, arrays)?;
+                    let mut index = 0;
+                    while index < cache.preferences.len() {
+                        let record = cache.preferences.at(index).cast::<FPreferencesInfo>();
+                        if equal(text(ptr::addr_of!((*record).parent_caption)), parent.as_ptr()) {
+                            append_result(args.results.cast(), &cache.preferences, index, arrays)?;
+                        }
+                        index += 1;
+                    }
                 }
-            }
-            O::Language => {
-                if equal(args.text.cast(), current_language()) { return Ok(()); }
-                ansi::strcpy((&raw mut LANGUAGE).cast(), args.text.cast());
-                for word in 0..5 { f.call(L::LocalizeWord, word, 0)?; }
-                let mut i = f.call(L::NextObjectIndex, (-1isize) as usize, 0)?;
-                while i < f.call(L::ObjectCount, 0, 0)? {
-                    let object = f.call(L::ObjectAt, i, 0)?;
-                    f.call(L::LanguageChange, object, 0)?;
-                    i = f.call(L::NextObjectIndex, i, 0)?;
+                O::Language => {
+                    if equal(args.text.cast(), current_language()) {
+                        return Ok(());
+                    }
+                    ansi::strcpy((&raw mut LANGUAGE).cast(), args.text.cast());
+                    for word in 0..5 {
+                        f.call(L::LocalizeWord, word, 0)?;
+                    }
+                    let mut i = f.call(L::NextObjectIndex, (-1isize) as usize, 0)?;
+                    while i < f.call(L::ObjectCount, 0, 0)? {
+                        let object = f.call(L::ObjectAt, i, 0)?;
+                        f.call(L::LanguageChange, object, 0)?;
+                        i = f.call(L::NextObjectIndex, i, 0)?;
+                    }
                 }
             }
         }
-    }
         Ok(())
     })();
-    unsafe { (&raw mut DROP_STATUS).write(previous); }
+    unsafe {
+        (&raw mut DROP_STATUS).write(previous);
+    }
     result.and(if cleanup_error == 0 { Ok(()) } else { Err(cleanup_error) })
 }

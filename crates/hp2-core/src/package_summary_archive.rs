@@ -26,7 +26,16 @@ pub trait PackageSummaryInput {
 
 /// Scalar fields in the common package-summary wire prefix.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SummaryIntField { Tag, FileVersion, NameCount, NameOffset, ExportCount, ExportOffset, ImportCount, ImportOffset }
+pub enum SummaryIntField {
+    Tag,
+    FileVersion,
+    NameCount,
+    NameOffset,
+    ExportCount,
+    ExportOffset,
+    ImportCount,
+    ImportOffset,
+}
 
 /// Per-operation summary traversal. Each method accesses one live field only;
 /// version-specific tails retain their owning archive's allocation/reentry rules.
@@ -35,12 +44,14 @@ pub trait PackageSummaryOps {
     fn int(&mut self, field: SummaryIntField) -> Result<(), Self::Error>;
     fn dword(&mut self) -> Result<(), Self::Error>;
     fn version(&self) -> u16;
-    fn prepare_modern_generations(&mut self) -> Result<(), Self::Error> { Ok(()) }
+    fn prepare_modern_generations(&mut self) -> Result<(), Self::Error> {
+        Ok(())
+    }
     fn guid(&mut self) -> Result<(), Self::Error>;
     fn modern_generations(&mut self) -> Result<(), Self::Error>;
     fn legacy_heritage(&mut self) -> Result<(), Self::Error>;
 }
- 
+
 /// Shared versioned field ordering for direct and legacy package summaries.
 pub fn walk_package_summary<O: PackageSummaryOps>(ops: &mut O) -> Result<(), O::Error> {
     use SummaryIntField::*;
@@ -62,25 +73,33 @@ pub fn walk_package_summary<O: PackageSummaryOps>(ops: &mut O) -> Result<(), O::
     }
 }
 
-
-struct ReadSummary<'a, I> { input: &'a mut I, result: PackageSummary }
+struct ReadSummary<'a, I> {
+    input: &'a mut I,
+    result: PackageSummary,
+}
 impl<I: PackageSummaryInput> PackageSummaryOps for ReadSummary<'_, I> {
     type Error = I::Error;
     fn int(&mut self, field: SummaryIntField) -> Result<(), Self::Error> {
         let value = self.input.read_i32()?;
         match field {
             SummaryIntField::Tag => {
-                if value as u32 != 0x9e2a_83c1 { return Err(self.input.error("invalid package tag")); }
+                if value as u32 != 0x9e2a_83c1 {
+                    return Err(self.input.error("invalid package tag"));
+                }
                 self.result.tag = value as u32;
             }
             SummaryIntField::FileVersion => {
                 self.result.version = value as u16;
                 self.result.licensee_version = (value as u32 >> 16) as u16;
             }
-            SummaryIntField::NameCount | SummaryIntField::ExportCount | SummaryIntField::ImportCount if value < 0 => {
+            SummaryIntField::NameCount | SummaryIntField::ExportCount | SummaryIntField::ImportCount
+                if value < 0 =>
+            {
                 return Err(self.input.error("negative package table count"));
             }
-            SummaryIntField::NameOffset | SummaryIntField::ExportOffset | SummaryIntField::ImportOffset if value < 0 => {
+            SummaryIntField::NameOffset | SummaryIntField::ExportOffset | SummaryIntField::ImportOffset
+                if value < 0 =>
+            {
                 return Err(self.input.error("negative package table offset"));
             }
             SummaryIntField::NameCount => self.result.name_count = value as u32,
@@ -92,31 +111,50 @@ impl<I: PackageSummaryInput> PackageSummaryOps for ReadSummary<'_, I> {
         }
         Ok(())
     }
-    fn dword(&mut self) -> Result<(), Self::Error> { self.result.package_flags = self.input.read_u32()?; Ok(()) }
-    fn version(&self) -> u16 { self.result.version }
+    fn dword(&mut self) -> Result<(), Self::Error> {
+        self.result.package_flags = self.input.read_u32()?;
+        Ok(())
+    }
+    fn version(&self) -> u16 {
+        self.result.version
+    }
     fn guid(&mut self) -> Result<(), Self::Error> {
-        for word in &mut self.result.guid { *word = self.input.read_u32()?; }
+        for word in &mut self.result.guid {
+            *word = self.input.read_u32()?;
+        }
         Ok(())
     }
     fn modern_generations(&mut self) -> Result<(), Self::Error> {
         let count = self.input.read_i32()?;
-        if count < 0 { return Err(self.input.error("negative package generation count")); }
+        if count < 0 {
+            return Err(self.input.error("negative package generation count"));
+        }
         for _ in 0..count {
-            self.result.generations.push(GenerationInfo { export_count: self.input.read_i32()?, name_count: self.input.read_i32()? });
+            self.result.generations.push(GenerationInfo {
+                export_count: self.input.read_i32()?,
+                name_count: self.input.read_i32()?,
+            });
         }
         Ok(())
     }
     fn legacy_heritage(&mut self) -> Result<(), Self::Error> {
         let count = self.input.read_i32()?;
         let offset = self.input.read_i32()?;
-        if count < 0 || offset < 0 { return Err(self.input.error("invalid package heritage range")); }
+        if count < 0 || offset < 0 {
+            return Err(self.input.error("invalid package heritage range"));
+        }
         let resume = self.input.tell();
         if count != 0 {
             self.input.seek(offset as usize)?;
-            for _ in 0..count { self.guid()?; }
+            for _ in 0..count {
+                self.guid()?;
+            }
             self.input.seek(resume)?;
         }
-        self.result.generations.push(GenerationInfo { export_count: self.result.export_count as i32, name_count: self.result.name_count as i32 });
+        self.result.generations.push(GenerationInfo {
+            export_count: self.result.export_count as i32,
+            name_count: self.result.name_count as i32,
+        });
         Ok(())
     }
 }
@@ -126,9 +164,18 @@ pub fn read_owned_summary<I: PackageSummaryInput>(input: &mut I) -> Result<Packa
     let mut ops = ReadSummary {
         input,
         result: PackageSummary {
-            tag: 0, version: 0, licensee_version: 0, package_flags: 0,
-            name_count: 0, name_offset: 0, export_count: 0, export_offset: 0,
-            import_count: 0, import_offset: 0, guid: [0; 4], generations: Vec::new(),
+            tag: 0,
+            version: 0,
+            licensee_version: 0,
+            package_flags: 0,
+            name_count: 0,
+            name_offset: 0,
+            export_count: 0,
+            export_offset: 0,
+            import_count: 0,
+            import_offset: 0,
+            guid: [0; 4],
+            generations: Vec::new(),
         },
     };
     walk_package_summary(&mut ops)?;
@@ -143,30 +190,48 @@ pub trait PackageSummaryOutput {
     fn write_u32(&mut self, value: u32) -> Result<(), Self::Error>;
 }
 
-struct WriteSummary<'a, W> { output: &'a mut W, summary: &'a PackageSummary }
+struct WriteSummary<'a, W> {
+    output: &'a mut W,
+    summary: &'a PackageSummary,
+}
 impl<W: PackageSummaryOutput> PackageSummaryOps for WriteSummary<'_, W> {
     type Error = W::Error;
     fn int(&mut self, field: SummaryIntField) -> Result<(), Self::Error> {
         let value = match field {
             SummaryIntField::Tag => self.summary.tag as i32,
-            SummaryIntField::FileVersion => ((u32::from(self.summary.licensee_version) << 16) | u32::from(self.summary.version)) as i32,
-            SummaryIntField::NameCount => i32::try_from(self.summary.name_count).map_err(|_| self.output.error("package summary field overflow"))?,
-            SummaryIntField::NameOffset => i32::try_from(self.summary.name_offset).map_err(|_| self.output.error("package summary field overflow"))?,
-            SummaryIntField::ExportCount => i32::try_from(self.summary.export_count).map_err(|_| self.output.error("package summary field overflow"))?,
-            SummaryIntField::ExportOffset => i32::try_from(self.summary.export_offset).map_err(|_| self.output.error("package summary field overflow"))?,
-            SummaryIntField::ImportCount => i32::try_from(self.summary.import_count).map_err(|_| self.output.error("package summary field overflow"))?,
-            SummaryIntField::ImportOffset => i32::try_from(self.summary.import_offset).map_err(|_| self.output.error("package summary field overflow"))?,
+            SummaryIntField::FileVersion => {
+                ((u32::from(self.summary.licensee_version) << 16) | u32::from(self.summary.version)) as i32
+            }
+            SummaryIntField::NameCount => i32::try_from(self.summary.name_count)
+                .map_err(|_| self.output.error("package summary field overflow"))?,
+            SummaryIntField::NameOffset => i32::try_from(self.summary.name_offset)
+                .map_err(|_| self.output.error("package summary field overflow"))?,
+            SummaryIntField::ExportCount => i32::try_from(self.summary.export_count)
+                .map_err(|_| self.output.error("package summary field overflow"))?,
+            SummaryIntField::ExportOffset => i32::try_from(self.summary.export_offset)
+                .map_err(|_| self.output.error("package summary field overflow"))?,
+            SummaryIntField::ImportCount => i32::try_from(self.summary.import_count)
+                .map_err(|_| self.output.error("package summary field overflow"))?,
+            SummaryIntField::ImportOffset => i32::try_from(self.summary.import_offset)
+                .map_err(|_| self.output.error("package summary field overflow"))?,
         };
         self.output.write_i32(value)
     }
-    fn dword(&mut self) -> Result<(), Self::Error> { self.output.write_u32(self.summary.package_flags) }
-    fn version(&self) -> u16 { self.summary.version }
+    fn dword(&mut self) -> Result<(), Self::Error> {
+        self.output.write_u32(self.summary.package_flags)
+    }
+    fn version(&self) -> u16 {
+        self.summary.version
+    }
     fn guid(&mut self) -> Result<(), Self::Error> {
-        for word in self.summary.guid { self.output.write_u32(word)?; }
+        for word in self.summary.guid {
+            self.output.write_u32(word)?;
+        }
         Ok(())
     }
     fn modern_generations(&mut self) -> Result<(), Self::Error> {
-        let count = i32::try_from(self.summary.generations.len()).map_err(|_| self.output.error("generation count overflow"))?;
+        let count = i32::try_from(self.summary.generations.len())
+            .map_err(|_| self.output.error("generation count overflow"))?;
         self.output.write_i32(count)?;
         for generation in &self.summary.generations {
             self.output.write_i32(generation.export_count)?;
@@ -181,7 +246,10 @@ impl<W: PackageSummaryOutput> PackageSummaryOps for WriteSummary<'_, W> {
 }
 
 /// Writes a package summary through the shared field traversal.
-pub fn write_owned_summary<W: PackageSummaryOutput>(output: &mut W, summary: &PackageSummary) -> Result<(), W::Error> {
+pub fn write_owned_summary<W: PackageSummaryOutput>(
+    output: &mut W,
+    summary: &PackageSummary,
+) -> Result<(), W::Error> {
     walk_package_summary(&mut WriteSummary { output, summary })
 }
 /// Native leaves retain typed archive operations, allocator pairing and errors.
@@ -220,11 +288,7 @@ unsafe fn replace_generations(
     // records have no destructor effects, including after a partial load.
     unsafe {
         let allocator = svc.arrays.read_unaligned();
-        let mut replacement = TArrayRaw {
-            data: ptr::null_mut(),
-            num: 0,
-            max: 0,
-        };
+        let mut replacement = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
         let replacement_slots = array_slots(&raw mut replacement);
         array_storage::set_exact(
             replacement_slots,
@@ -259,20 +323,8 @@ unsafe fn set_legacy_generation(
     unsafe {
         let slots = array_slots(addr_of_mut!((*summary).generations));
         let allocator = svc.arrays.read_unaligned();
-        array_storage::empty(
-            slots,
-            1,
-            size_of::<FGenerationInfo>() as i32,
-            svc.array_tag,
-            allocator,
-        )?;
-        array_storage::add(
-            slots,
-            1,
-            size_of::<FGenerationInfo>() as i32,
-            svc.array_tag,
-            allocator,
-        )?;
+        array_storage::empty(slots, 1, size_of::<FGenerationInfo>() as i32, svc.array_tag, allocator)?;
+        array_storage::add(slots, 1, size_of::<FGenerationInfo>() as i32, svc.array_tag, allocator)?;
         slots.data.read_unaligned().cast::<FGenerationInfo>().write(FGenerationInfo {
             export_count: addr_of!((*summary).export_count).read(),
             name_count: addr_of!((*summary).name_count).read(),
@@ -299,10 +351,7 @@ pub unsafe fn serialize_generation(
     // SAFETY: Only raw addresses of possibly uninitialized scalar fields cross
     // the typed leaves; no Rust reference to the generation is constructed.
     unsafe {
-        for value in [
-            addr_of_mut!((*generation).export_count),
-            addr_of_mut!((*generation).name_count),
-        ] {
+        for value in [addr_of_mut!((*generation).export_count), addr_of_mut!((*generation).name_count)] {
             let status = (svc.archive_serialize_int)(ar, value);
             if status != 0 {
                 return status;
@@ -382,7 +431,9 @@ impl PackageSummaryOps for LegacySummaryOps<'_> {
         let status = unsafe { (self.svc.archive_serialize_dword)(self.ar, value) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
-    fn version(&self) -> u16 { unsafe { addr_of!((*self.summary).file_version).read() as u32 as u16 } }
+    fn version(&self) -> u16 {
+        unsafe { addr_of!((*self.summary).file_version).read() as u32 as u16 }
+    }
     fn prepare_modern_generations(&mut self) -> Result<(), i32> {
         self.generation_count = unsafe { addr_of!((*self.summary).generations.num).read_unaligned() };
         Ok(())
@@ -395,19 +446,26 @@ impl PackageSummaryOps for LegacySummaryOps<'_> {
     fn modern_generations(&mut self) -> Result<(), i32> {
         let mut count = self.generation_count;
         let status = unsafe { (self.svc.archive_serialize_int)(self.ar, &raw mut count) };
-        if status != 0 { return Err(status); }
+        if status != 0 {
+            return Err(status);
+        }
         if unsafe { (self.svc.archive_is_loading)(self.ar) } != 0 {
-            unsafe { replace_generations(addr_of_mut!((*self.summary).generations), count, self.svc) }
-                ?;
+            unsafe { replace_generations(addr_of_mut!((*self.summary).generations), count, self.svc) }?;
         }
         for index in 0..count {
             let length = unsafe { addr_of!((*self.summary).generations.num).read_unaligned() };
-            if index >= length { return Err(1); }
+            if index >= length {
+                return Err(1);
+            }
             let data = unsafe { addr_of!((*self.summary).generations.data).read_unaligned() };
-            if data.is_null() { return Err(1); }
+            if data.is_null() {
+                return Err(1);
+            }
             let record = unsafe { data.cast::<FGenerationInfo>().add(index as usize).cast() };
             let status = unsafe { serialize_generation(self.ar, record, self.svc) };
-            if status != 0 { return Err(status); }
+            if status != 0 {
+                return Err(status);
+            }
         }
         Ok(())
     }
@@ -415,19 +473,31 @@ impl PackageSummaryOps for LegacySummaryOps<'_> {
         let mut heritage_count = 0;
         let mut heritage_offset = 0;
         let status = unsafe { (self.svc.archive_serialize_int)(self.ar, &raw mut heritage_count) };
-        if status != 0 { return Err(status); }
+        if status != 0 {
+            return Err(status);
+        }
         let status = unsafe { (self.svc.archive_serialize_int)(self.ar, &raw mut heritage_offset) };
-        if status != 0 { return Err(status); }
+        if status != 0 {
+            return Err(status);
+        }
         let mut saved = 0;
         let status = unsafe { (self.svc.archive_tell)(self.ar, &raw mut saved) };
-        if status != 0 { return Err(status); }
+        if status != 0 {
+            return Err(status);
+        }
         if heritage_count != 0 {
             let status = unsafe { (self.svc.archive_seek)(self.ar, heritage_offset) };
-            if status != 0 { return Err(status); }
-            for _ in 0..heritage_count { self.guid()?; }
+            if status != 0 {
+                return Err(status);
+            }
+            for _ in 0..heritage_count {
+                self.guid()?;
+            }
         }
         let status = unsafe { (self.svc.archive_seek)(self.ar, saved) };
-        if status != 0 { return Err(status); }
+        if status != 0 {
+            return Err(status);
+        }
         if unsafe { (self.svc.archive_is_loading)(self.ar) } != 0 {
             unsafe { set_legacy_generation(self.summary, self.svc) }?;
         }
@@ -440,12 +510,17 @@ impl PackageSummaryOps for LegacySummaryOps<'_> {
 /// # Safety
 /// The archive and canonical summary remain valid; callbacks may reenter. The
 /// adapter retains no field reference across archive operations.
-pub unsafe fn serialize(ar: *mut c_void, summary: *mut c_void, svc: &Hp2PackageSummaryArchiveServices) -> i32 {
-    if ar.is_null() || summary.is_null() { return 1; }
+pub unsafe fn serialize(
+    ar: *mut c_void,
+    summary: *mut c_void,
+    svc: &Hp2PackageSummaryArchiveServices,
+) -> i32 {
+    if ar.is_null() || summary.is_null() {
+        return 1;
+    }
     let mut ops = LegacySummaryOps { ar, summary: summary.cast(), svc, generation_count: 0 };
     walk_package_summary(&mut ops).err().unwrap_or(0)
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -491,11 +566,7 @@ mod tests {
         0
     }
 
-    unsafe extern "C" fn checked_size(
-        _context: *mut c_void,
-        bytes: usize,
-        output: *mut i32,
-    ) -> i32 {
+    unsafe extern "C" fn checked_size(_context: *mut c_void, bytes: usize, output: *mut i32) -> i32 {
         if bytes > i32::MAX as usize {
             return 17;
         }
@@ -543,15 +614,22 @@ mod tests {
             // SAFETY: The fixture uses the same raw header/allocator contract
             // as the native owner, then initializes every save-input record.
             unsafe {
-                assert!(replace_generations(
-                    addr_of_mut!(summary.value.generations),
-                    generations.len() as i32,
-                    &services,
-                ).is_ok());
+                assert!(
+                    replace_generations(
+                        addr_of_mut!(summary.value.generations),
+                        generations.len() as i32,
+                        &services,
+                    )
+                    .is_ok()
+                );
                 for (index, &(export_count, name_count)) in generations.iter().enumerate() {
-                    summary.value.generations.data.cast::<FGenerationInfo>().add(index).write(
-                        FGenerationInfo { export_count, name_count },
-                    );
+                    summary
+                        .value
+                        .generations
+                        .data
+                        .cast::<FGenerationInfo>()
+                        .add(index)
+                        .write(FGenerationInfo { export_count, name_count });
                 }
             }
             summary
@@ -568,11 +646,14 @@ mod tests {
         }
 
         fn generations(&self) -> Vec<(i32, i32)> {
-            (0..self.value.generations.num as usize).map(|index| {
-                // SAFETY: Called only for completely initialized records.
-                let value = unsafe { self.value.generations.data.cast::<FGenerationInfo>().add(index).read() };
-                (value.export_count, value.name_count)
-            }).collect()
+            (0..self.value.generations.num as usize)
+                .map(|index| {
+                    // SAFETY: Called only for completely initialized records.
+                    let value =
+                        unsafe { self.value.generations.data.cast::<FGenerationInfo>().add(index).read() };
+                    (value.export_count, value.name_count)
+                })
+                .collect()
         }
     }
 
@@ -581,7 +662,8 @@ mod tests {
             // SAFETY: Trivial generation destruction does not read scalar
             // fields, even when an archive failure left some uninitialized.
             unsafe {
-                let _ = array_storage::release(array_slots(addr_of_mut!(self.value.generations)), self.arrays);
+                let _ =
+                    array_storage::release(array_slots(addr_of_mut!(self.value.generations)), self.arrays);
                 // All synchronous callbacks are finished before reclaiming it.
                 drop(Box::from_raw(self.allocator));
             }
@@ -607,9 +689,8 @@ mod tests {
         unsafe {
             let ar = &mut *ar.cast::<Archive>();
             if ar.position >= 56 && !ar.observe_summary.is_null() {
-                ar.observed_generation_count = Some(
-                    addr_of!((*ar.observe_summary).generations.num).read_unaligned(),
-                );
+                ar.observed_generation_count =
+                    Some(addr_of!((*ar.observe_summary).generations.num).read_unaligned());
                 addr_of_mut!((*ar.observe_summary).package_flags).write(0xfeed_beef);
             }
             let end = ar.position + size;
@@ -700,9 +781,16 @@ mod tests {
         let mut guid = [0x0102_0304u32, 0x0506_0708, 0x090a_0b0c, 0x0d0e_0f10];
         let expected = guid.iter().flat_map(|word| word.to_ne_bytes()).collect::<Vec<_>>();
         let mut archive = Archive::default();
-        assert_eq!(unsafe {
-            super::serialize_guid((&raw mut archive).cast(), guid.as_mut_ptr().cast(), &services(ptr::null()))
-        }, 0);
+        assert_eq!(
+            unsafe {
+                super::serialize_guid(
+                    (&raw mut archive).cast(),
+                    guid.as_mut_ptr().cast(),
+                    &services(ptr::null()),
+                )
+            },
+            0
+        );
         assert_eq!(archive.bytes, expected);
     }
 
@@ -715,9 +803,16 @@ mod tests {
             ..Archive::default()
         };
         let mut guid = MaybeUninit::<[u32; 4]>::uninit();
-        assert_eq!(unsafe {
-            super::serialize_guid((&raw mut archive).cast(), guid.as_mut_ptr().cast(), &services(ptr::null()))
-        }, 0);
+        assert_eq!(
+            unsafe {
+                super::serialize_guid(
+                    (&raw mut archive).cast(),
+                    guid.as_mut_ptr().cast(),
+                    &services(ptr::null()),
+                )
+            },
+            0
+        );
         assert_eq!(unsafe { guid.assume_init() }, expected);
         assert_eq!(archive.position, 16);
     }
@@ -730,9 +825,16 @@ mod tests {
             bytes: [37i32, 19].into_iter().flat_map(i32::to_ne_bytes).collect(),
             ..Archive::default()
         };
-        assert_eq!(unsafe {
-            serialize_generation((&raw mut archive).cast(), generation.as_mut_ptr().cast(), &services(ptr::null()))
-        }, 0);
+        assert_eq!(
+            unsafe {
+                serialize_generation(
+                    (&raw mut archive).cast(),
+                    generation.as_mut_ptr().cast(),
+                    &services(ptr::null()),
+                )
+            },
+            0
+        );
         let generation = unsafe { generation.assume_init() };
         assert_eq!((generation.export_count, generation.name_count), (37, 19));
         assert_eq!(archive.position, 8);
@@ -744,10 +846,8 @@ mod tests {
         let mut source = Summary::new((7 << 16) | 68, &[(5, 3), (8, 6)]);
         let mut saving = Archive::default();
         assert_eq!(source.serialize(&mut saving), 0);
-        let expected_words = [
-            0x9e2a_83c1, (7 << 16) | 68, 0x1234_5678, 3, 64, 5, 96, 2, 128,
-            11, 22, 33, 44, 2, 5, 3, 8, 6,
-        ];
+        let expected_words =
+            [0x9e2a_83c1, (7 << 16) | 68, 0x1234_5678, 3, 64, 5, 96, 2, 128, 11, 22, 33, 44, 2, 5, 3, 8, 6];
         assert_eq!(saving.bytes, expected_words.into_iter().flat_map(u32::to_ne_bytes).collect::<Vec<_>>());
 
         let mut loaded = Summary::new(0, &[(99, 88)]);
@@ -766,17 +866,11 @@ mod tests {
         let mut loaded = Summary::new(0, &[]);
         let services = loaded.services();
         let summary = &raw mut loaded.value;
-        let mut loading = Archive {
-            loading: true,
-            bytes: modern_bytes(),
-            observe_summary: summary,
-            ..Archive::default()
-        };
+        let mut loading =
+            Archive { loading: true, bytes: modern_bytes(), observe_summary: summary, ..Archive::default() };
         // SAFETY: The observer and owner use the same raw summary pointer,
         // without creating a competing whole-summary borrow during reentry.
-        assert_eq!(unsafe {
-            serialize((&raw mut loading).cast(), summary.cast(), &services)
-        }, 0);
+        assert_eq!(unsafe { serialize((&raw mut loading).cast(), summary.cast(), &services) }, 0);
         assert_eq!(loading.observed_generation_count, Some(2));
         assert_eq!(loaded.value.package_flags, 0xfeed_beef);
         assert_eq!(loaded.generations(), [(5, 3), (8, 6)]);
@@ -917,12 +1011,8 @@ mod tests {
     #[test]
     fn legacy_tell_error_stops_before_seek_guid_reads_or_generation_replacement() {
         let mut loaded = Summary::new(0, &[(99, 88)]);
-        let mut loading = Archive {
-            loading: true,
-            bytes: legacy_bytes(),
-            tell_status: 23,
-            ..Archive::default()
-        };
+        let mut loading =
+            Archive { loading: true, bytes: legacy_bytes(), tell_status: 23, ..Archive::default() };
         assert_eq!(loaded.serialize(&mut loading), 23);
         assert_eq!(loading.position, 44);
         assert_eq!(loading.seek_count, 0);
@@ -933,12 +1023,8 @@ mod tests {
     #[test]
     fn legacy_negative_tell_position_is_passed_to_restore_seek_not_used_as_status() {
         let mut loaded = Summary::new(0, &[(99, 88)]);
-        let mut loading = Archive {
-            loading: true,
-            bytes: legacy_bytes(),
-            tell_position: Some(-7),
-            ..Archive::default()
-        };
+        let mut loading =
+            Archive { loading: true, bytes: legacy_bytes(), tell_position: Some(-7), ..Archive::default() };
         assert_eq!(loaded.serialize(&mut loading), 19);
         assert_eq!(loading.position, 160);
         assert_eq!(loading.seek_count, 2);

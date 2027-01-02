@@ -3,18 +3,22 @@
 //! The secondary-base vtable words are inert zero-initialized storage in Rust-owned
 //! objects; no Rust record is given a C++ vtable or dispatched through C++.
 
-use hp2_abi::engine::generated::{FArchive, FName, UField, ULinker, UObject, UProperty, UState, TArrayRaw};
+use hp2_abi::engine::generated::{FArchive, FName, TArrayRaw, UField, ULinker, UObject, UProperty, UState};
 use std::ffi::c_void;
 
 /// ABI storage of the secondary `FExec` base subobject (measured 8-byte vptr slot).
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct FExecRaw { pub inert_vptr: *mut c_void }
+pub struct FExecRaw {
+    pub inert_vptr: *mut c_void,
+}
 
 /// ABI storage of the secondary `FOutputDevice` base subobject.
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct FOutputDeviceRaw { pub inert_vptr: *mut c_void }
+pub struct FOutputDeviceRaw {
+    pub inert_vptr: *mut c_void,
+}
 
 /// Native `UPackage` record from `UnCorObj.h`.
 #[repr(C)]
@@ -29,12 +33,18 @@ pub struct PackageRecord {
 /// Native `USubsystem` record from `UnCorObj.h`.
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct SubsystemRecord { pub base: UObject, pub exec: FExecRaw }
+pub struct SubsystemRecord {
+    pub base: UObject,
+    pub exec: FExecRaw,
+}
 
 /// Native `ULanguage` record from `UnCorObj.h`.
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct LanguageRecord { pub base: UObject, pub super_language: *mut LanguageRecord }
+pub struct LanguageRecord {
+    pub base: UObject,
+    pub super_language: *mut LanguageRecord,
+}
 
 /// Native `UTextBuffer` record from `UnCorObj.h`.
 #[repr(C)]
@@ -92,17 +102,26 @@ pub struct ExporterRecord {
 /// Native `UTextBufferFactory` adds no fields to `UFactory`.
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct TextBufferFactoryRecord { pub base: FactoryRecord }
+pub struct TextBufferFactoryRecord {
+    pub base: FactoryRecord,
+}
 
 /// Native `UConst` record from `UnClass.h`.
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct ConstRecord { pub base: UField, pub value: TArrayRaw }
+pub struct ConstRecord {
+    pub base: UField,
+    pub value: TArrayRaw,
+}
 
 /// Native `UMapProperty` record from `UnType.h`.
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct MapPropertyRecord { pub base: UProperty, pub key: *mut UProperty, pub value: *mut UProperty }
+pub struct MapPropertyRecord {
+    pub base: UProperty,
+    pub key: *mut UProperty,
+    pub value: *mut UProperty,
+}
 /// Native `TMapBase` storage header; pair elements remain owned by the map kernel.
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -188,7 +207,11 @@ pub struct ClassRecord {
 /// Native `FClassRepArray` field sequence used in `UClass`.
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct ClassRepArrayRaw { pub data: *mut c_void, pub num: i32, pub max: i32 }
+pub struct ClassRepArrayRaw {
+    pub data: *mut c_void,
+    pub num: i32,
+    pub max: i32,
+}
 
 // Measured from the native Core class declarations for the macOS arm64 ABI.
 const _: () = {
@@ -215,4 +238,3 @@ const _: () = {
     assert!(std::mem::offset_of!(LinkerSaveRecord, saver) == 288);
     assert!(std::mem::offset_of!(CommandletRecord, commandlet_bits) == 648);
 };
-

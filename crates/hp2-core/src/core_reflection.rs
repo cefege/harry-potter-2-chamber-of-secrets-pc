@@ -52,13 +52,14 @@ impl CoreAccess<'_> {
     /// # Safety
     /// Object, function and initialized reflected parameters remain valid through reentry.
     pub unsafe fn process_remote_function(
-        self, object: *mut UObject, function: *mut UFunction, parameters: *mut c_void,
+        self,
+        object: *mut UObject,
+        function: *mut UFunction,
+        parameters: *mut c_void,
     ) -> RuntimeResult<bool> {
         let ops = unsafe { self.class_ops(object)? };
         unsafe { (ops.process_remote_function)(self, object, function, parameters) }
     }
-
-
 
     /// # Safety
     /// The object and its class are live canonical records.
@@ -86,8 +87,12 @@ impl CoreAccess<'_> {
     }
 
     unsafe fn lookup_resolved_object(
-        self, class: *mut UClass, outer: *mut UObject, name: i32,
-        exact_class: bool, any_package: bool,
+        self,
+        class: *mut UClass,
+        outer: *mut UObject,
+        name: i32,
+        exact_class: bool,
+        any_package: bool,
     ) -> *mut UObject {
         let ops = DirectLookup { access: self, class, exact_class };
         match crate::package_flow::lookup_object_with(&ops, name as usize, outer as usize, any_package) {
@@ -102,13 +107,20 @@ impl CoreAccess<'_> {
     /// # Safety
     /// `class` is null or a live class in this owner.
     pub(crate) unsafe fn find_object_text(
-        self, class: *mut UClass, name: &[u32],
+        self,
+        class: *mut UClass,
+        name: &[u32],
     ) -> RuntimeResult<*mut UObject> {
         let mut resolver = DirectNameResolution {
-            access: self, original: name.split(|unit| *unit == 0).next().unwrap_or_default(),
-            configured: None, offset: 0, outer: ptr::null_mut(),
+            access: self,
+            original: name.split(|unit| *unit == 0).next().unwrap_or_default(),
+            configured: None,
+            offset: 0,
+            outer: ptr::null_mut(),
         };
-        if !crate::package_flow::resolve_name_with(&mut resolver)? { return Ok(ptr::null_mut()); }
+        if !crate::package_flow::resolve_name_with(&mut resolver)? {
+            return Ok(ptr::null_mut());
+        }
         let name = self.find_name(resolver.text())?;
         Ok(unsafe { self.lookup_resolved_object(class, resolver.outer, name, false, true) })
     }
@@ -156,17 +168,17 @@ impl CoreAccess<'_> {
     ///
     /// # Safety
     /// `object` and its class/property metadata remain live for the synchronous call.
-    pub unsafe fn export_property_text(
-        self,
-        object: *mut UObject,
-        name: &[u32],
-    ) -> RuntimeResult<Vec<u32>> {
-        if object.is_null() { return Err(RuntimeError::new("Null property export object")); }
+    pub unsafe fn export_property_text(self, object: *mut UObject, name: &[u32]) -> RuntimeResult<Vec<u32>> {
+        if object.is_null() {
+            return Err(RuntimeError::new("Null property export object"));
+        }
         let name = self.intern(name, crate::name_owner::FindName::Find)?;
         let property_class = self.native_class("Core.Property")?;
         let class = unsafe { (*object).class.cast::<UStruct>() };
         let property = unsafe { self.find_field(class, name, property_class) }.cast::<UProperty>();
-        if property.is_null() { return Err(RuntimeError::new("Reflected property was not found")); }
+        if property.is_null() {
+            return Err(RuntimeError::new("Reflected property was not found"));
+        }
         unsafe { self.property_export_text(property, object, ptr::null_mut(), 0) }
     }
 
@@ -175,8 +187,11 @@ impl CoreAccess<'_> {
     /// # Safety
     /// Property and object/default storage must be live and match the reflected layout.
     pub unsafe fn property_export_text_full(
-        self, property: *mut UProperty, object: *mut UObject,
-        default_object: *mut UObject, flags: u32,
+        self,
+        property: *mut UProperty,
+        object: *mut UObject,
+        default_object: *mut UObject,
+        flags: u32,
     ) -> RuntimeResult<Vec<u32>> {
         unsafe { self.property_export_text(property, object, default_object, flags) }
     }
@@ -186,15 +201,23 @@ impl CoreAccess<'_> {
     /// # Safety
     /// Property and object/default storage must be live and match the reflected layout.
     pub unsafe fn property_export_text_indexed(
-        self, property: *mut UProperty, object: *mut UObject,
-        default_object: *mut UObject, index: i32, flags: u32,
+        self,
+        property: *mut UProperty,
+        object: *mut UObject,
+        default_object: *mut UObject,
+        index: i32,
+        flags: u32,
     ) -> RuntimeResult<Vec<u32>> {
         let value = unsafe { self.property_address(object, property)? };
-        let default = if default_object.is_null() { ptr::null_mut() } else {
+        let default = if default_object.is_null() {
+            ptr::null_mut()
+        } else {
             unsafe { self.property_address(default_object, property)? }
         };
         let mut output = Vec::new();
-        unsafe { self.property_export_text_index(property, value, default, index, flags, &mut output)?; }
+        unsafe {
+            self.property_export_text_index(property, value, default, index, flags, &mut output)?;
+        }
         Ok(output)
     }
 
@@ -221,12 +244,18 @@ impl CoreAccess<'_> {
         result: *mut c_void,
     ) -> RuntimeResult<()> {
         self.require_script_execution()?;
-        unsafe { self.verify_script_node_profile(function.cast())?; }
-        unsafe { crate::core_vm::redirect_script_function(self, object, function)?; }
+        unsafe {
+            self.verify_script_node_profile(function.cast())?;
+        }
+        unsafe {
+            crate::core_vm::redirect_script_function(self, object, function)?;
+        }
         let ops = unsafe { self.class_ops(object)? };
-        unsafe { self.with_initialized_script_argument_roots(object, function, parameters.cast(), result, || {
-            (ops.execute_event)(self, object, function, parameters, result)
-        }) }
+        unsafe {
+            self.with_initialized_script_argument_roots(object, function, parameters.cast(), result, || {
+                (ops.execute_event)(self, object, function, parameters, result)
+            })
+        }
     }
 
     /// Executes a reflected event by name through the object's canonical class operation.
@@ -239,11 +268,7 @@ impl CoreAccess<'_> {
     /// # Safety
     /// `object` is a live canonical object and remains live through synchronous
     /// event execution; event handlers may reenter Core.
-    pub unsafe fn execute_named_event(
-        self,
-        object: *mut UObject,
-        event: &str,
-    ) -> RuntimeResult<bool> {
+    pub unsafe fn execute_named_event(self, object: *mut UObject, event: &str) -> RuntimeResult<bool> {
         if object.is_null() {
             return Err(RuntimeError::new("Cannot execute an event on a null object"));
         }
@@ -253,7 +278,9 @@ impl CoreAccess<'_> {
         if function.is_null() {
             return Ok(false);
         }
-        unsafe { self.execute_event(object, function, ptr::null_mut(), ptr::null_mut())?; }
+        unsafe {
+            self.execute_event(object, function, ptr::null_mut(), ptr::null_mut())?;
+        }
         Ok(true)
     }
 
@@ -286,25 +313,14 @@ impl CoreAccess<'_> {
     ) -> RuntimeResult<*mut UFunction> {
         let function_class = self.native_class("Function")?;
         let frame = unsafe { ptr::addr_of!((*object).state_frame).read().cast::<FStateFrame>() };
-        let state = if frame.is_null() {
-            0
-        } else {
-            unsafe { ptr::addr_of!((*frame).state_node).read() as usize }
-        };
+        let state =
+            if frame.is_null() { 0 } else { unsafe { ptr::addr_of!((*frame).state_node).read() as usize } };
         let class = unsafe { ptr::addr_of!((*object).class).read() as usize };
-        let field = crate::object_instance::find_state_first(
-            name,
-            global,
-            state,
-            class,
-            |structure, name| {
-                Ok(unsafe {
-                    self.find_field(structure as *mut UStruct, name, function_class) as usize
-                })
-            },
-        )?;
+        let field =
+            crate::object_instance::find_state_first(name, global, state, class, |structure, name| {
+                Ok(unsafe { self.find_field(structure as *mut UStruct, name, function_class) as usize })
+            })?;
         Ok(field as *mut UFunction)
-
     }
 
     /// Imports console-command text into reflected parameter storage using Core's property grammar.
@@ -358,7 +374,12 @@ impl CoreAccess<'_> {
     ) -> RuntimeResult<bool> {
         unsafe {
             crate::object_instance::execute_core_console_with(
-                self, object, executor, command, output, process_event,
+                self,
+                object,
+                executor,
+                command,
+                output,
+                process_event,
             )
         }
     }
@@ -376,7 +397,9 @@ impl CoreAccess<'_> {
     /// must remain live through the operation. The caller must invoke this only
     /// when the native execution-initialization lifecycle requires it.
     pub unsafe fn initialize_execution(self, object: *mut UObject) -> RuntimeResult<()> {
-        if object.is_null() { return Err(RuntimeError::new("Cannot initialize a null object")); }
+        if object.is_null() {
+            return Err(RuntimeError::new("Cannot initialize a null object"));
+        }
         if !self.contains_object(object) {
             return Err(RuntimeError::new("Object does not belong to this owner"));
         }
@@ -391,7 +414,9 @@ impl CoreAccess<'_> {
     /// `object` must be a live canonical allocation in this owner, and it and its class must
     /// stay live while post-load callbacks (which may reenter the owner) run.
     pub unsafe fn conditional_post_load(self, object: *mut UObject) -> RuntimeResult<()> {
-        unsafe { self.verify_script_object_profile(object)?; }
+        unsafe {
+            self.verify_script_object_profile(object)?;
+        }
         object_lifecycle::conditional_post_load_with(object.cast(), &DirectLifecycle(self))
     }
 
@@ -404,7 +429,9 @@ impl CoreAccess<'_> {
     /// `object` is a live canonical allocation in this owner. Its fields must not
     /// be accessed after teardown, even though its identity remains published.
     pub unsafe fn conditional_destroy(self, object: *mut UObject) -> RuntimeResult<bool> {
-        if object.is_null() { return Err(RuntimeError::new("Cannot destroy a null object")); }
+        if object.is_null() {
+            return Err(RuntimeError::new("Cannot destroy a null object"));
+        }
         // SAFETY: the caller supplies a live allocation; compare its identity
         // before dispatch so a different owner's class/storage is never used.
         let index = unsafe { (*object).index };
@@ -417,7 +444,9 @@ impl CoreAccess<'_> {
             (*self.storage()).needs_teardown(index)
                 && (*object).object_flags & object_lifecycle::RF_DESTROYED == 0
         };
-        unsafe { self.destroy_slot(index)?; }
+        unsafe {
+            self.destroy_slot(index)?;
+        }
         Ok(called)
     }
 
@@ -432,7 +461,9 @@ impl CoreAccess<'_> {
     /// or caller that will subsequently access it. No surviving reference may
     /// be dereferenced after release.
     pub unsafe fn delete_object(self, object: *mut UObject) -> RuntimeResult<()> {
-        if object.is_null() { return Ok(()); }
+        if object.is_null() {
+            return Ok(());
+        }
         // SAFETY: the caller supplies a live owned allocation.
         let index = unsafe { (*object).index };
         if self.object_at(index) != object {
@@ -490,7 +521,8 @@ impl LifecycleOps for DirectLifecycle<'_> {
             "Failed to route Destroy"
         } else {
             "Failed to route PostLoad"
-        }).with_utf32_context(text))
+        })
+        .with_utf32_context(text))
     }
 }
 
@@ -513,7 +545,9 @@ impl crate::package_flow::ObjectLookupOps for DirectLookup<'_> {
     type Error = std::convert::Infallible;
     fn hash_head(&self, name: usize, outer: usize) -> Result<usize, Self::Error> {
         let outer_index = if outer == 0 { 0 } else { unsafe { (*(outer as *const UObject)).index } };
-        Ok(unsafe { (*self.access.storage()).hash_head(object_storage::hash_bucket(name as i32, outer_index)) as usize })
+        Ok(unsafe {
+            (*self.access.storage()).hash_head(object_storage::hash_bucket(name as i32, outer_index)) as usize
+        })
     }
     fn name(&self, object: usize) -> Result<usize, Self::Error> {
         Ok(unsafe { i32::from_ne_bytes((*(object as *const UObject)).name) as usize })
@@ -522,28 +556,38 @@ impl crate::package_flow::ObjectLookupOps for DirectLookup<'_> {
         Ok(unsafe { (*(object as *const UObject)).outer as usize })
     }
     fn matches_class(&self, object: usize) -> Result<bool, Self::Error> {
-        Ok(self.class.is_null() || unsafe {
-            if self.exact_class { (*(object as *const UObject)).class == self.class.cast() }
-            else { object_model::is_a(object as *const c_void, self.class.cast()) }
-        })
+        Ok(self.class.is_null()
+            || unsafe {
+                if self.exact_class {
+                    (*(object as *const UObject)).class == self.class.cast()
+                } else {
+                    object_model::is_a(object as *const c_void, self.class.cast())
+                }
+            })
     }
     fn next(&self, object: usize) -> Result<usize, Self::Error> {
         Ok(unsafe { (*(object as *const UObject)).hash_next as usize })
     }
-    fn count(&self) -> Result<usize, Self::Error> { Ok(self.access.object_count() as usize) }
-    fn at(&self, index: usize) -> Result<usize, Self::Error> { Ok(self.access.object_at(index as i32) as usize) }
+    fn count(&self) -> Result<usize, Self::Error> {
+        Ok(self.access.object_count() as usize)
+    }
+    fn at(&self, index: usize) -> Result<usize, Self::Error> {
+        Ok(self.access.object_at(index as i32) as usize)
+    }
 }
 
 /// Resolves ini:/usr: through the same policy as object lookup, without looking
 /// up a class early and bypassing its required package exports/defaults.
 pub(crate) fn resolve_configured_load_name<'text>(
-    access: CoreAccess<'_>, name: &'text [u32],
+    access: CoreAccess<'_>,
+    name: &'text [u32],
 ) -> RuntimeResult<Option<std::borrow::Cow<'text, [u32]>>> {
     let original = name.split(|unit| *unit == 0).next().unwrap_or_default();
-    let mut resolver = DirectNameResolution {
-        access, original, configured: None, offset: 0, outer: ptr::null_mut(),
-    };
-    if !crate::package_flow::resolve_config_name_with(&mut resolver)? { return Ok(None); }
+    let mut resolver =
+        DirectNameResolution { access, original, configured: None, offset: 0, outer: ptr::null_mut() };
+    if !crate::package_flow::resolve_config_name_with(&mut resolver)? {
+        return Ok(None);
+    }
     Ok(Some(match resolver.configured {
         Some(text) => std::borrow::Cow::Owned(text),
         None => std::borrow::Cow::Borrowed(original),
@@ -559,48 +603,85 @@ struct DirectNameResolution<'a, 'text> {
 }
 
 impl DirectNameResolution<'_, '_> {
-    fn text(&self) -> &[u32] { &self.configured.as_deref().unwrap_or(self.original)[self.offset..] }
+    fn text(&self) -> &[u32] {
+        &self.configured.as_deref().unwrap_or(self.original)[self.offset..]
+    }
 }
 
 impl crate::package_flow::NameResolutionOps for DirectNameResolution<'_, '_> {
     type Error = RuntimeError;
     fn config_prefix(&mut self) -> RuntimeResult<Option<bool>> {
         let text = self.text();
-        let prefix = |word: &[u8]| text.len() >= word.len() && text.iter().zip(word).all(|(&unit, &byte)| {
-            unit <= 127 && (unit as u8).eq_ignore_ascii_case(&byte)
-        });
-        Ok(if prefix(b"ini:") { Some(true) } else if prefix(b"usr:") { Some(false) } else { None })
+        let prefix = |word: &[u8]| {
+            text.len() >= word.len()
+                && text
+                    .iter()
+                    .zip(word)
+                    .all(|(&unit, &byte)| unit <= 127 && (unit as u8).eq_ignore_ascii_case(&byte))
+        };
+        Ok(if prefix(b"ini:") {
+            Some(true)
+        } else if prefix(b"usr:") {
+            Some(false)
+        } else {
+            None
+        })
     }
-    fn name_length(&mut self) -> RuntimeResult<usize> { Ok(self.text().len()) }
-    fn has_separator(&mut self) -> RuntimeResult<bool> { Ok(self.text().contains(&u32::from('.'))) }
+    fn name_length(&mut self) -> RuntimeResult<usize> {
+        Ok(self.text().len())
+    }
+    fn has_separator(&mut self) -> RuntimeResult<bool> {
+        Ok(self.text().contains(&u32::from('.')))
+    }
     fn resolve_config(&mut self, system: bool) -> RuntimeResult<bool> {
         let text = &self.text()[4..];
-        let separator = text.iter().rposition(|unit| *unit == u32::from('.'))
+        let separator = text
+            .iter()
+            .rposition(|unit| *unit == u32::from('.'))
             .ok_or_else(|| RuntimeError::new("Configuration object name has no key"))?;
         let filename = if system { &[83, 121, 115, 116, 101, 109][..] } else { &[85, 115, 101, 114][..] };
-        let configured = unsafe { &mut *self.access.config_storage() }
-            .get(Some(filename), &text[..separator], &text[separator + 1..])?;
-        let Some(mut configured) = configured else { return Ok(false); };
+        let configured = unsafe { &mut *self.access.config_storage() }.get(
+            Some(filename),
+            &text[..separator],
+            &text[separator + 1..],
+        )?;
+        let Some(mut configured) = configured else {
+            return Ok(false);
+        };
         // Native ConfigGet writes into appStaticString1024.
         configured.truncate(1023);
-        if let Some(end) = configured.iter().position(|unit| *unit == 0) { configured.truncate(end); }
+        if let Some(end) = configured.iter().position(|unit| *unit == 0) {
+            configured.truncate(end);
+        }
         self.configured = Some(configured);
         self.offset = 0;
         Ok(true)
     }
-    fn partial_fits(&mut self) -> RuntimeResult<bool> { Ok(self.text().len() < 1024) }
+    fn partial_fits(&mut self) -> RuntimeResult<bool> {
+        Ok(self.text().len() < 1024)
+    }
     fn resolve_outer(&mut self) -> RuntimeResult<Option<usize>> {
-        let separator = self.text().iter().position(|unit| *unit == u32::from('.'))
+        let separator = self
+            .text()
+            .iter()
+            .position(|unit| *unit == u32::from('.'))
             .ok_or_else(|| RuntimeError::new("Object path has no separator"))?;
         let name = self.access.find_name(&self.text()[..separator])?;
         let package_class = self.access.native_class("Package")?;
         let mut outer = unsafe { self.access.find_object(package_class, self.outer, name, false) };
-        if outer.is_null() { outer = unsafe { self.access.find_object(ptr::null_mut(), self.outer, name, false) }; }
+        if outer.is_null() {
+            outer = unsafe { self.access.find_object(ptr::null_mut(), self.outer, name, false) };
+        }
         Ok((!outer.is_null()).then_some(outer as usize))
     }
-    fn publish_outer(&mut self, outer: usize) { self.outer = outer as *mut UObject; }
+    fn publish_outer(&mut self, outer: usize) {
+        self.outer = outer as *mut UObject;
+    }
     fn advance_name(&mut self) -> RuntimeResult<()> {
-        let separator = self.text().iter().position(|unit| *unit == u32::from('.'))
+        let separator = self
+            .text()
+            .iter()
+            .position(|unit| *unit == u32::from('.'))
             .ok_or_else(|| RuntimeError::new("Object path has no separator"))?;
         self.offset += separator + 1;
         Ok(())
@@ -609,13 +690,18 @@ impl crate::package_flow::NameResolutionOps for DirectNameResolution<'_, '_> {
 
 /// Source GetPathName text, shared by canonical VM conversions and trace producers.
 pub(crate) fn object_path_text_with(
-    object: *mut UObject, name_text: &impl Fn(i32) -> RuntimeResult<Vec<u32>>,
+    object: *mut UObject,
+    name_text: &impl Fn(i32) -> RuntimeResult<Vec<u32>>,
 ) -> RuntimeResult<Vec<u32>> {
     let mut output = Vec::new();
-    append_object_path_with(object, &|name, output| {
-        output.extend(name_text(name)?);
-        Ok(())
-    }, &mut output)?;
+    append_object_path_with(
+        object,
+        &|name, output| {
+            output.extend(name_text(name)?);
+            Ok(())
+        },
+        &mut output,
+    )?;
     Ok(output)
 }
 
@@ -629,7 +715,9 @@ fn append_object_path_with(
         name_text: &impl Fn(i32, &mut Vec<u32>) -> RuntimeResult<()>,
         output: &mut Vec<u32>,
     ) -> RuntimeResult<()> {
-        if object.is_null() { return Ok(()); }
+        if object.is_null() {
+            return Ok(());
+        }
         let outer = unsafe { ptr::addr_of!((*object).outer).read() };
         if !outer.is_null() {
             append(outer.cast(), name_text, output)?;
@@ -651,7 +739,9 @@ impl CoreAccess<'_> {
     /// # Safety
     /// A non-null object and its complete outer chain are live in this owner.
     pub unsafe fn write_object_path_text(
-        self, object: *mut UObject, output: &mut Vec<u32>,
+        self,
+        object: *mut UObject,
+        output: &mut Vec<u32>,
     ) -> RuntimeResult<()> {
         output.clear();
         append_object_path_with(object, &|name, output| self.append_name_text(name, output), output)

@@ -336,8 +336,7 @@ const INTRINSIC_SPECS: [FNameEntry; HARDCODED_COUNT] = [
     intrinsic_name(b"Probe62", false),
     intrinsic_name(b"All", false),
 ];
-static INTRINSIC_NAMES: IntrinsicNames =
-    IntrinsicNames(UnsafeCell::new(INTRINSIC_SPECS));
+static INTRINSIC_NAMES: IntrinsicNames = IntrinsicNames(UnsafeCell::new(INTRINSIC_SPECS));
 
 /// Number of intrinsic entries, in the sequential `EName` declaration order.
 pub const fn hardcoded_count() -> i32 {
@@ -348,7 +347,6 @@ pub(crate) fn intrinsic_spec(index: usize) -> Option<FNameEntry> {
     INTRINSIC_SPECS.get(index).copied()
 }
 
-
 /// Stable intrinsic entry storage, available even before `static_init` and after
 /// `static_exit`. Initialization rebuilds indices/hash links, not names or flags.
 ///
@@ -357,13 +355,7 @@ pub(crate) fn intrinsic_spec(index: usize) -> Option<FNameEntry> {
 /// serialized with all name operations. Do not hold Rust references to entries
 /// across mutations or reentrant callbacks; use the returned raw pointer.
 pub unsafe fn hardcoded_entry(index: i32) -> *mut FNameEntry {
-    unsafe {
-        INTRINSIC_NAMES
-            .0
-            .get()
-            .cast::<FNameEntry>()
-            .add(index as usize)
-    }
+    unsafe { INTRINSIC_NAMES.0.get().cast::<FNameEntry>().add(index as usize) }
 }
 
 /// A services call reported a C++ throw (status 1). The C++ side has captured
@@ -498,7 +490,6 @@ pub(crate) unsafe fn find_entry<E>(
     Ok(None)
 }
 
-
 /// Allocates and publishes a name entry using the canonical bucket and slot table.
 ///
 /// The bucket head is captured before allocation, matching legacy allocator reentry.
@@ -545,8 +536,7 @@ pub struct Hp2NameServices {
     /// `debugf(NAME_Exit, "Name subsystem shut down")`.
     pub debugf_exit: unsafe extern "C" fn() -> i32,
     /// `Ar.Logf("Hash: %i names, %i/%i hash bins", ...)`.
-    pub display_hash:
-        unsafe extern "C" fn(ar: *mut c_void, names: i32, used_bins: i32, bins: i32) -> i32,
+    pub display_hash: unsafe extern "C" fn(ar: *mut c_void, names: i32, used_bins: i32, bins: i32) -> i32,
     /// Count of the Rust-owned intrinsic catalog.
     pub hardcoded_count: unsafe extern "C" fn(out: *mut i32) -> i32,
     /// Raw pointer into the same Rust-owned intrinsic catalog.
@@ -600,16 +590,7 @@ impl PublishedNames {
     /// The owner/provider must remain live; text is a terminated TCHAR string.
     pub unsafe fn find(self, text: *const Tchar) -> Result<i32, i32> {
         let mut value = FName { index: 0 };
-        unsafe {
-            ctor(
-                &self.services,
-                self.storage,
-                &raw mut value,
-                text,
-                FNAME_FIND,
-            )
-        }
-        .map_err(|_| 1)?;
+        unsafe { ctor(&self.services, self.storage, &raw mut value, text, FNAME_FIND) }.map_err(|_| 1)?;
         Ok(value.index)
     }
 }
@@ -659,13 +640,7 @@ impl Hp2NameServices {
 
     /// # Safety
     /// `ar` must be a live `FOutputDevice`.
-    pub unsafe fn display_hash(
-        &self,
-        ar: *mut c_void,
-        names: i32,
-        used_bins: i32,
-        bins: i32,
-    ) -> NameResult {
+    pub unsafe fn display_hash(&self, ar: *mut c_void, names: i32, used_bins: i32, bins: i32) -> NameResult {
         // SAFETY: `ar` is the caller's `FArchive&`, valid for the call.
         status(unsafe { (self.display_hash)(ar, names, used_bins, bins) })
     }
@@ -952,11 +927,7 @@ pub unsafe fn static_exit(svc: &Hp2NameServices, storage: *mut NameStorage) -> N
 /// # Safety
 /// `svc` must be the live services table. `ar` must be a live `FOutputDevice`.
 /// `storage` must be live, unmoved and accessed serially, including by reentrant leaves.
-pub unsafe fn display_hash(
-    svc: &Hp2NameServices,
-    storage: *mut NameStorage,
-    ar: *mut c_void,
-) -> NameResult {
+pub unsafe fn display_hash(svc: &Hp2NameServices, storage: *mut NameStorage, ar: *mut c_void) -> NameResult {
     unsafe {
         let bins = NameStorage::bins_ptr(storage);
         let mut used_bins = 0;
@@ -1013,11 +984,7 @@ pub unsafe fn delete_entry(svc: &Hp2NameServices, storage: *mut NameStorage, i: 
 ///
 /// # Safety
 /// `svc` must be the live services table. `ar` must be a live `FArchive`. `entry` must be live.
-pub unsafe fn entry_serialize(
-    svc: &Hp2NameServices,
-    ar: *mut c_void,
-    entry: *mut FNameEntry,
-) -> NameResult {
+pub unsafe fn entry_serialize(svc: &Hp2NameServices, ar: *mut c_void, entry: *mut FNameEntry) -> NameResult {
     unsafe {
         if svc.ar_ver(ar)? < 64 {
             if svc.ar_is_loading(ar)? == 0 {
@@ -1061,8 +1028,7 @@ pub unsafe fn allocate_entry(
         if !(name_length < NAME_SIZE) {
             svc.check_fail(b"NameLength<NAME_SIZE\0", 269)?;
         }
-        let entry_size =
-            size_of::<FNameEntry>() - (NAME_SIZE - name_length - 1) * size_of::<Tchar>();
+        let entry_size = size_of::<FNameEntry>() - (NAME_SIZE - name_length - 1) * size_of::<Tchar>();
         let size = checked_alloc_size(svc, entry_size)?;
         let entry = svc.alloc(size)?;
         (*entry).index = index as i32;
@@ -1088,11 +1054,14 @@ fn checked_alloc_size(svc: &Hp2NameServices, size: usize) -> NameResult<u32> {
 pub unsafe fn strihash(crc: *const u32, data: *const Tchar) -> u32 {
     let mut pointer = data;
     // SAFETY: The caller guarantees a NUL-terminated input and a 256-entry CRC table.
-    strihash_chars(crc, std::iter::from_fn(|| unsafe {
-        let character = *pointer;
-        pointer = pointer.add(1);
-        Some(character)
-    }))
+    strihash_chars(
+        crc,
+        std::iter::from_fn(|| unsafe {
+            let character = *pointer;
+            pointer = pointer.add(1);
+            Some(character)
+        }),
+    )
 }
 
 /// Hashes UTF-32 text with the same case folding and CRC kernel as `appStrihash`.
@@ -1108,22 +1077,16 @@ fn strihash_chars(crc: *const u32, characters: impl Iterator<Item = Tchar>) -> u
         }
         let ch = to_upper(character);
         let low = ch as u8;
-        hash = ((hash >> 8) & 0x00FF_FFFF)
-            ^ unsafe { *crc.add(((hash ^ u32::from(low)) & 0xFF) as usize) };
+        hash = ((hash >> 8) & 0x00FF_FFFF) ^ unsafe { *crc.add(((hash ^ u32::from(low)) & 0xFF) as usize) };
         let high = (ch >> 8) as u8;
-        hash = ((hash >> 8) & 0x00FF_FFFF)
-            ^ unsafe { *crc.add(((hash ^ u32::from(high)) & 0xFF) as usize) };
+        hash = ((hash >> 8) & 0x00FF_FFFF) ^ unsafe { *crc.add(((hash ^ u32::from(high)) & 0xFF) as usize) };
     }
     hash
 }
 
 /// `appToUpper` (UnFile.h:288).
 pub fn to_upper(c: Tchar) -> Tchar {
-    if c < Tchar::from(b'a') || c > Tchar::from(b'z') {
-        c
-    } else {
-        c + Tchar::from(b'A') - Tchar::from(b'a')
-    }
+    if c < Tchar::from(b'a') || c > Tchar::from(b'z') { c } else { c + Tchar::from(b'A') - Tchar::from(b'a') }
 }
 
 /// Address of the `TCHAR Name[NAME_SIZE]` storage of an entry.

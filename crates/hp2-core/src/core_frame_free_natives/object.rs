@@ -9,7 +9,9 @@ use crate::script_call::NativeCall;
 
 /// `EqualEqual_ObjectObject`/`NotEqual_ObjectObject`: full-width pointer identity.
 pub(super) unsafe fn object_identity<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = call.object(ARG0, 0)?;
     let b = call.object(ARG1, 0)?;
@@ -18,7 +20,9 @@ pub(super) unsafe fn object_identity<const OP: u32>(
 
 /// `EqualEqual_NameName`/`NotEqual_NameName`: 32-bit name index identity.
 pub(super) unsafe fn name_identity<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = i32::from_ne_bytes(call.name(ARG0, 0)?);
     let b = i32::from_ne_bytes(call.name(ARG1, 0)?);
@@ -27,19 +31,24 @@ pub(super) unsafe fn name_identity<const OP: u32>(
 
 /// `ClassIsChildOf(TestClass, ParentClass)`: null on either side is false.
 pub(super) unsafe fn class_is_child_of(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let child = call.object(ARG0, 0)?;
     let parent = call.object(ARG1, 0)?;
     // SAFETY: both pointers are live objects supplied by the caller; null is excluded first.
-    let related = !child.is_null() && !parent.is_null()
+    let related = !child.is_null()
+        && !parent.is_null()
         && unsafe { crate::object_model::is_child_of(child.cast(), parent.cast()) };
     call.set_boolean(RETURN, 0, related)
 }
 
 /// `IsA(ClassName)`: walks the receiver's class chain comparing name text.
 pub(super) unsafe fn is_a(
-    access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let wanted = access.name_text(i32::from_ne_bytes(call.name(ARG0, 0)?))?;
     // SAFETY: the receiver is a live canonical object.

@@ -213,16 +213,9 @@ fn root_and_tail(input: &[u8]) -> (&[u8], &[u8]) {
 #[cfg(any(windows, test))]
 fn windows_root_length(input: &[u8]) -> Option<usize> {
     if let Some(network) = input.strip_prefix(b"//") {
-        let mut separators = network
-            .iter()
-            .enumerate()
-            .filter(|(_, byte)| **byte == b'/');
+        let mut separators = network.iter().enumerate().filter(|(_, byte)| **byte == b'/');
         if let Some((_, _)) = separators.next() {
-            return Some(
-                separators
-                    .next()
-                    .map_or(input.len(), |(index, _)| index + 2),
-            );
+            return Some(separators.next().map_or(input.len(), |(index, _)| index + 2));
         }
     }
     if matches!(input, [letter, b':', b'/', ..] if letter.is_ascii_alphabetic()) {
@@ -282,22 +275,10 @@ impl Hp2UnixManagerServices {
         Ok(io)
     }
     fn path_leaf(self, leaf: L, path: &Path) -> Checked<Hp2UnixManagerIo> {
-        self.leaf(
-            leaf,
-            Hp2UnixManagerIo {
-                path: path.pointer(),
-                ..Default::default()
-            },
-        )
+        self.leaf(leaf, Hp2UnixManagerIo { path: path.pointer(), ..Default::default() })
     }
     fn handle_leaf(self, leaf: L, handle: *mut c_void) -> Checked<Hp2UnixManagerIo> {
-        self.leaf(
-            leaf,
-            Hp2UnixManagerIo {
-                handle,
-                ..Default::default()
-            },
-        )
+        self.leaf(leaf, Hp2UnixManagerIo { handle, ..Default::default() })
     }
     fn missing(self, error: i32) -> bool {
         error == self.enoent || error == self.enotdir
@@ -307,9 +288,7 @@ impl Hp2UnixManagerServices {
         if io.path.is_null() {
             Ok(None)
         } else {
-            Ok(Some(Path::new(unsafe {
-                CStr::from_ptr(io.path.cast()).to_bytes()
-            })))
+            Ok(Some(Path::new(unsafe { CStr::from_ptr(io.path.cast()).to_bytes() })))
         }
     }
     fn case_equal(self, left: &[u8], right: &[u8]) -> Checked<bool> {
@@ -320,24 +299,8 @@ impl Hp2UnixManagerServices {
             return Ok(false);
         }
         for (a, b) in left.chars().zip(right.chars()) {
-            let a = self
-                .leaf(
-                    L::Lower,
-                    Hp2UnixManagerIo {
-                        number: a as i64,
-                        ..Default::default()
-                    },
-                )?
-                .value;
-            let b = self
-                .leaf(
-                    L::Lower,
-                    Hp2UnixManagerIo {
-                        number: b as i64,
-                        ..Default::default()
-                    },
-                )?
-                .value;
+            let a = self.leaf(L::Lower, Hp2UnixManagerIo { number: a as i64, ..Default::default() })?.value;
+            let b = self.leaf(L::Lower, Hp2UnixManagerIo { number: b as i64, ..Default::default() })?.value;
             if a != b {
                 return Ok(false);
             }
@@ -512,28 +475,12 @@ impl Hp2UnixManagerServices {
         Ok(ok && self.path_leaf(L::Rmdir, dir)?.value == 0)
     }
     fn failure(self, writer: bool, message: i64) -> Checked<*mut c_void> {
-        let no_fail = if writer {
-            self.write_no_fail
-        } else {
-            self.read_no_fail
-        };
+        let no_fail = if writer { self.write_no_fail } else { self.read_no_fail };
         if self.failure_flags & no_fail != 0 {
-            self.leaf(
-                L::FatalFailure,
-                Hp2UnixManagerIo {
-                    number: message,
-                    ..Default::default()
-                },
-            )?;
+            self.leaf(L::FatalFailure, Hp2UnixManagerIo { number: message, ..Default::default() })?;
         }
         if self.has_output != 0 {
-            self.leaf(
-                L::LogFailure,
-                Hp2UnixManagerIo {
-                    number: message,
-                    ..Default::default()
-                },
-            )?;
+            self.leaf(L::LogFailure, Hp2UnixManagerIo { number: message, ..Default::default() })?;
         }
         Ok(ptr::null_mut())
     }
@@ -542,10 +489,12 @@ impl Hp2UnixManagerServices {
             return self.failure(false, 0);
         };
         let mut open = self.path_leaf(L::OpenRead, &path)?;
-        if open.handle.is_null() && self.missing(open.error)
-            && let (Some(recovered), _) = self.recover(&path, false)? {
-                open = self.path_leaf(L::OpenRead, &recovered)?;
-            }
+        if open.handle.is_null()
+            && self.missing(open.error)
+            && let (Some(recovered), _) = self.recover(&path, false)?
+        {
+            open = self.path_leaf(L::OpenRead, &recovered)?;
+        }
         let file = open.handle;
         if file.is_null() {
             return self.failure(false, 1);
@@ -560,14 +509,7 @@ impl Hp2UnixManagerServices {
             return self.failure(false, 3);
         }
         Ok(self
-            .leaf(
-                L::ConstructReader,
-                Hp2UnixManagerIo {
-                    handle: file,
-                    number: size,
-                    ..Default::default()
-                },
-            )?
+            .leaf(L::ConstructReader, Hp2UnixManagerIo { handle: file, number: size, ..Default::default() })?
             .handle)
     }
     unsafe fn writer(self, name: *const c_void, flags: u32) -> Checked<*mut c_void> {
@@ -582,9 +524,10 @@ impl Hp2UnixManagerServices {
             return Ok(ptr::null_mut());
         }
         if flags & self.even_read_only != 0
-            && let Some(existing) = &existing {
-                self.make_writable(existing)?;
-            }
+            && let Some(existing) = &existing
+        {
+            self.make_writable(existing)?;
+        }
         let write_path = if let Some(existing) = existing {
             existing
         } else {
@@ -598,12 +541,7 @@ impl Hp2UnixManagerServices {
             recovered
         };
         let append = flags & self.append != 0;
-        let file = self
-            .path_leaf(
-                if append { L::OpenAppend } else { L::OpenWrite },
-                &write_path,
-            )?
-            .handle;
+        let file = self.path_leaf(if append { L::OpenAppend } else { L::OpenWrite }, &write_path)?.handle;
         if file.is_null() {
             return self.failure(true, 6);
         }
@@ -624,11 +562,7 @@ impl Hp2UnixManagerServices {
         Ok(self
             .leaf(
                 L::ConstructWriter,
-                Hp2UnixManagerIo {
-                    handle: file,
-                    number: position,
-                    ..Default::default()
-                },
+                Hp2UnixManagerIo { handle: file, number: position, ..Default::default() },
             )?
             .handle)
     }
@@ -666,52 +600,31 @@ impl Hp2UnixManagerServices {
         Ok(self
             .leaf(
                 L::Utimes,
-                Hp2UnixManagerIo {
-                    path: dest.pointer(),
-                    metadata: info.metadata,
-                    ..Default::default()
-                },
+                Hp2UnixManagerIo { path: dest.pointer(), metadata: info.metadata, ..Default::default() },
             )?
             .value
             == 0)
     }
     fn progress(self, fraction: f32) -> Checked<()> {
         if self.has_progress != 0 {
-            self.leaf(
-                L::Progress,
-                Hp2UnixManagerIo {
-                    fraction,
-                    ..Default::default()
-                },
-            )?;
+            self.leaf(L::Progress, Hp2UnixManagerIo { fraction, ..Default::default() })?;
         }
         Ok(())
     }
     unsafe fn copy(self, r: Hp2UnixManagerRequest) -> Checked<bool> {
         self.progress(0.0)?;
-        let src = self
-            .leaf(
-                L::VirtualReader,
-                Hp2UnixManagerIo {
-                    text: r.second,
-                    ..Default::default()
-                },
-            )?
-            .handle;
+        let src =
+            self.leaf(L::VirtualReader, Hp2UnixManagerIo { text: r.second, ..Default::default() })?.handle;
         if src.is_null() {
             self.progress(1.0)?;
             return Ok(false);
         }
-        let flags = (if r.a != 0 { 0 } else { self.no_replace })
-            | (if r.b != 0 { self.even_read_only } else { 0 });
+        let flags =
+            (if r.a != 0 { 0 } else { self.no_replace }) | (if r.b != 0 { self.even_read_only } else { 0 });
         let dest = self
             .leaf(
                 L::VirtualWriter,
-                Hp2UnixManagerIo {
-                    text: r.first,
-                    number: flags as i64,
-                    ..Default::default()
-                },
+                Hp2UnixManagerIo { text: r.first, number: flags as i64, ..Default::default() },
             )?
             .handle;
         if dest.is_null() {
@@ -761,14 +674,7 @@ impl Hp2UnixManagerServices {
         self.handle_leaf(L::ArchiveDelete, dest)?;
         self.handle_leaf(L::ArchiveDelete, src)?;
         if !success {
-            self.leaf(
-                L::VirtualDelete,
-                Hp2UnixManagerIo {
-                    text: r.first,
-                    number: 0,
-                    ..Default::default()
-                },
-            )?;
+            self.leaf(L::VirtualDelete, Hp2UnixManagerIo { text: r.first, number: 0, ..Default::default() })?;
         } else if r.c != 0 {
             success = unsafe { self.copy_attributes(r.first, r.second) }?;
         }
@@ -790,9 +696,10 @@ impl Hp2UnixManagerServices {
             return Ok(false);
         }
         if r.b != 0
-            && let Some(existing) = &existing_dest {
-                self.make_writable(existing)?;
-            }
+            && let Some(existing) = &existing_dest
+        {
+            self.make_writable(existing)?;
+        }
         let dest = if let Some(existing) = existing_dest {
             existing
         } else {
@@ -803,33 +710,18 @@ impl Hp2UnixManagerServices {
         };
         let renamed = self.leaf(
             L::Rename,
-            Hp2UnixManagerIo {
-                path: src.pointer(),
-                other_path: dest.pointer(),
-                ..Default::default()
-            },
+            Hp2UnixManagerIo { path: src.pointer(), other_path: dest.pointer(), ..Default::default() },
         )?;
         if renamed.value == 0 {
             return Ok(true);
         }
         if renamed.error == self.exdev {
             // Native virtual dispatch retains subclass Copy and Delete overrides.
-            if self
-                .leaf(L::VirtualCopy, Hp2UnixManagerIo::default())?
-                .value
-                == 0
-            {
+            if self.leaf(L::VirtualCopy, Hp2UnixManagerIo::default())?.value == 0 {
                 return Ok(false);
             }
             return Ok(self
-                .leaf(
-                    L::VirtualDelete,
-                    Hp2UnixManagerIo {
-                        text: r.second,
-                        number: 1,
-                        ..Default::default()
-                    },
-                )?
+                .leaf(L::VirtualDelete, Hp2UnixManagerIo { text: r.second, number: 1, ..Default::default() })?
                 .value
                 != 0);
         }
@@ -891,11 +783,7 @@ impl Hp2UnixManagerServices {
             return Ok(false);
         }
         let (recovered, _) = self.recover(path, false)?;
-        if let Some(recovered) = recovered {
-            Ok(self.is_directory(&recovered)?.0)
-        } else {
-            Ok(false)
-        }
+        if let Some(recovered) = recovered { Ok(self.is_directory(&recovered)?.0) } else { Ok(false) }
     }
     fn delete_directory(self, path: &Path, require: bool, tree: bool) -> Checked<bool> {
         if !tree {
@@ -932,11 +820,13 @@ impl Hp2UnixManagerServices {
         };
         let pattern = Path::new(if pattern.is_empty() { b"*" } else { pattern });
         let mut open = self.path_leaf(L::OpenDirectory, &dir)?;
-        if open.handle.is_null() && self.missing(open.error)
-            && let (Some(recovered), _) = self.recover(&dir, false)? {
-                dir = recovered;
-                open = self.path_leaf(L::OpenDirectory, &dir)?;
-            }
+        if open.handle.is_null()
+            && self.missing(open.error)
+            && let (Some(recovered), _) = self.recover(&dir, false)?
+        {
+            dir = recovered;
+            open = self.path_leaf(L::OpenDirectory, &dir)?;
+        }
         if open.handle.is_null() {
             return Ok(());
         }
@@ -970,10 +860,7 @@ impl Hp2UnixManagerServices {
             if let Some(name) = native(entry.bytes()) {
                 self.leaf(
                     L::PublishName,
-                    Hp2UnixManagerIo {
-                        text: name.as_ptr().cast(),
-                        ..Default::default()
-                    },
+                    Hp2UnixManagerIo { text: name.as_ptr().cast(), ..Default::default() },
                 )?;
             }
         }
@@ -985,21 +872,14 @@ impl Hp2UnixManagerServices {
         loop {
             let result = self.leaf(
                 L::Getcwd,
-                Hp2UnixManagerIo {
-                    buffer: buffer.as_mut_ptr(),
-                    length: buffer.len(),
-                    ..Default::default()
-                },
+                Hp2UnixManagerIo { buffer: buffer.as_mut_ptr(), length: buffer.len(), ..Default::default() },
             )?;
             if result.value != 0 {
                 let bytes = unsafe { CStr::from_ptr(buffer.as_ptr().cast()).to_bytes() };
                 if let Some(text) = native(bytes) {
                     self.leaf(
                         L::PublishDirectory,
-                        Hp2UnixManagerIo {
-                            text: text.as_ptr().cast(),
-                            ..Default::default()
-                        },
+                        Hp2UnixManagerIo { text: text.as_ptr().cast(), ..Default::default() },
                     )?;
                 }
                 return Ok(());
@@ -1019,15 +899,9 @@ impl Hp2UnixManagerServices {
 /// Input TCHAR strings and immutable service identity remain valid throughout
 /// synchronous callbacks. Leaves contain native exceptions and signals, return
 /// a nonzero status without publishing further effects, and never unwind Rust.
-pub unsafe fn execute(
-    s: Hp2UnixManagerServices,
-    r: Hp2UnixManagerRequest,
-) -> Checked<Hp2UnixManagerResult> {
+pub unsafe fn execute(s: Hp2UnixManagerServices, r: Hp2UnixManagerRequest) -> Checked<Hp2UnixManagerResult> {
     use Hp2UnixManagerOperation as O;
-    let mut result = Hp2UnixManagerResult {
-        value: 0,
-        handle: ptr::null_mut(),
-    };
+    let mut result = Hp2UnixManagerResult { value: 0, handle: ptr::null_mut() };
     match r.operation {
         O::Reader => {
             result.handle = unsafe { s.reader(r.first) }?;
@@ -1069,9 +943,7 @@ pub unsafe fn execute(
             }
         }
         O::Delete => s.delete(&path, r.a != 0, r.b != 0)? as i64,
-        O::GetTime => s
-            .stat_existing(&path)?
-            .map_or(0, |info| info.modify_seconds),
+        O::GetTime => s.stat_existing(&path)?.map_or(0, |info| info.modify_seconds),
         O::SetTime => s.recovered_action(L::Utime, &path)? as i64,
         O::MakeDirectory => s.make_directory(&path, r.a != 0)? as i64,
         O::DeleteDirectory => s.delete_directory(&path, r.a != 0, r.b != 0)? as i64,
@@ -1107,10 +979,7 @@ mod windows_path_tests {
     fn extended_length_prefixes_become_drive_and_unc_paths() {
         let saves = "C:/Users/Zoë Ångström/AppData/Roaming/harry-potter-2/Save/Save1.usa";
         assert_eq!(stripped(&format!("//?/{saves}")), saves);
-        assert_eq!(
-            stripped("//?/UNC/nas/Games/Harry Potter 2/Maps"),
-            "//nas/Games/Harry Potter 2/Maps"
-        );
+        assert_eq!(stripped("//?/UNC/nas/Games/Harry Potter 2/Maps"), "//nas/Games/Harry Potter 2/Maps");
         // Volume GUID paths have no drive or UNC spelling; already plain paths are untouched.
         let volume = "//?/Volume{0b7e2b2c-0000-0000-0000-100000000000}/Games";
         assert_eq!(stripped(volume), volume);
@@ -1125,14 +994,8 @@ mod windows_path_tests {
             windows_split("C:/Program Files (x86)/Harry Potter 2"),
             Some(("C:/", "Program Files (x86)/Harry Potter 2"))
         );
-        assert_eq!(
-            windows_split("d:/Jeux/Données"),
-            Some(("d:/", "Jeux/Données"))
-        );
-        assert_eq!(
-            windows_split("//nas/Games/Harry Potter 2"),
-            Some(("//nas/Games", "/Harry Potter 2"))
-        );
+        assert_eq!(windows_split("d:/Jeux/Données"), Some(("d:/", "Jeux/Données")));
+        assert_eq!(windows_split("//nas/Games/Harry Potter 2"), Some(("//nas/Games", "/Harry Potter 2")));
         assert_eq!(windows_split("//nas/Games"), Some(("//nas/Games", "")));
         assert_eq!(windows_split("//nas/"), Some(("//nas/", "")));
         // A bare host, a drive-relative path and POSIX forms keep the POSIX rules.
@@ -1149,10 +1012,7 @@ mod windows_path_tests {
         let path = format!("C:/Users/Zoë/{deep}Save1.usa");
         assert!(path.chars().count() > 260, "longer than MAX_PATH");
         assert_eq!(stripped(&format!("//?/{path}")), path);
-        assert_eq!(
-            windows_split(&path).map(|(root, tail)| root.len() + tail.len()),
-            Some(path.len())
-        );
+        assert_eq!(windows_split(&path).map(|(root, tail)| root.len() + tail.len()), Some(path.len()));
     }
 
     #[test]
@@ -1162,14 +1022,8 @@ mod windows_path_tests {
             root_and_tail(b"/Users/zo\xc3\xab/Library"),
             (&b"/"[..], &b"Users/zo\xc3\xab/Library"[..])
         );
-        assert_eq!(
-            root_and_tail(b"Maps/Entry.unr"),
-            (&b"."[..], &b"Maps/Entry.unr"[..])
-        );
+        assert_eq!(root_and_tail(b"Maps/Entry.unr"), (&b"."[..], &b"Maps/Entry.unr"[..]));
         // On POSIX a leading double slash is not a network root.
-        assert_eq!(
-            root_and_tail(b"//nas/Games"),
-            (&b"/"[..], &b"/nas/Games"[..])
-        );
+        assert_eq!(root_and_tail(b"//nas/Games"), (&b"/"[..], &b"/nas/Games"[..]));
     }
 }

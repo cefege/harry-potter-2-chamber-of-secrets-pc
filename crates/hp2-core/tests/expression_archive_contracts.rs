@@ -1,4 +1,6 @@
-use hp2_core::expression_archive::{serialize, token::*, Hp2ExprContinuation, Hp2ExprOperand, Hp2ExpressionArchiveServices};
+use hp2_core::expression_archive::{
+    Hp2ExprContinuation, Hp2ExprOperand, Hp2ExpressionArchiveServices, serialize, token::*,
+};
 use std::ffi::c_void;
 
 struct Archive {
@@ -17,12 +19,21 @@ struct Archive {
 impl Archive {
     fn new(bytes: &[u8], loading: bool) -> Self {
         let mut script = vec![0xcd; bytes.len() + 32];
-        if !loading { script[..bytes.len()].copy_from_slice(bytes); }
+        if !loading {
+            script[..bytes.len()].copy_from_slice(bytes);
+        }
         Self {
-            script, wire: if loading { bytes.to_vec() } else { Vec::new() },
-            position: 0, loading, version: 79, transfers: Vec::new(), seeks: Vec::new(),
-            fail_at: usize::MAX, name: "Function Test.Normal".bytes().map(u32::from).chain([0]).collect(),
-            scopes: 0, move_cursor_at: usize::MAX,
+            script,
+            wire: if loading { bytes.to_vec() } else { Vec::new() },
+            position: 0,
+            loading,
+            version: 79,
+            transfers: Vec::new(),
+            seeks: Vec::new(),
+            fail_at: usize::MAX,
+            name: "Function Test.Normal".bytes().map(u32::from).chain([0]).collect(),
+            scopes: 0,
+            move_cursor_at: usize::MAX,
         }
     }
     fn run(&mut self, code: &mut i32) -> Result<u8, i32> {
@@ -30,16 +41,29 @@ impl Archive {
         unsafe { serialize(object, object, code, &SERVICES) }
     }
 }
-unsafe extern "C" fn transfer(object: *mut c_void, _: *mut c_void, code: *mut i32, kind: Hp2ExprOperand, none: *mut i32) -> i32 {
+unsafe extern "C" fn transfer(
+    object: *mut c_void,
+    _: *mut c_void,
+    code: *mut i32,
+    kind: Hp2ExprOperand,
+    none: *mut i32,
+) -> i32 {
     use Hp2ExprOperand::*;
     let a = unsafe { &mut *object.cast::<Archive>() };
     a.transfers.push(kind);
-    if a.transfers.len() == a.fail_at { return 8173; }
-    let size = match kind { ExprByte => 1, ExprWord => 2, _ => 4 };
+    if a.transfers.len() == a.fail_at {
+        return 8173;
+    }
+    let size = match kind {
+        ExprByte => 1,
+        ExprWord => 2,
+        _ => 4,
+    };
     let mut value = [0; 4];
     let old = unsafe { code.read() } as usize;
-    if a.loading { value[..size].copy_from_slice(&a.wire[a.position..a.position + size]); }
-    else {
+    if a.loading {
+        value[..size].copy_from_slice(&a.wire[a.position..a.position + size]);
+    } else {
         value[..size].copy_from_slice(&a.script[old..old + size]);
         a.wire.resize(a.wire.len().max(a.position + size), 0);
         a.wire[a.position..a.position + size].copy_from_slice(&value[..size]);
@@ -48,10 +72,15 @@ unsafe extern "C" fn transfer(object: *mut c_void, _: *mut c_void, code: *mut i3
     // Archive callbacks may replace Script and change the live native cursor.
     let replacement = a.script.clone();
     a.script = replacement;
-    if a.transfers.len() == a.move_cursor_at { unsafe { code.write(code.read() + 3) }; }
+    if a.transfers.len() == a.move_cursor_at {
+        unsafe { code.write(code.read() + 3) };
+    }
     let current = unsafe { code.read() } as usize;
     a.script[current..current + size].copy_from_slice(&value[..size]);
-    unsafe { code.write(code.read() + size as i32); none.write(i32::from(u32::from_ne_bytes(value) == 0)); }
+    unsafe {
+        code.write(code.read() + size as i32);
+        none.write(i32::from(u32::from_ne_bytes(value) == 0));
+    }
     0
 }
 unsafe extern "C" fn scope(body: Hp2ExprContinuation, user: *mut c_void, token: *mut u8) -> i32 {
@@ -64,9 +93,12 @@ unsafe extern "C" fn read_script(object: *mut c_void, offset: i32, size: i32, re
     unsafe { result.write(u32::from_ne_bytes(bytes)) };
     0
 }
-unsafe extern "C" fn version(object: *mut c_void) -> i32 { unsafe { (*object.cast::<Archive>()).version } }
+unsafe extern "C" fn version(object: *mut c_void) -> i32 {
+    unsafe { (*object.cast::<Archive>()).version }
+}
 unsafe extern "C" fn tell(object: *mut c_void, result: *mut i32) -> i32 {
-    unsafe { result.write((*object.cast::<Archive>()).position as i32) }; 0
+    unsafe { result.write((*object.cast::<Archive>()).position as i32) };
+    0
 }
 unsafe extern "C" fn seek(object: *mut c_void, position: i32) -> i32 {
     let a = unsafe { &mut *object.cast::<Archive>() };
@@ -77,12 +109,28 @@ unsafe extern "C" fn seek(object: *mut c_void, position: i32) -> i32 {
 unsafe extern "C" fn full_name(object: *mut c_void, name: *mut *const c_void, width: *mut i32) -> i32 {
     let a = unsafe { &mut *object.cast::<Archive>() };
     a.scopes += 1;
-    unsafe { name.write(a.name.as_ptr().cast()); width.write(4); } 0
+    unsafe {
+        name.write(a.name.as_ptr().cast());
+        width.write(4);
+    }
+    0
 }
-unsafe extern "C" fn alignment(code: i32) -> i32 { if code & 3 == 0 { 0 } else { 9001 } }
-unsafe extern "C" fn bad_token(_: u8) -> i32 { 9002 }
+unsafe extern "C" fn alignment(code: i32) -> i32 {
+    if code & 3 == 0 { 0 } else { 9001 }
+}
+unsafe extern "C" fn bad_token(_: u8) -> i32 {
+    9002
+}
 const SERVICES: Hp2ExpressionArchiveServices = Hp2ExpressionArchiveServices {
-    transfer, scope, read_script, version, tell, seek, full_name, check_alignment: alignment, bad_token,
+    transfer,
+    scope,
+    read_script,
+    version,
+    tell,
+    seek,
+    full_name,
+    check_alignment: alignment,
+    bad_token,
 };
 
 #[test]
@@ -94,7 +142,13 @@ fn recursion_operand_order_and_live_cursor_replacement() {
         let mut code = 0;
         assert_eq!(a.run(&mut code), Ok(CONTEXT));
         assert_eq!(code, bytes.len() as i32);
-        assert_eq!(a.transfers, [ExprByte, ExprByte, ExprWord, ExprByte, ExprByte, ExprByte, ExprInt, ExprByte, ExprByte, ExprWord]);
+        assert_eq!(
+            a.transfers,
+            [
+                ExprByte, ExprByte, ExprWord, ExprByte, ExprByte, ExprByte, ExprInt, ExprByte, ExprByte,
+                ExprWord
+            ]
+        );
         assert_eq!(&a.script[..bytes.len()], &bytes);
     }
     let mut a = Archive::new(&[RETURN, TRUE], true);
@@ -177,7 +231,11 @@ fn optional_debug_rewinds_positions_but_retains_peek_mutation() {
 
 #[test]
 fn teleporter_exception_is_exact_and_only_for_native_130() {
-    for name in ["Function Engine.Teleporter.SpecialHandling", "Class Engine.Teleporter", "Class Engine.TeleporterExtra"] {
+    for name in [
+        "Function Engine.Teleporter.SpecialHandling",
+        "Class Engine.Teleporter",
+        "Class Engine.TeleporterExtra",
+    ] {
         for token in [130, 131] {
             let mut a = Archive::new(&[token, END_FUNCTION_PARMS, NOTHING], true);
             a.name = name.bytes().map(u32::from).chain([0]).collect();

@@ -49,11 +49,7 @@ pub unsafe fn view(value: *mut TArrayRaw) -> Hp2VmStringView {
         let value = slots(value);
         let num = value.num.read();
         Hp2VmStringView {
-            data: if num == 0 {
-                EMPTY.as_ptr().cast()
-            } else {
-                value.data.read_unaligned()
-            },
+            data: if num == 0 { EMPTY.as_ptr().cast() } else { value.data.read_unaligned() },
             num,
         }
     }
@@ -64,10 +60,14 @@ fn status(value: i32) -> Result<(), i32> {
 
 pub trait VmStringStorage {
     type Error;
-    fn set(&self, slots: Hp2ArraySlots, count: i32, width: i32, tag: *const c_void)
-        -> Result<(), Self::Error>;
-    fn shrink(&self, slots: Hp2ArraySlots, width: i32, tag: *const c_void)
-        -> Result<(), Self::Error>;
+    fn set(
+        &self,
+        slots: Hp2ArraySlots,
+        count: i32,
+        width: i32,
+        tag: *const c_void,
+    ) -> Result<(), Self::Error>;
+    fn shrink(&self, slots: Hp2ArraySlots, width: i32, tag: *const c_void) -> Result<(), Self::Error>;
     fn checked_int_size(&self, bytes: usize) -> Result<i32, Self::Error>;
     fn release(&self, slots: Hp2ArraySlots) -> Result<(), Self::Error>;
 }
@@ -76,19 +76,15 @@ pub trait VmStringStorage {
 struct LegacyStringStorage(Hp2ArrayServices);
 impl VmStringStorage for LegacyStringStorage {
     type Error = i32;
-    fn set(&self, slots: Hp2ArraySlots, count: i32, width: i32, tag: *const c_void)
-        -> Result<(), i32> {
+    fn set(&self, slots: Hp2ArraySlots, count: i32, width: i32, tag: *const c_void) -> Result<(), i32> {
         unsafe { array_storage::set(slots, count, width, tag, self.0) }
     }
-    fn shrink(&self, slots: Hp2ArraySlots, width: i32, tag: *const c_void)
-        -> Result<(), i32> {
+    fn shrink(&self, slots: Hp2ArraySlots, width: i32, tag: *const c_void) -> Result<(), i32> {
         unsafe { array_storage::shrink(slots, width, tag, self.0) }
     }
     fn checked_int_size(&self, bytes: usize) -> Result<i32, i32> {
         let mut checked = 0;
-        let status = unsafe {
-            (self.0.checked_int_size)(self.0.context, bytes, &mut checked)
-        };
+        let status = unsafe { (self.0.checked_int_size)(self.0.context, bytes, &mut checked) };
         if status == 0 { Ok(checked) } else { Err(status) }
     }
     fn release(&self, slots: Hp2ArraySlots) -> Result<(), i32> {
@@ -141,7 +137,6 @@ pub unsafe fn eat(
     }
 }
 
-
 fn len(value: Hp2VmStringView) -> i32 {
     if value.num == 0 { 0 } else { value.num - 1 }
 }
@@ -175,11 +170,7 @@ pub unsafe fn scalar(op: u32, a: Hp2VmStringView, b: Hp2VmStringView, result: *m
             125 => len(a),
             126 => {
                 let found = ansi::strstr(a_data, b_data);
-                if found.is_null() {
-                    -1
-                } else {
-                    found.offset_from(a_data) as i32
-                }
+                if found.is_null() { -1 } else { found.offset_from(a_data) as i32 }
             }
             #[allow(clippy::unnecessary_cast, reason = "Tchar is u32 on Linux ARM64 and i32 elsewhere")]
             237 => a_data.read() as i32,
@@ -240,14 +231,8 @@ pub unsafe fn string_with<S: VmStringStorage>(
                 // measures only the NUL-terminated prefix of its right operand.
                 left_len = len(a);
                 right_len = nul_len(b.data.cast());
-                let length = left_len
-                    .wrapping_add(right_len)
-                    .wrapping_add(i32::from(op == 168));
-                if a.num != 0 || length != 0 {
-                    length.wrapping_add(1)
-                } else {
-                    0
-                }
+                let length = left_len.wrapping_add(right_len).wrapping_add(i32::from(op == 168));
+                if a.num != 0 || length != 0 { length.wrapping_add(1) } else { 0 }
             }
             127 => {
                 // End is calculated BEFORE the unsigned Start clamp. Negative
@@ -283,8 +268,7 @@ pub unsafe fn string_with<S: VmStringStorage>(
         let output_slots = slots(result);
         arrays.set(output_slots, output_num, WIDTH, EMPTY.as_ptr().cast())?;
         arrays.shrink(output_slots, WIDTH, EMPTY.as_ptr().cast())?;
-        let _checked =
-            arrays.checked_int_size((output_num as usize).wrapping_mul(WIDTH as usize))?;
+        let _checked = arrays.checked_int_size((output_num as usize).wrapping_mul(WIDTH as usize))?;
         if output_num == 0 {
             return Ok(());
         }
@@ -318,13 +302,11 @@ pub unsafe fn string_with<S: VmStringStorage>(
                 // NUL-constructed temporary, making other inputs out of bounds.
                 for i in 0..left_len as usize {
                     let c = source.add(i).read();
-                    output
-                        .add(i)
-                        .write(if (b'a' as Tchar..=b'z' as Tchar).contains(&c) {
-                            c - (b'a' - b'A') as Tchar
-                        } else {
-                            c
-                        });
+                    output.add(i).write(if (b'a' as Tchar..=b'z' as Tchar).contains(&c) {
+                        c - (b'a' - b'A') as Tchar
+                    } else {
+                        c
+                    });
                 }
                 output.add(left_len as usize).write(0);
             }

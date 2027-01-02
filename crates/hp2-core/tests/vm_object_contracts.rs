@@ -105,13 +105,7 @@ impl World {
         TRANSIENT_FAIL.set(false);
         let mut w = WorldOwner(Box::new(UnsafeCell::new(Self {
             context_base: null_mut(),
-            nodes: vec![
-                Node::new(100),
-                Node::new(200),
-                Node::new(300),
-                Node::new(400),
-                Node::new(500),
-            ],
+            nodes: vec![Node::new(100), Node::new(200), Node::new(300), Node::new(400), Node::new(500)],
             has_frame: 1,
             class: null_mut(),
             state: null_mut(),
@@ -399,13 +393,7 @@ unsafe extern "C" fn random(out: *mut i32) -> i32 {
 unsafe extern "C" fn trace(p: *mut c_void, raw: i32, min: f32, max: f32, value: f32) -> i32 {
     unsafe {
         let w = world(p);
-        w.traces.push((
-            raw,
-            min.to_bits(),
-            max.to_bits(),
-            value.to_bits(),
-            (*w.float_result).to_bits(),
-        ));
+        w.traces.push((raw, min.to_bits(), max.to_bits(), value.to_bits(), (*w.float_result).to_bits()));
         w.mark("trace")
     }
 }
@@ -431,11 +419,7 @@ unsafe extern "C" fn field_matches(p: *mut c_void, text: *const c_void, out: *mu
     unsafe {
         let e = (&*node(p).world).mark("match");
         if e == 0 {
-            *out = if node(p).name == *text.cast::<i32>() {
-                -7
-            } else {
-                0
-            };
+            *out = if node(p).name == *text.cast::<i32>() { -7 } else { 0 };
         }
         e
     }
@@ -506,12 +490,7 @@ unsafe extern "C" fn enum_name(p: *mut c_void, i: i32, out: *mut i32) -> i32 {
         e
     }
 }
-unsafe extern "C" fn load(
-    class: *mut c_void,
-    text: *const c_void,
-    flags: u32,
-    out: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn load(class: *mut c_void, text: *const c_void, flags: u32, out: *mut *mut c_void) -> i32 {
     unsafe {
         let w = &mut *node(class).world;
         w.loaded = Some((class, *text.cast::<i32>(), flags));
@@ -610,13 +589,7 @@ fn services() -> Hp2VmObjectServices {
         default_object,
     }
 }
-fn property(
-    w: &mut WorldOwner,
-    set: bool,
-    requested: i32,
-    value: i32,
-    result: &mut i32,
-) -> Result<(), i32> {
+fn property(w: &mut WorldOwner, set: bool, requested: i32, value: i32, result: &mut i32) -> Result<(), i32> {
     let mut scratch = 0_i32;
     unsafe {
         property_text(
@@ -643,16 +616,7 @@ fn new_masks_flags_warns_then_resolves_transient_and_constructs_full_width_handl
     let class = w.ptr(0);
     let mut out = null_mut();
     unsafe {
-        new_object(
-            w.context(),
-            class,
-            null_mut(),
-            312,
-            0xffff,
-            &mut out,
-            &services(),
-        )
-        .unwrap();
+        new_object(w.context(), class, null_mut(), 312, 0xffff, &mut out, &services()).unwrap();
     }
     assert_eq!(w.warnings, [(0, 0xffff & !0x125, 0)]);
     let outer = w.ptr(4);
@@ -678,17 +642,7 @@ fn new_warning_error_preserves_output_and_prevents_construction() {
     let old = w.ptr(1);
     let mut out = old;
     assert_eq!(
-        unsafe {
-            new_object(
-                w.context(),
-                null_mut(),
-                null_mut(),
-                0,
-                0x8000,
-                &mut out,
-                &services(),
-            )
-        },
+        unsafe { new_object(w.context(), null_mut(), null_mut(), 0, 0x8000, &mut out, &services(),) },
         Err(ERROR)
     );
     assert_eq!(out, old);
@@ -702,17 +656,7 @@ fn new_transient_error_stops_before_construction() {
     let old = w.ptr(1);
     let mut out = old;
     assert_eq!(
-        unsafe {
-            new_object(
-                w.context(),
-                null_mut(),
-                null_mut(),
-                0,
-                0,
-                &mut out,
-                &services(),
-            )
-        },
+        unsafe { new_object(w.context(), null_mut(), null_mut(), 0, 0, &mut out, &services(),) },
         Err(ERROR)
     );
     assert_eq!(out, old);
@@ -725,17 +669,7 @@ fn new_construct_error_preserves_result_after_warning() {
     let old = w.ptr(1);
     let mut out = old;
     assert_eq!(
-        unsafe {
-            new_object(
-                w.context(),
-                null_mut(),
-                null_mut(),
-                9,
-                0xffff,
-                &mut out,
-                &services(),
-            )
-        },
+        unsafe { new_object(w.context(), null_mut(), null_mut(), 9, 0xffff, &mut out, &services(),) },
         Err(ERROR)
     );
     assert_eq!(out, old);
@@ -744,12 +678,9 @@ fn new_construct_error_preserves_result_after_warning() {
 }
 #[test]
 fn range_endpoints_reversed_and_equal_bounds_consume_one_draw_and_publish_before_trace() {
-    for (min, max, raw, expected) in [
-        (2.0, 6.0, 0, 2.0_f32),
-        (2.0, 6.0, i32::MAX, 6.0),
-        (6.0, 2.0, 1 << 30, 4.0),
-        (3.0, 3.0, 17, 3.0),
-    ] {
+    for (min, max, raw, expected) in
+        [(2.0, 6.0, 0, 2.0_f32), (2.0, 6.0, i32::MAX, 6.0), (6.0, 2.0, 1 << 30, 4.0), (3.0, 3.0, 17, 3.0)]
+    {
         let mut w = World::new_owner();
         RAW.set(raw);
         let mut out = 99.0;
@@ -760,16 +691,7 @@ fn range_endpoints_reversed_and_equal_bounds_consume_one_draw_and_publish_before
         }
         assert_eq!(out.to_bits(), expected.to_bits());
         assert_eq!(DRAWS.get(), 1);
-        assert_eq!(
-            w.traces,
-            [(
-                raw,
-                min.to_bits(),
-                max.to_bits(),
-                expected.to_bits(),
-                expected.to_bits()
-            )]
-        );
+        assert_eq!(w.traces, [(raw, min.to_bits(), max.to_bits(), expected.to_bits(), expected.to_bits())]);
     }
 }
 #[test]
@@ -779,10 +701,7 @@ fn range_rng_error_keeps_result_and_skips_trace() {
     let mut out = 99.0;
     let result = std::ptr::addr_of_mut!(out);
     w.float_result = result;
-    assert_eq!(
-        unsafe { rand_range(w.context(), 1.0, 4.0, result, &services()) },
-        Err(ERROR)
-    );
+    assert_eq!(unsafe { rand_range(w.context(), 1.0, 4.0, result, &services()) }, Err(ERROR));
     assert_eq!(out, 99.0);
     assert_eq!(DRAWS.get(), 1);
     assert!(w.traces.is_empty());
@@ -795,10 +714,7 @@ fn range_trace_error_keeps_published_value_without_redraw() {
     let mut out = 99.0;
     let result = std::ptr::addr_of_mut!(out);
     w.float_result = result;
-    assert_eq!(
-        unsafe { rand_range(w.context(), 2.0, 6.0, result, &services()) },
-        Err(ERROR)
-    );
+    assert_eq!(unsafe { rand_range(w.context(), 2.0, 6.0, result, &services()) }, Err(ERROR));
     assert_eq!(out, 4.0);
     assert_eq!(DRAWS.get(), 1);
     assert_eq!(w.traces[0].4, 4.0_f32.to_bits());
@@ -810,14 +726,7 @@ fn range_nan_and_infinite_bounds_are_not_clamped_or_retried() {
     let result = std::ptr::addr_of_mut!(out);
     w.float_result = result;
     unsafe {
-        rand_range(
-            w.context(),
-            f32::INFINITY,
-            f32::INFINITY,
-            result,
-            &services(),
-        )
-        .unwrap();
+        rand_range(w.context(), f32::INFINITY, f32::INFINITY, result, &services()).unwrap();
     }
     assert!(out.is_nan());
     assert_eq!(DRAWS.get(), 1);
@@ -855,10 +764,7 @@ fn child_super_error_preserves_output_and_live_mutation() {
     let b = w.ptr(1);
     w.change_super = b;
     let mut out = 99;
-    assert_eq!(
-        unsafe { class_child(a, b, &mut out, &services()) },
-        Err(ERROR)
-    );
+    assert_eq!(unsafe { class_child(a, b, &mut out, &services()) }, Err(ERROR));
     assert_eq!(out, 99);
     assert_eq!(w.nodes[0].parent, b);
     assert_eq!(events(), ["super"]);
@@ -892,10 +798,7 @@ fn goto_same_snapshot_skips_transition_but_uses_live_state_and_compiled_begin_la
 fn goto_explicit_missing_label_warns_after_clearing_code() {
     let mut w = World::new_owner();
     w.fail = "warning";
-    assert_eq!(
-        unsafe { goto_state(w.context(), w.context(), 200, 200, 456, &services()) },
-        Err(ERROR)
-    );
+    assert_eq!(unsafe { goto_state(w.context(), w.context(), 200, 200, 456, &services()) }, Err(ERROR));
     assert_eq!(w.code, 0);
     assert_eq!(w.warnings, [(1, 200, 456)]);
 }
@@ -943,10 +846,7 @@ fn goto_find_failure_preserves_state_after_latent_clear() {
     let mut w = World::new_owner();
     w.fail = "find_state";
     let old = w.state;
-    assert_eq!(
-        unsafe { goto_state(w.context(), w.context(), 200, 300, 456, &services()) },
-        Err(ERROR)
-    );
+    assert_eq!(unsafe { goto_state(w.context(), w.context(), 200, 300, 456, &services()) }, Err(ERROR));
     assert_eq!(w.latent, 0);
     assert_eq!(w.state, old);
     assert_eq!(w.code, 55);
@@ -958,10 +858,7 @@ fn goto_label_code_failure_preserves_published_node_and_transition() {
     w.nodes[2].table = 0;
     w.nodes[2].script = [456, 27, 0, 0];
     w.fail = "code";
-    assert_eq!(
-        unsafe { goto_state(w.context(), w.context(), 200, 300, 456, &services()) },
-        Err(ERROR)
-    );
+    assert_eq!(unsafe { goto_state(w.context(), w.context(), 200, 300, 456, &services()) }, Err(ERROR));
     let expected = w.ptr(2);
     assert_eq!(w.state, expected);
     assert_eq!(w.node, w.state);
@@ -1001,10 +898,7 @@ fn probe_boundaries_and_missing_frame_warn_without_mutating() {
             w.has_frame = frame;
             w.mask = 123;
             w.fail = "warning";
-            assert_eq!(
-                unsafe { probe(w.context(), w.context(), name, enable, &services()) },
-                Err(ERROR)
-            );
+            assert_eq!(unsafe { probe(w.context(), w.context(), name, enable, &services()) }, Err(ERROR));
             assert_eq!(w.mask, 123);
             assert_eq!(w.warnings, [(3, name as u32, 0)]);
         }
@@ -1022,10 +916,7 @@ fn property_get_walks_live_inherited_fields_and_honors_nonzero_type_match() {
     property(&mut w, false, 400, 0, &mut out).unwrap();
     assert_eq!(out, 42);
     assert_eq!(w.exported, 1);
-    assert_eq!(
-        events(),
-        ["super", "type", "type", "match", "export", "assign"]
-    );
+    assert_eq!(events(), ["super", "type", "type", "match", "export", "assign"]);
 }
 #[test]
 fn property_search_observes_next_field_changed_by_type_callback() {
@@ -1145,10 +1036,7 @@ fn enum_cast_and_element_errors_leave_none_already_published() {
         w.nodes[2].names = vec![123];
         w.fail = fail;
         let mut out = 99;
-        assert_eq!(
-            unsafe { get_enum(w.ptr(2), 0, &mut out, &services()) },
-            Err(ERROR)
-        );
+        assert_eq!(unsafe { get_enum(w.ptr(2), 0, &mut out, &services()) }, Err(ERROR));
         assert_eq!(out, 0);
         assert_eq!(events().last(), Some(&fail));
     }
@@ -1161,19 +1049,9 @@ fn dynamic_load_uses_compiled_flags_and_all_nonzero_boolean_values() {
         let text = 123_i32;
         let mut out = null_mut();
         unsafe {
-            dynamic_load(
-                class,
-                (&text as *const i32).cast(),
-                may_fail,
-                &mut out,
-                &services(),
-            )
-            .unwrap();
+            dynamic_load(class, (&text as *const i32).cast(), may_fail, &mut out, &services()).unwrap();
         }
-        assert_eq!(
-            w.loaded,
-            Some((class, text, if may_fail == 0 { 0x10 } else { 0x810 }))
-        );
+        assert_eq!(w.loaded, Some((class, text, if may_fail == 0 { 0x10 } else { 0x810 })));
         assert_eq!(out, w.ptr(4));
     }
 }
@@ -1185,15 +1063,7 @@ fn dynamic_load_error_keeps_old_result_and_does_not_retry() {
     let old = w.ptr(1);
     let mut out = old;
     assert_eq!(
-        unsafe {
-            dynamic_load(
-                w.ptr(0),
-                (&text as *const i32).cast(),
-                9,
-                &mut out,
-                &services(),
-            )
-        },
+        unsafe { dynamic_load(w.ptr(0), (&text as *const i32).cast(), 9, &mut out, &services(),) },
         Err(ERROR)
     );
     assert_eq!(out, old);
@@ -1221,14 +1091,7 @@ fn get_state_name_returns_class_name_but_current_default_uses_none() {
     w.state = w.class;
     let mut out = 99;
     unsafe {
-        query(
-            Hp2VmObjectQuery::GetStateName,
-            w.context(),
-            0,
-            &mut out,
-            &services(),
-        )
-        .unwrap();
+        query(Hp2VmObjectQuery::GetStateName, w.context(), 0, &mut out, &services()).unwrap();
     }
     assert_eq!(out, 100);
     assert_eq!(unsafe { current_state_name(w.context(), &services()) }, 0);
@@ -1259,10 +1122,7 @@ fn query_super_failure_keeps_result_and_stops_after_live_mutation() {
         w.fail = "super";
         w.change_super = w.ptr(4);
         let mut out = 99;
-        assert_eq!(
-            unsafe { query(op, w.context(), 999, &mut out, &services()) },
-            Err(ERROR)
-        );
+        assert_eq!(unsafe { query(op, w.context(), 999, &mut out, &services()) }, Err(ERROR));
         assert_eq!(out, 99);
         assert_eq!(events(), ["super"]);
     }
@@ -1276,14 +1136,7 @@ fn range_fused_cancellation_retains_the_exact_negative_residual() {
     let result = std::ptr::addr_of_mut!(out);
     w.float_result = result;
     unsafe {
-        rand_range(
-            w.context(),
-            -1.0,
-            f32::from_bits(0x3400_0000),
-            result,
-            &services(),
-        )
-        .unwrap();
+        rand_range(w.context(), -1.0, f32::from_bits(0x3400_0000), result, &services()).unwrap();
     }
     // (1-2^-23)*(1+2^-23)-1 = -2^-46; separate mul/add would round to zero.
     assert_eq!(out.to_bits(), 0xa880_0000);
@@ -1299,10 +1152,7 @@ fn enum_repeated_cast_failures_keep_none_and_stop_before_element_access() {
         w.nodes[2].names = vec![123];
         w.fail_cast_at = attempt;
         let mut out = 99;
-        assert_eq!(
-            unsafe { get_enum(w.ptr(2), 0, &mut out, &services()) },
-            Err(ERROR)
-        );
+        assert_eq!(unsafe { get_enum(w.ptr(2), 0, &mut out, &services()) }, Err(ERROR));
         assert_eq!(out, 0);
         assert_eq!(w.enum_casts, attempt);
         assert!(!events().contains(&"enum_name"));
@@ -1413,11 +1263,7 @@ impl ObjectInvocation {
 unsafe extern "C" fn object_unexpected(_: *mut c_void, _: *mut c_void, _: *mut c_void) -> i32 {
     99
 }
-unsafe extern "C" fn object_operand_i32_c(
-    _: *mut c_void,
-    frame: *mut c_void,
-    result: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn object_operand_i32_c(_: *mut c_void, frame: *mut c_void, result: *mut c_void) -> i32 {
     unsafe {
         let p = frame.cast::<ObjectInvocation>();
         (*p).events.push("name_operand");
@@ -1425,11 +1271,7 @@ unsafe extern "C" fn object_operand_i32_c(
         0
     }
 }
-unsafe extern "C" fn object_operand_i32_d(
-    _: *mut c_void,
-    frame: *mut c_void,
-    result: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn object_operand_i32_d(_: *mut c_void, frame: *mut c_void, result: *mut c_void) -> i32 {
     unsafe {
         let p = frame.cast::<ObjectInvocation>();
         (*p).events.push("flags_operand");
@@ -1439,15 +1281,9 @@ unsafe extern "C" fn object_operand_i32_d(
 }
 // Simulates a compiled EX_Nothing/omitted-optional-parameter opcode: the
 // handler never touches `result`, so the caller's pre-seeded default survives.
-unsafe extern "C" fn object_operand_absent(
-    _: *mut c_void,
-    frame: *mut c_void,
-    _: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn object_operand_absent(_: *mut c_void, frame: *mut c_void, _: *mut c_void) -> i32 {
     unsafe {
-        (*frame.cast::<ObjectInvocation>())
-            .events
-            .push("absent_operand");
+        (*frame.cast::<ObjectInvocation>()).events.push("absent_operand");
     }
     0
 }
@@ -1506,9 +1342,7 @@ unsafe extern "C" fn new_outer_operand(_: *mut c_void, frame: *mut c_void, resul
     unsafe {
         let p = frame.cast::<ObjectInvocation>();
         (*p).events.push("outer_operand");
-        result
-            .cast::<*mut c_void>()
-            .write((*p).operand_a as *mut c_void);
+        result.cast::<*mut c_void>().write((*p).operand_a as *mut c_void);
         0
     }
 }
@@ -1516,9 +1350,7 @@ unsafe extern "C" fn new_class_operand(_: *mut c_void, frame: *mut c_void, resul
     unsafe {
         let p = frame.cast::<ObjectInvocation>();
         (*p).events.push("class_operand");
-        result
-            .cast::<*mut c_void>()
-            .write((*p).operand_b as *mut c_void);
+        result.cast::<*mut c_void>().write((*p).operand_b as *mut c_void);
         0
     }
 }
@@ -1556,19 +1388,10 @@ fn execute_new_decodes_outer_name_flags_class_in_order_without_p_finish() {
     };
     assert_eq!(status, Ok(()));
     assert_eq!(result, 0x9000usize as *mut c_void);
-    assert_eq!(
-        invocation.events,
-        ["outer_operand", "name_operand", "flags_operand", "class_operand"]
-    );
+    assert_eq!(invocation.events, ["outer_operand", "name_operand", "flags_operand", "class_operand"]);
     // No P_FINISH: the cursor stops immediately after the 4th operand opcode.
-    assert_eq!(
-        invocation.frame.code,
-        invocation.code.as_mut_ptr().wrapping_add(4)
-    );
-    assert_eq!(
-        NEW_CONSTRUCTED.with(|c| c.get()),
-        Some((class_ptr, outer_ptr, 99, 0x20))
-    );
+    assert_eq!(invocation.frame.code, invocation.code.as_mut_ptr().wrapping_add(4));
+    assert_eq!(NEW_CONSTRUCTED.with(|c| c.get()), Some((class_ptr, outer_ptr, 99, 0x20)));
 }
 
 #[test]
@@ -1598,15 +1421,8 @@ fn execute_new_outer_defaults_from_index_and_other_operands_default_when_omitted
             )
         };
         assert_eq!(status, Ok(()));
-        let expected_outer = if expect_transient {
-            0x7000usize as *mut c_void
-        } else {
-            object_ptr
-        };
-        assert_eq!(
-            NEW_CONSTRUCTED.with(|c| c.get()),
-            Some((null_mut(), expected_outer, NAME_NONE, 0))
-        );
+        let expected_outer = if expect_transient { 0x7000usize as *mut c_void } else { object_ptr };
+        assert_eq!(NEW_CONSTRUCTED.with(|c| c.get()), Some((null_mut(), expected_outer, NAME_NONE, 0)));
         assert_eq!(events().contains(&"transient"), expect_transient);
     }
 }

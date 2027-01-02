@@ -121,11 +121,7 @@ pub(crate) fn goto_state_with<O: StateOps>(
     }
     ops.clear_latent(object)?;
     let old_state = ops.frame_state(object)?;
-    let old_name = if old_state != ops.object_class(object)? {
-        ops.name(old_state)?
-    } else {
-        NAME_NONE
-    };
+    let old_name = if old_state != ops.object_class(object)? { ops.name(old_state)? } else { NAME_NONE };
     let mut state = null_mut();
     if new_name != ops.auto_name() {
         state = ops.find_state(object, new_name)?;
@@ -149,16 +145,19 @@ pub(crate) fn goto_state_with<O: StateOps>(
         new_name = ops.name(state)?;
     }
 
-    if old_name != NAME_NONE && new_name != old_name
-        && ops.probing(object, ops.end_state_name())? && ops.object_flags(object)? & RF_IN_END_STATE == 0 {
-            ops.clear_flags(object, RF_STATE_CHANGED)?;
-            ops.set_flags(object, RF_IN_END_STATE)?;
-            ops.end_state(object)?;
-            ops.clear_flags(object, RF_IN_END_STATE)?;
-            if ops.object_flags(object)? & RF_STATE_CHANGED != 0 {
-                return Ok(GOTO_PREEMPTED);
-            }
+    if old_name != NAME_NONE
+        && new_name != old_name
+        && ops.probing(object, ops.end_state_name())?
+        && ops.object_flags(object)? & RF_IN_END_STATE == 0
+    {
+        ops.clear_flags(object, RF_STATE_CHANGED)?;
+        ops.set_flags(object, RF_IN_END_STATE)?;
+        ops.end_state(object)?;
+        ops.clear_flags(object, RF_IN_END_STATE)?;
+        if ops.object_flags(object)? & RF_STATE_CHANGED != 0 {
+            return Ok(GOTO_PREEMPTED);
         }
+    }
     ops.publish_state(object, state)?;
     let class = ops.object_class(object)?;
     let mask = (ops.probe_mask(state)? | ops.probe_mask(class)?) & ops.ignore_mask(state)?;
@@ -222,15 +221,22 @@ fn status(value: i32) -> Result<(), i32> {
 impl StateOps for Hp2VmStateServices {
     type Error = i32;
 
-    fn auto_name(&self) -> i32 { self.auto_name }
-    fn begin_state_name(&self) -> i32 { self.begin_state_name }
-    fn end_state_name(&self) -> i32 { self.end_state_name }
+    fn auto_name(&self) -> i32 {
+        self.auto_name
+    }
+    fn begin_state_name(&self) -> i32 {
+        self.begin_state_name
+    }
+    fn end_state_name(&self) -> i32 {
+        self.end_state_name
+    }
     fn has_frame(&mut self, object: *mut c_void) -> Result<bool, i32> {
         // SAFETY: The legacy adapter contract keeps callbacks live and non-unwinding.
         Ok(unsafe { (self.has_frame)(object) != 0 })
     }
     fn clear_latent(&mut self, object: *mut c_void) -> Result<(), i32> {
-        unsafe { (self.clear_latent)(object) }; Ok(())
+        unsafe { (self.clear_latent)(object) };
+        Ok(())
     }
     fn frame_state(&mut self, object: *mut c_void) -> Result<*mut c_void, i32> {
         Ok(unsafe { (self.frame_state)(object) })
@@ -238,9 +244,13 @@ impl StateOps for Hp2VmStateServices {
     fn object_class(&mut self, object: *mut c_void) -> Result<*mut c_void, i32> {
         Ok(unsafe { (self.object_class)(object) })
     }
-    fn name(&mut self, object: *mut c_void) -> Result<i32, i32> { Ok(unsafe { (self.name)(object) }) }
+    fn name(&mut self, object: *mut c_void) -> Result<i32, i32> {
+        Ok(unsafe { (self.name)(object) })
+    }
     fn find_state(&mut self, object: *mut c_void, name: i32) -> Result<*mut c_void, i32> {
-        let mut result = null_mut(); status(unsafe { (self.find_state)(object, name, &mut result) })?; Ok(result)
+        let mut result = null_mut();
+        status(unsafe { (self.find_state)(object, name, &mut result) })?;
+        Ok(result)
     }
     fn children(&mut self, owner: *mut c_void) -> Result<*mut c_void, i32> {
         Ok(unsafe { (self.children)(owner) })
@@ -249,13 +259,21 @@ impl StateOps for Hp2VmStateServices {
         Ok(unsafe { (self.next_field)(field) })
     }
     fn inheritance_super(&mut self, owner: *mut c_void) -> Result<*mut c_void, i32> {
-        let mut result = owner; status(unsafe { (self.inheritance_super)(owner, &mut result) })?; Ok(result)
+        let mut result = owner;
+        status(unsafe { (self.inheritance_super)(owner, &mut result) })?;
+        Ok(result)
     }
     fn is_state(&mut self, field: *mut c_void) -> Result<bool, i32> {
-        let mut result = 0; status(unsafe { (self.is_state)(field, &mut result) })?; Ok(result != 0)
+        let mut result = 0;
+        status(unsafe { (self.is_state)(field, &mut result) })?;
+        Ok(result != 0)
     }
-    fn state_flags(&mut self, state: *mut c_void) -> Result<u32, i32> { Ok(unsafe { (self.state_flags)(state) }) }
-    fn object_flags(&mut self, object: *mut c_void) -> Result<u32, i32> { Ok(unsafe { (self.object_flags)(object) }) }
+    fn state_flags(&mut self, state: *mut c_void) -> Result<u32, i32> {
+        Ok(unsafe { (self.state_flags)(state) })
+    }
+    fn object_flags(&mut self, object: *mut c_void) -> Result<u32, i32> {
+        Ok(unsafe { (self.object_flags)(object) })
+    }
     fn clear_flags(&mut self, object: *mut c_void, flags: u32) -> Result<(), i32> {
         status(unsafe { (self.clear_flags)(object, flags) })
     }
@@ -263,42 +281,68 @@ impl StateOps for Hp2VmStateServices {
         status(unsafe { (self.set_flags)(object, flags) })
     }
     fn probing(&mut self, object: *mut c_void, name: i32) -> Result<bool, i32> {
-        let mut result = 0; status(unsafe { (self.probing)(object, name, &mut result) })?; Ok(result != 0)
+        let mut result = 0;
+        status(unsafe { (self.probing)(object, name, &mut result) })?;
+        Ok(result != 0)
     }
-    fn end_state(&mut self, object: *mut c_void) -> Result<(), i32> { status(unsafe { (self.end_state)(object) }) }
-    fn begin_state(&mut self, object: *mut c_void) -> Result<(), i32> { status(unsafe { (self.begin_state)(object) }) }
+    fn end_state(&mut self, object: *mut c_void) -> Result<(), i32> {
+        status(unsafe { (self.end_state)(object) })
+    }
+    fn begin_state(&mut self, object: *mut c_void) -> Result<(), i32> {
+        status(unsafe { (self.begin_state)(object) })
+    }
     fn publish_state(&mut self, object: *mut c_void, state: *mut c_void) -> Result<(), i32> {
-        unsafe { (self.publish_state)(object, state) }; Ok(())
+        unsafe { (self.publish_state)(object, state) };
+        Ok(())
     }
-    fn probe_mask(&mut self, state: *mut c_void) -> Result<u64, i32> { Ok(unsafe { (self.probe_mask)(state) }) }
-    fn ignore_mask(&mut self, state: *mut c_void) -> Result<u64, i32> { Ok(unsafe { (self.ignore_mask)(state) }) }
+    fn probe_mask(&mut self, state: *mut c_void) -> Result<u64, i32> {
+        Ok(unsafe { (self.probe_mask)(state) })
+    }
+    fn ignore_mask(&mut self, state: *mut c_void) -> Result<u64, i32> {
+        Ok(unsafe { (self.ignore_mask)(state) })
+    }
     fn set_probe_mask(&mut self, object: *mut c_void, mask: u64) -> Result<(), i32> {
-        unsafe { (self.set_probe_mask)(object, mask) }; Ok(())
+        unsafe { (self.set_probe_mask)(object, mask) };
+        Ok(())
     }
     fn super_state(&mut self, state: *mut c_void) -> Result<*mut c_void, i32> {
-        let mut result = state; status(unsafe { (self.super_state)(state, &mut result) })?; Ok(result)
+        let mut result = state;
+        status(unsafe { (self.super_state)(state, &mut result) })?;
+        Ok(result)
     }
-    fn label_table(&mut self, state: *mut c_void) -> Result<u16, i32> { Ok(unsafe { (self.label_table)(state) }) }
+    fn label_table(&mut self, state: *mut c_void) -> Result<u16, i32> {
+        Ok(unsafe { (self.label_table)(state) })
+    }
     fn script_int(&mut self, state: *mut c_void, offset: i32) -> Result<i32, i32> {
-        let mut result = 0; status(unsafe { (self.script_int)(state, offset, &mut result) })?; Ok(result)
+        let mut result = 0;
+        status(unsafe { (self.script_int)(state, offset, &mut result) })?;
+        Ok(result)
     }
     fn label_matches(&mut self, name: i32, label: i32) -> Result<bool, i32> {
-        let mut result = 0; status(unsafe { (self.label_matches)(name, label, &mut result) })?; Ok(result != 0)
+        let mut result = 0;
+        status(unsafe { (self.label_matches)(name, label, &mut result) })?;
+        Ok(result != 0)
     }
     fn set_node(&mut self, object: *mut c_void, state: *mut c_void) -> Result<(), i32> {
-        unsafe { (self.set_node)(object, state) }; Ok(())
+        unsafe { (self.set_node)(object, state) };
+        Ok(())
     }
     fn set_code(&mut self, object: *mut c_void, state: *mut c_void, offset: i32) -> Result<(), i32> {
         status(unsafe { (self.set_code)(object, state, offset) })
     }
     fn clear_code(&mut self, object: *mut c_void) -> Result<(), i32> {
-        unsafe { (self.clear_code)(object) }; Ok(())
+        unsafe { (self.clear_code)(object) };
+        Ok(())
     }
 }
 
 /// # Safety
 /// All callbacks/storage remain valid during synchronous, possibly reentrant notifications.
-pub unsafe fn goto_state(object: *mut c_void, new_name: i32, services: &Hp2VmStateServices) -> Result<i32, i32> {
+pub unsafe fn goto_state(
+    object: *mut c_void,
+    new_name: i32,
+    services: &Hp2VmStateServices,
+) -> Result<i32, i32> {
     let mut ops = *services;
     goto_state_with(object, new_name, &mut ops)
 }
@@ -309,4 +353,3 @@ pub unsafe fn goto_label(object: *mut c_void, label: i32, services: &Hp2VmStateS
     let mut ops = *services;
     goto_label_with(object, label, &mut ops)
 }
-

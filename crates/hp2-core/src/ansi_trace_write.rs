@@ -21,8 +21,8 @@
 use std::ffi::{CStr, c_char, c_int, c_void};
 
 use crate::ansi_trace::{
-    FunctionEvent, PATH_MAX, PhaseEvent, PreBeginEvent, RAND_MAX, RelevanceEvent, Sample,
-    TickBoundary, TraceState,
+    FunctionEvent, PATH_MAX, PhaseEvent, PreBeginEvent, RAND_MAX, RelevanceEvent, Sample, TickBoundary,
+    TraceState,
 };
 
 /// Engine `INDEX_NONE` (`Core/Inc/Core.h:104`).
@@ -304,13 +304,19 @@ fn peak_process_rss_bytes() -> Option<u64> {
     }
     let rss = u64::try_from(usage.ru_maxrss).ok()?;
     #[cfg(target_os = "macos")]
-    { Some(rss) }
+    {
+        Some(rss)
+    }
     #[cfg(not(target_os = "macos"))]
-    { rss.checked_mul(1024) }
+    {
+        rss.checked_mul(1024)
+    }
 }
 
 #[cfg(not(unix))]
-fn peak_process_rss_bytes() -> Option<u64> { None }
+fn peak_process_rss_bytes() -> Option<u64> {
+    None
+}
 
 /// The extended profile reports its allocated array sizes and string high-water mark.
 fn write_extended_storage(o: Out, st: &TraceState) -> bool {
@@ -376,11 +382,7 @@ fn write_tick_boundary(o: Out, index: usize, b: &TickBoundary) -> bool {
 }
 
 fn write_samples(o: Out, st: &TraceState) -> bool {
-    st.samples
-        .iter()
-        .take(st.count)
-        .enumerate()
-        .all(|(i, s)| write_sample(o, i, s))
+    st.samples.iter().take(st.count).enumerate().all(|(i, s)| write_sample(o, i, s))
 }
 
 fn write_sample(o: Out, index: usize, s: &Sample) -> bool {
@@ -537,9 +539,7 @@ fn write_prebegin_event(o: Out, index: usize, e: &PreBeginEvent) -> bool {
         && o.lit(c",\"b_delete_me_at_exit\":")
         && o.boolean(e.delete_me_at_exit)
         && o.lit(c",\"is_software_rendering\":")
-        && o.if_has(e.has_software_rendering, |x| {
-            x.boolean(e.is_software_rendering)
-        })
+        && o.if_has(e.has_software_rendering, |x| x.boolean(e.is_software_rendering))
         && o.lit(c",\"net_mode\":")
         && o.if_has(e.has_net_mode, |x| x.num_i32(e.net_mode))
         && o.lit(c",\"level_game\":")
@@ -547,17 +547,11 @@ fn write_prebegin_event(o: Out, index: usize, e: &PreBeginEvent) -> bool {
         && o.lit(c",\"relevance_result\":")
         && o.if_has(e.has_relevance_result, |x| x.boolean(e.relevance_result))
         && o.lit(c",\"relevance_ordinal_at_entry\":")
-        && o.if_has(e.has_relevance_ordinals, |x| {
-            x.num_u64(e.relevance_entry_ordinal)
-        })
+        && o.if_has(e.has_relevance_ordinals, |x| x.num_u64(e.relevance_entry_ordinal))
         && o.lit(c",\"relevance_ordinal_at_exit\":")
-        && o.if_has(e.has_relevance_ordinals, |x| {
-            x.num_u64(e.relevance_exit_ordinal)
-        })
+        && o.if_has(e.has_relevance_ordinals, |x| x.num_u64(e.relevance_exit_ordinal))
         && o.lit(c",\"relevance_app_rand_consumed\":")
-        && o.if_has(e.has_relevance_ordinals, |x| {
-            x.boolean(e.relevance_app_rand_consumed)
-        })
+        && o.if_has(e.has_relevance_ordinals, |x| x.boolean(e.relevance_app_rand_consumed))
         && o.lit(c",\"relevance_will_dispatch\":")
         && o.boolean(e.relevance_will_dispatch)
         && o.lit(c",\"relevance_dispatched\":")

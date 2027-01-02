@@ -58,10 +58,7 @@ pub unsafe fn init_properties(
         let mut inited = host_size;
 
         (*trace).phase = 1;
-        if defaults.is_null()
-            && !defaults_class.is_null()
-            && (services.defaults_count)(defaults_class) != 0
-        {
+        if defaults.is_null() && !defaults_class.is_null() && (services.defaults_count)(defaults_class) != 0 {
             status((services.defaults_data)(defaults_class, &mut defaults))?;
             // The accessor may reenter and change the live array count.
             defaults_count = (services.defaults_count)(defaults_class);
@@ -185,7 +182,8 @@ pub(crate) unsafe fn init_typed_properties<E>(
     while !check.is_null() {
         let property_offset = offset(check);
         let property_extent = extent(check);
-        if property_offset < host_size || property_extent < 0
+        if property_offset < host_size
+            || property_extent < 0
             || property_offset.saturating_add(property_extent) > data_count
         {
             return Err(invalid("Invalid reflected property offset"));
@@ -203,9 +201,7 @@ pub(crate) unsafe fn init_typed_properties<E>(
                 let mut property = first_property();
                 while !property.is_null() {
                     let property_offset = offset(property);
-                    let property_end = property_offset
-                        .saturating_add(extent(property))
-                        .min(raw_end);
+                    let property_end = property_offset.saturating_add(extent(property)).min(raw_end);
                     if property_offset <= covered_end && property_end > covered_end {
                         covered_end = property_end;
                     } else if property_offset > cursor && property_offset < next_start {
@@ -236,7 +232,8 @@ pub(crate) unsafe fn init_typed_properties<E>(
     while !property.is_null() {
         let property_offset = offset(property);
         let property_extent = extent(property);
-        if property_offset < host_size || property_extent < 0
+        if property_offset < host_size
+            || property_extent < 0
             || property_offset.saturating_add(property_extent) > data_count
         {
             return Err(invalid("Invalid reflected property offset"));
@@ -245,11 +242,9 @@ pub(crate) unsafe fn init_typed_properties<E>(
             if property_offset.saturating_add(property_extent) > defaults_count {
                 return Err(invalid("Incomplete reflected property defaults"));
             }
-            copy_complete(
-                property,
-                unsafe { data.add(property_offset as usize).cast() },
-                unsafe { defaults.add(property_offset as usize).cast_mut().cast() },
-            )?;
+            copy_complete(property, unsafe { data.add(property_offset as usize).cast() }, unsafe {
+                defaults.add(property_offset as usize).cast_mut().cast()
+            })?;
         }
         property = next(property);
     }
@@ -269,7 +264,9 @@ pub(crate) unsafe fn exit_typed_properties<E>(
     mut destroy: impl FnMut(*mut c_void, *mut c_void) -> Result<(), E>,
     mut invalid: impl FnMut(&'static str) -> E,
 ) -> Result<(), E> {
-    if data.is_null() { return Err(invalid("Invalid property destruction storage")); }
+    if data.is_null() {
+        return Err(invalid("Invalid property destruction storage"));
+    }
     let mut property = first_property();
     while !property.is_null() {
         let property_offset = offset(property);
@@ -324,9 +321,9 @@ pub unsafe fn init_class_default_object(
             |object, class| status((services.initialize_header)(object, class)),
             |class| (services.properties_size)(class),
             |class| (services.superclass)(class),
-            |data, count, superclass| status((services.initialize_properties)(
-                data, count, superclass, std::ptr::null_mut(), 0,
-            )),
+            |data, count, superclass| {
+                status((services.initialize_properties)(data, count, superclass, std::ptr::null_mut(), 0))
+            },
         )
     }
 }

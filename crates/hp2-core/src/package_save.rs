@@ -4,7 +4,6 @@ use std::result::Result;
 
 pub(crate) type NameIndex = i32;
 
-
 /// Shared save state read by package-save phases.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SaveContext {
@@ -101,7 +100,9 @@ pub(crate) trait PackageSaveOps {
 
 pub(crate) fn save_package<O: PackageSaveOps>(ops: &mut O) -> Result<(), O::Error> {
     let context = ops.context();
-    if context.check { ops.check(!context.outer.is_null())?; }
+    if context.check {
+        ops.check(!context.outer.is_null())?;
+    }
     ops.clear_save_tags()?;
     tag_exports_with(
         ops,
@@ -120,8 +121,11 @@ pub(crate) fn save_package<O: PackageSaveOps>(ops: &mut O) -> Result<(), O::Erro
         SavePhase::InitializeSummary => ops.initialize_summary(),
         SavePhase::BuildNames => build_names(ops),
         SavePhase::SortNames => {
-            if context.has_conform { sort_names(ops).map(|_| ()) }
-            else { ops.sort_names_from(0) }
+            if context.has_conform {
+                sort_names(ops).map(|_| ())
+            } else {
+                ops.sort_names_from(0)
+            }
         }
         SavePhase::SaveNames => save_names(ops),
         SavePhase::BuildImports => {
@@ -161,13 +165,15 @@ pub(crate) fn tag_exports_with<S, E>(
     mut is_in_package: impl FnMut(&mut S, *mut UObject, *mut UObject) -> Result<bool, E>,
     mut tag_export: impl FnMut(&mut S, *mut UObject) -> Result<(), E>,
 ) -> Result<(), E> {
-    if !base.is_null() { tag_export(state, base)?; }
+    if !base.is_null() {
+        tag_export(state, base)?;
+    }
     for index in 0..count(state)? {
         let object = object_at(state, index)?;
-        if object.is_null() { continue; }
-        if object_flags(state, object)? & top_level_flags != 0
-            && is_in_package(state, object, outer)?
-        {
+        if object.is_null() {
+            continue;
+        }
+        if object_flags(state, object)? & top_level_flags != 0 && is_in_package(state, object, outer)? {
             tag_export(state, object)?;
         }
     }
@@ -216,7 +222,9 @@ pub(crate) fn run_save_phases_with<S, E>(
     state: &mut S,
     mut run: impl FnMut(&mut S, SavePhase) -> Result<(), E>,
 ) -> Result<(), E> {
-    for phase in SAVE_PHASE_ORDER { run(state, phase)?; }
+    for phase in SAVE_PHASE_ORDER {
+        run(state, phase)?;
+    }
     Ok(())
 }
 
@@ -244,8 +252,12 @@ pub(crate) fn tag_imports_with<S, E>(
 ) -> Result<(), E> {
     for index in 0..count(state)? {
         let object = object_at(state, index)?;
-        if object.is_null() { continue; }
-        if flags(state, object)? & tag_export != 0 { visit_imports(state, object)?; }
+        if object.is_null() {
+            continue;
+        }
+        if flags(state, object)? & tag_export != 0 {
+            visit_imports(state, object)?;
+        }
     }
     Ok(())
 }
@@ -298,9 +310,13 @@ pub(crate) fn export_names_with<S, E>(
 ) -> Result<(), E> {
     for index in 0..count(state)? {
         let object = object_at(state, index)?;
-        if object.is_null() { continue; }
+        if object.is_null() {
+            continue;
+        }
         let object_flags = flags(state, object)?;
-        if object_flags & (tag_export | tag_import) == 0 { continue; }
+        if object_flags & (tag_export | tag_import) == 0 {
+            continue;
+        }
         let object_name = name(state, object)?;
         set_name_flags(state, object_name, name_flags)?;
         let object_outer = outer(state, object)?;
@@ -313,10 +329,14 @@ pub(crate) fn export_names_with<S, E>(
             let class_name = name(state, object_class)?;
             set_name_flags(state, class_name, name_flags)?;
             let class_outer = outer(state, object_class)?;
-            if check { check_value(state, !class_outer.is_null())?; }
+            if check {
+                check_value(state, !class_outer.is_null())?;
+            }
             let class_outer_name = name(state, class_outer)?;
             set_name_flags(state, class_outer_name, name_flags)?;
-            if object_flags & public_flag == 0 { private_import(state, object)?; }
+            if object_flags & public_flag == 0 {
+                private_import(state, object)?;
+            }
         } else {
             saving_object(state, object)?;
         }
@@ -354,7 +374,9 @@ pub(crate) fn build_names_with<S, E>(
     set_offset(state, offset)?;
     for index in 0..count(state)? {
         let name = name_at(state, index)?;
-        if name_flags(state, name)? & tag_export != 0 { add_name(state, name)?; }
+        if name_flags(state, name)? & tag_export != 0 {
+            add_name(state, name)?;
+        }
     }
     Ok(())
 }
@@ -385,7 +407,9 @@ pub(crate) fn build_object_mappings_with<S, E>(
 ) -> Result<(), E> {
     for index in 0..export_count(state)? {
         let object = export_at(state, index)?;
-        if !object.is_null() { set_usage(state, object, index as i32 + 1)?; }
+        if !object.is_null() {
+            set_usage(state, object, index as i32 + 1)?;
+        }
     }
     for index in 0..import_count(state)? {
         let object = import_at(state, index)?;
@@ -439,9 +463,15 @@ pub(crate) fn build_object_map_with<S, E>(
     let flag = if imports { tag_import } else { tag_export };
     for index in 0..count(state)? {
         let object = object_at(state, index)?;
-        if object.is_null() { continue; }
+        if object.is_null() {
+            continue;
+        }
         if flags(state, object)? & flag != 0 {
-            if imports { add_import(state, object)?; } else { add_export(state, object)?; }
+            if imports {
+                add_import(state, object)?;
+            } else {
+                add_export(state, object)?;
+            }
         }
     }
     Ok(())
@@ -577,7 +607,9 @@ pub(crate) fn conform_exports_with<S, E>(
     mut check_value: impl FnMut(&mut S, bool) -> Result<(), E>,
 ) -> Result<usize, E> {
     let original_count = original_count(state)?;
-    for index in 0..original_count { map_original_name(state, index)?; }
+    for index in 0..original_count {
+        map_original_name(state, index)?;
+    }
     let conform_count = conform_count(state)?;
     for index in 0..conform_count {
         if let Some(original) = find_conform(state, index)? {
@@ -592,12 +624,16 @@ pub(crate) fn conform_exports_with<S, E>(
         }
     }
     for index in 0..original_count {
-        if !is_used(state, index)? { copy_original(state, index)?; }
+        if !is_used(state, index)? {
+            copy_original(state, index)?;
+        }
     }
     if slow {
         for index in 0..original_count {
             let present = original_present(state, index)?;
-            if check { check_value(state, present)?; }
+            if check {
+                check_value(state, present)?;
+            }
         }
     }
     Ok(conform_count)
@@ -650,7 +686,9 @@ pub(crate) fn save_imports_with<S, E>(
 ) -> Result<(), E> {
     let offset = tell(state)?;
     set_offset(state, offset)?;
-    for index in 0..count(state)? { write(state, index)?; }
+    for index in 0..count(state)? {
+        write(state, index)?;
+    }
     Ok(())
 }
 
@@ -675,7 +713,9 @@ pub(crate) fn save_export_map_with<S, E>(
 ) -> Result<(), E> {
     let offset = tell(state)?;
     set_offset(state, offset)?;
-    for index in 0..count(state)? { write(state, index)?; }
+    for index in 0..count(state)? {
+        write(state, index)?;
+    }
     Ok(())
 }
 /// Serializes each export and computes its serialized byte size through owner operations.
@@ -691,7 +731,9 @@ pub(crate) fn save_exports_with<S, E>(
 ) -> Result<(), E> {
     for index in 0..count(state)? {
         let object = object_at(state, index)?;
-        if object.is_null() { continue; }
+        if object.is_null() {
+            continue;
+        }
         prepare(state, index, object)?;
         serialize(state, object)?;
         let end = tell(state)?;

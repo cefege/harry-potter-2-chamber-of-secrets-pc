@@ -21,11 +21,8 @@ struct NativeOffset {
     offset: i32,
 }
 
-static mut OFFSETS: [NativeOffset; CAPACITY] = [NativeOffset {
-    owner: std::ptr::null_mut(),
-    name: 0,
-    offset: 0,
-}; CAPACITY];
+static mut OFFSETS: [NativeOffset; CAPACITY] =
+    [NativeOffset { owner: std::ptr::null_mut(), name: 0, offset: 0 }; CAPACITY];
 static mut COUNT: usize = 0;
 
 /// Append without deduplication: the earliest owner/name registration wins.
@@ -42,14 +39,7 @@ pub unsafe fn register(owner: Object, name: i32, offset: i32) -> bool {
         if count == CAPACITY {
             return false;
         }
-        (&raw mut OFFSETS)
-            .cast::<NativeOffset>()
-            .add(count)
-            .write(NativeOffset {
-                owner,
-                name,
-                offset,
-            });
+        (&raw mut OFFSETS).cast::<NativeOffset>().add(count).write(NativeOffset { owner, name, offset });
         COUNT = count + 1;
         true
     }
@@ -58,10 +48,7 @@ pub unsafe fn register(owner: Object, name: i32, offset: i32) -> bool {
 unsafe fn lookup(owner: Object, name: i32) -> Option<i32> {
     unsafe {
         for index in 0..COUNT {
-            let entry = (&raw const OFFSETS)
-                .cast::<NativeOffset>()
-                .add(index)
-                .read();
+            let entry = (&raw const OFFSETS).cast::<NativeOffset>().add(index).read();
             if entry.owner == owner && entry.name == name {
                 return Some(entry.offset);
             }
@@ -118,11 +105,7 @@ pub unsafe fn finish_cpp_construction(
         status((services.add_cpp_property)(property.cast()))?;
         let mut owner = ptr::null_mut();
         let mut name = 0;
-        status((services.registration_key)(
-            property.cast(),
-            &mut owner,
-            &mut name,
-        ))?;
+        status((services.registration_key)(property.cast(), &mut owner, &mut name))?;
         if !register(owner, name, original_offset) {
             status((services.capacity_assert)())?;
         }
@@ -257,16 +240,22 @@ impl PropertyRecordOps for LegacyPropertyRecordOps<'_> {
     type Error = i32;
     fn integer(&self, field: Hp2NativePropertyInteger) -> Result<i32> {
         let mut value = 0;
-        unsafe { status((self.services.integer)(self.property, self.archive, field, &mut value))?; }
+        unsafe {
+            status((self.services.integer)(self.property, self.archive, field, &mut value))?;
+        }
         Ok(value)
     }
     fn archive(&self, field: Hp2NativePropertyWire) -> Result {
         unsafe { status((self.services.archive)(self.property, self.archive, field)) }
     }
     fn registered_offset(&self) -> Result<Option<i32>> {
-        if unsafe { COUNT } == 0 { return Ok(None); }
+        if unsafe { COUNT } == 0 {
+            return Ok(None);
+        }
         let mut owner = ptr::null_mut();
-        unsafe { status((self.services.owner)(self.property, &mut owner))?; }
+        unsafe {
+            status((self.services.owner)(self.property, &mut owner))?;
+        }
         let name = self.integer(Hp2NativePropertyInteger::Name)?;
         Ok(unsafe { lookup(owner, name) })
     }
@@ -285,11 +274,7 @@ impl PropertyRecordOps for LegacyPropertyRecordOps<'_> {
 /// Callbacks contain native exceptions and return the first failure status.
 /// Registry access is engine-thread serialized, including nested registration.
 /// No Rust reference into property or registry storage is held across a leaf.
-pub unsafe fn serialize(
-    property: Object,
-    archive: Object,
-    services: &Hp2NativePropertyServices,
-) -> Result {
+pub unsafe fn serialize(property: Object, archive: Object, services: &Hp2NativePropertyServices) -> Result {
     serialize_with(&LegacyPropertyRecordOps { property, archive, services })
 }
 
@@ -381,19 +366,10 @@ mod tests {
     // reset. Other unit tests do not call this engine-thread-only registry.
     #[test]
     fn archive_lookup_timing_and_failure_preserve_native_partial_state() {
-        let services = Hp2NativePropertyServices {
-            integer,
-            owner,
-            archive,
-            set_flags,
-            publish,
-        };
-        for (name, stage, offset, fail) in [
-            (-901, 1, 0, false),
-            (-902, 1, -37, false),
-            (-903, 2, -48, false),
-            (-904, 2, -59, true),
-        ] {
+        let services = Hp2NativePropertyServices { integer, owner, archive, set_flags, publish };
+        for (name, stage, offset, fail) in
+            [(-901, 1, 0, false), (-902, 1, -37, false), (-903, 2, -48, false), (-904, 2, -59, true)]
+        {
             let mut property = Property {
                 name,
                 offset: -83,

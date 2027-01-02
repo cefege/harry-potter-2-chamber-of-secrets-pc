@@ -117,10 +117,7 @@ fn init_state_trace() -> Option<StateTrace> {
 /// Oracle `appInitPatrolPointTrace`. `None` means tracing is disabled.
 fn init_point_trace() -> Option<PointTrace> {
     let path = env_value(c"HP2_PATROL_POINT_TRACE")?;
-    let trace = PointTrace {
-        path,
-        actor: env_value(c"HP2_PATROL_POINT_TRACE_ACTOR"),
-    };
+    let trace = PointTrace { path, actor: env_value(c"HP2_PATROL_POINT_TRACE_ACTOR") };
     let file = open(&trace.path, c"wb")?;
     finish(file, false);
     Some(trace)
@@ -199,28 +196,12 @@ impl Out {
     /// `fprintf(",\"opcode_offset\":%d,\"access\":", opcode) >= 0`.
     fn opcode_and_access(self, opcode_offset: i32) -> bool {
         // SAFETY: the format takes one `int`.
-        unsafe {
-            fprintf(
-                self.0,
-                c",\"opcode_offset\":%d,\"access\":".as_ptr(),
-                opcode_offset,
-            ) >= 0
-        }
+        unsafe { fprintf(self.0, c",\"opcode_offset\":%d,\"access\":".as_ptr(), opcode_offset) >= 0 }
     }
 
     /// The branch record tail, with `true`/`false` strings for the condition and taken fields.
-    fn branch(
-        self,
-        opcode_offset: i32,
-        target_offset: i32,
-        next_offset: i32,
-        condition: bool,
-    ) -> bool {
-        let (condition_text, taken_text) = if condition {
-            (c"true", c"false")
-        } else {
-            (c"false", c"true")
-        };
+    fn branch(self, opcode_offset: i32, target_offset: i32, next_offset: i32, condition: bool) -> bool {
+        let (condition_text, taken_text) = if condition { (c"true", c"false") } else { (c"false", c"true") };
         // SAFETY: the format takes three `int`s and two `char*`s.
         unsafe {
             fprintf(
@@ -240,12 +221,7 @@ impl Out {
     fn yielded_head(self, order: i32, slot: i32) -> bool {
         // SAFETY: the format takes two `int`s.
         unsafe {
-            fprintf(
-                self.0,
-                c",\"yielded\":{\"order\":%d,\"slot\":%d,\"path\":".as_ptr(),
-                order,
-                slot,
-            ) >= 0
+            fprintf(self.0, c",\"yielded\":{\"order\":%d,\"slot\":%d,\"path\":".as_ptr(), order, slot) >= 0
         }
     }
 }
@@ -383,11 +359,7 @@ impl Svc<'_> {
 
     /// `obj ? appToAnsi(obj->GetPathName()) : NULL`.
     fn path_or_null(self, object: *const c_void) -> Result<*const c_char, Threw> {
-        if object.is_null() {
-            Ok(null())
-        } else {
-            self.path_ansi(object)
-        }
+        if object.is_null() { Ok(null()) } else { self.path_ansi(object) }
     }
 }
 
@@ -412,24 +384,13 @@ fn write_prefix(
     state: *const c_void,
 ) -> Result<bool, Threw> {
     // Oracle: `State ? State->GetOuter() : NULL`, read before the first write.
-    let state_owner = if state.is_null() {
-        null()
-    } else {
-        svc.outer(state)
-    };
+    let state_owner = if state.is_null() { null() } else { svc.outer(state) };
     Ok(out.lit(c"{\"version\":1,\"kind\":")
         && write_string(out, kind.as_ptr())
         && out.lit(c",\"actor\":")
         && write_string(out, svc.path_or_null(object)?)
         && out.lit(c",\"class\":")
-        && write_string(
-            out,
-            if object.is_null() {
-                null()
-            } else {
-                svc.path_ansi(svc.class(object))?
-            },
-        )
+        && write_string(out, if object.is_null() { null() } else { svc.path_ansi(svc.class(object))? })
         && out.lit(c",\"state\":")
         && write_string(out, svc.path_or_null(state)?)
         && out.lit(c",\"state_owner\":")
@@ -444,11 +405,7 @@ fn select_state(
     object: *const c_void,
 ) -> Result<Option<(&'static StateTrace, *const c_void)>, Threw> {
     let node = svc.frame_node(stack);
-    let state = if svc.is_a(node, KIND_USTATE) {
-        node
-    } else {
-        null()
-    };
+    let state = if svc.is_a(node, KIND_USTATE) { node } else { null() };
     if object.is_null() || state.is_null() {
         return Ok(None);
     }
@@ -458,9 +415,7 @@ fn select_state(
 
     let state_name = svc.name(state);
     let excluded = match &trace.state {
-        Some(wanted) => {
-            !ansi_eq(wanted, svc.name_ansi(state)?) && !ansi_eq(wanted, svc.path_ansi(state)?)
-        }
+        Some(wanted) => !ansi_eq(wanted, svc.name_ansi(state)?) && !ansi_eq(wanted, svc.path_ansi(state)?),
         None => !tchar_eq_ci(state_name, &PATROL) && !tchar_eq_ci(state_name, &STATE_IDLE),
     };
     if excluded {
@@ -478,8 +433,7 @@ fn select_state(
         None => true,
         Some(wanted) => {
             !owner.is_null()
-                && (ansi_eq(wanted, svc.name_ansi(owner)?)
-                    || ansi_eq(wanted, svc.path_ansi(owner)?))
+                && (ansi_eq(wanted, svc.name_ansi(owner)?) || ansi_eq(wanted, svc.path_ansi(owner)?))
         }
     };
     Ok(owner_selected.then_some((trace, state)))
@@ -589,15 +543,8 @@ fn point_property_text(
         return Ok(None);
     }
     // Oracle: `(BYTE*)Object + Property->Offset`, passed as both data and defaults.
-    let data = object
-        .cast::<u8>()
-        .wrapping_offset(svc.prop_offset(property) as isize);
-    if !svc.export_text(
-        property,
-        buffer.as_mut_ptr(),
-        TEXT_CAPACITY as i32,
-        data.cast(),
-    )? {
+    let data = object.cast::<u8>().wrapping_offset(svc.prop_offset(property) as isize);
+    if !svc.export_text(property, buffer.as_mut_ptr(), TEXT_CAPACITY as i32, data.cast())? {
         return Ok(None);
     }
     let text = svc.to_ansi(buffer.as_ptr())?;
@@ -614,7 +561,12 @@ trait PointIteratorOps {
     fn class(&self, object: *const c_void) -> *const c_void;
     fn selected(&self, trace: &PointTrace, object: *const c_void) -> Result<bool, Self::Error>;
     fn requested_point_class(&self, class: *const c_void) -> Result<bool, Self::Error>;
-    fn property_text(&self, object: *const c_void, name: &Literal, buffer: &mut [Tchar; TEXT_CAPACITY]) -> Result<Option<CString>, Self::Error>;
+    fn property_text(
+        &self,
+        object: *const c_void,
+        name: &Literal,
+        buffer: &mut [Tchar; TEXT_CAPACITY],
+    ) -> Result<Option<CString>, Self::Error>;
     fn path_ansi(&self, object: *const c_void) -> Result<*const c_char, Self::Error>;
     fn name_ansi(&self, object: *const c_void) -> Result<*const c_char, Self::Error>;
     fn tag_ansi(&self, tag: *const c_void) -> Result<*const c_char, Self::Error>;
@@ -622,7 +574,9 @@ trait PointIteratorOps {
 
 impl PointIteratorOps for Svc<'_> {
     type Error = Threw;
-    fn class(&self, object: *const c_void) -> *const c_void { (*self).class(object) }
+    fn class(&self, object: *const c_void) -> *const c_void {
+        (*self).class(object)
+    }
     fn selected(&self, trace: &PointTrace, object: *const c_void) -> Result<bool, Threw> {
         selected_point(*self, trace, object)
     }
@@ -630,11 +584,20 @@ impl PointIteratorOps for Svc<'_> {
         let name = (*self).name(class);
         Ok(tchar_eq_ci(name, &PATROL_POINT) || tchar_eq_ci(name, &NAVIGATION_POINT))
     }
-    fn property_text(&self, object: *const c_void, name: &Literal, buffer: &mut [Tchar; TEXT_CAPACITY]) -> Result<Option<CString>, Threw> {
+    fn property_text(
+        &self,
+        object: *const c_void,
+        name: &Literal,
+        buffer: &mut [Tchar; TEXT_CAPACITY],
+    ) -> Result<Option<CString>, Threw> {
         point_property_text(*self, object, name, buffer)
     }
-    fn path_ansi(&self, object: *const c_void) -> Result<*const c_char, Threw> { (*self).path_ansi(object) }
-    fn name_ansi(&self, object: *const c_void) -> Result<*const c_char, Threw> { (*self).name_ansi(object) }
+    fn path_ansi(&self, object: *const c_void) -> Result<*const c_char, Threw> {
+        (*self).path_ansi(object)
+    }
+    fn name_ansi(&self, object: *const c_void) -> Result<*const c_char, Threw> {
+        (*self).name_ansi(object)
+    }
     fn tag_ansi(&self, tag: *const c_void) -> Result<*const c_char, Threw> {
         (*self).to_ansi((*self).fname_text(tag))
     }
@@ -663,35 +626,53 @@ impl PointIteratorOps for DirectPointOps<'_> {
     fn selected(&self, trace: &PointTrace, object: *const c_void) -> Result<bool, Self::Error> {
         match &trace.actor {
             None => Ok(true),
-            Some(wanted) => Ok(ansi_eq(wanted, self.name_ansi(object)?) || ansi_eq(wanted, self.path_ansi(object)?)),
+            Some(wanted) => {
+                Ok(ansi_eq(wanted, self.name_ansi(object)?) || ansi_eq(wanted, self.path_ansi(object)?))
+            }
         }
     }
     fn requested_point_class(&self, class: *const c_void) -> Result<bool, Self::Error> {
         let mut name = self.name_text(class)?;
         name.push(0);
-        Ok(tchar_eq_ci(name.as_ptr().cast(), &PATROL_POINT) || tchar_eq_ci(name.as_ptr().cast(), &NAVIGATION_POINT))
+        Ok(tchar_eq_ci(name.as_ptr().cast(), &PATROL_POINT)
+            || tchar_eq_ci(name.as_ptr().cast(), &NAVIGATION_POINT))
     }
-    fn property_text(&self, object: *const c_void, name: &Literal, _: &mut [Tchar; TEXT_CAPACITY]) -> Result<Option<CString>, Self::Error> {
+    fn property_text(
+        &self,
+        object: *const c_void,
+        name: &Literal,
+        _: &mut [Tchar; TEXT_CAPACITY],
+    ) -> Result<Option<CString>, Self::Error> {
         use hp2_abi::engine::generated::{UObject, UProperty};
-        if object.is_null() { return Ok(None); }
+        if object.is_null() {
+            return Ok(None);
+        }
         let length = name.iter().position(|&unit| unit == 0).unwrap_or(name.len());
         let name = self.0.find_name(crate::native_text::code_units(&name[..length]))?;
         let class = self.0.native_class("Core.Property")?;
-        let property = unsafe { self.0.find_field(self.class(object).cast_mut().cast(), name, class) }.cast::<UProperty>();
-        if property.is_null() { return Ok(None); }
+        let property = unsafe { self.0.find_field(self.class(object).cast_mut().cast(), name, class) }
+            .cast::<UProperty>();
+        if property.is_null() {
+            return Ok(None);
+        }
         // Preserve the shipping trace leaf's already-offset Data/Delta, even though
         // full ExportText applies Offset again. Do not silently switch to ExportTextItem.
         let data = unsafe { self.0.property_address(object.cast_mut().cast::<UObject>(), property)? };
-        let Some(text) = (unsafe { self.0.property_export_text_optional_at(property, data, data, 0, 2)? }) else {
+        let Some(text) = (unsafe { self.0.property_export_text_optional_at(property, data, data, 0, 2)? })
+        else {
             return Ok(None);
         };
         let ansi = self.to_ansi(text);
-        if ansi.is_null() { return Ok(None); }
+        if ansi.is_null() {
+            return Ok(None);
+        }
         // Retained first-point and tag text must survive subsequent ANSI ring conversions.
         Ok(Some(unsafe { CStr::from_ptr(ansi) }.to_owned()))
     }
     fn path_ansi(&self, object: *const c_void) -> Result<*const c_char, Self::Error> {
-        let path = crate::core_reflection::object_path_text_with(object.cast_mut().cast(), &|name| self.0.name_text(name))?;
+        let path = crate::core_reflection::object_path_text_with(object.cast_mut().cast(), &|name| {
+            self.0.name_text(name)
+        })?;
         Ok(self.to_ansi(path))
     }
     fn name_ansi(&self, object: *const c_void) -> Result<*const c_char, Self::Error> {
@@ -730,26 +711,45 @@ pub unsafe fn record_point_iterator_owned(
     access: crate::core_access::CoreAccess<'_>,
     requestor: *mut hp2_abi::engine::generated::UObject,
     requested_class: *mut hp2_abi::engine::generated::UClass,
-    match_tag: i32, slot: i32,
-    yielded: *mut hp2_abi::engine::generated::UObject, order: i32,
+    match_tag: i32,
+    slot: i32,
+    yielded: *mut hp2_abi::engine::generated::UObject,
+    order: i32,
 ) -> crate::core_access::RuntimeResult<()> {
     let tag = FName { index: match_tag };
     record_point_iterator_with(
-        &DirectPointOps(access), requestor.cast(), requested_class.cast(),
-        (&raw const tag).cast(), slot, yielded.cast(), order,
+        &DirectPointOps(access),
+        requestor.cast(),
+        requested_class.cast(),
+        (&raw const tag).cast(),
+        slot,
+        yielded.cast(),
+        order,
     )
 }
 
 fn record_point_iterator_with<O: PointIteratorOps>(
-    svc: &O, requestor: *const c_void, requested_class: *const c_void,
-    match_tag: *const c_void, slot: i32, yielded: *const c_void, order: i32,
+    svc: &O,
+    requestor: *const c_void,
+    requested_class: *const c_void,
+    match_tag: *const c_void,
+    slot: i32,
+    yielded: *const c_void,
+    order: i32,
 ) -> Result<(), O::Error> {
-    let Some(trace) = point_trace() else { return Ok(()); };
-    if requestor.is_null() || requested_class.is_null() || yielded.is_null()
-        || !svc.selected(trace, requestor)? {
+    let Some(trace) = point_trace() else {
+        return Ok(());
+    };
+    if requestor.is_null()
+        || requested_class.is_null()
+        || yielded.is_null()
+        || !svc.selected(trace, requestor)?
+    {
         return Ok(());
     }
-    if !svc.requested_point_class(requested_class)? { return Ok(()); }
+    if !svc.requested_point_class(requested_class)? {
+        return Ok(());
+    }
     let mut requestor_first = [0 as Tchar; TEXT_CAPACITY];
     let mut first_patrol_point = svc.property_text(requestor, &FIRST_PATROL_POINT, &mut requestor_first)?;
     if first_patrol_point.is_none() {
@@ -758,7 +758,9 @@ fn record_point_iterator_with<O: PointIteratorOps>(
     let mut yielded_tag = [0 as Tchar; TEXT_CAPACITY];
     let tag = svc.property_text(yielded, &TAG, &mut yielded_tag)?;
     let _write = lock(&POINT_WRITE);
-    let Some(out) = open(&trace.path, c"ab") else { return Ok(()); };
+    let Some(out) = open(&trace.path, c"ab") else {
+        return Ok(());
+    };
     let match_is_none = unsafe { (*match_tag.cast::<FName>()).index } == 0;
     let first_text = first_patrol_point.as_ref().map_or(null(), |s| s.as_ptr());
     let tag_text = tag.as_ref().map_or(null(), |s| s.as_ptr());

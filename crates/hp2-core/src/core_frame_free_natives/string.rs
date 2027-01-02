@@ -34,7 +34,9 @@ fn operand(call: &NativeCall<'_>, value: Option<CallValue>) -> RuntimeResult<Hp2
 
 /// `Concat_StrStr`, `At_StrStr`, `Mid`, `Left`, `Right`, `Caps` and `Chr`.
 pub(super) unsafe fn string_result<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let mut index = 0_i32;
     let mut count = if OP == 127 { 65535_i32 } else { 0_i32 };
@@ -71,7 +73,9 @@ pub(super) unsafe fn string_result<const OP: u32>(
 
 /// Comparison, `Len`, `InStr` and `Asc`: an INT or boolean result.
 pub(super) unsafe fn string_scalar<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a_view = operand(call, Some(ARG0))?;
     let b_view = operand(call, if matches!(OP, 125 | 237) { None } else { Some(ARG1) })?;

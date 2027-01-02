@@ -66,13 +66,7 @@ pub unsafe fn parse_bool(
         return false;
     }
     let on = [b'O' as Tchar, b'n' as Tchar, 0];
-    let truth = [
-        b'T' as Tchar,
-        b'r' as Tchar,
-        b'u' as Tchar,
-        b'e' as Tchar,
-        0,
-    ];
+    let truth = [b'T' as Tchar, b'r' as Tchar, b'u' as Tchar, b'e' as Tchar, 0];
     let one = [b'1' as Tchar, 0];
     // SAFETY: all comparison strings are terminated and `text` is terminated by parse_string.
     let parsed = unsafe {
@@ -101,14 +95,8 @@ mod tests {
         let localized_true = wide(localized_true);
         let mut value = initial;
         // SAFETY: all strings are NUL-terminated and `value` is writable.
-        let found = unsafe {
-            parse_bool(
-                stream.as_ptr(),
-                matched.as_ptr(),
-                localized_true.as_ptr(),
-                &mut value,
-            )
-        };
+        let found =
+            unsafe { parse_bool(stream.as_ptr(), matched.as_ptr(), localized_true.as_ptr(), &mut value) };
         (found, value)
     }
 
@@ -133,11 +121,9 @@ mod tests {
 
     #[test]
     fn float_key_boundaries_and_invalid_values_follow_source_parse() {
-        for (text, expected) in [
-            ("XSPEED=2 speed=3.5", (true, 3.5)),
-            ("XSPEED=2", (false, 9.0)),
-            ("SPEED=invalid", (true, 0.0)),
-        ] {
+        for (text, expected) in
+            [("XSPEED=2 speed=3.5", (true, 3.5)), ("XSPEED=2", (false, 9.0)), ("SPEED=invalid", (true, 0.0))]
+        {
             let stream = wide(text);
             let key = wide("SPEED=");
             let mut value = 9.0;
@@ -152,9 +138,9 @@ mod tests {
             };
             // SAFETY: both vectors are terminated and value is writable;
             // conversion uses a private byte buffer, not the global ANSI ring.
-            let found = unsafe {
-                parse_float_with(stream.as_ptr(), key.as_ptr(), &mut value, length, number)
-            }.unwrap();
+            let found =
+                unsafe { parse_float_with(stream.as_ptr(), key.as_ptr(), &mut value, length, number) }
+                    .unwrap();
             assert_eq!((found, value), expected, "{text}");
         }
     }

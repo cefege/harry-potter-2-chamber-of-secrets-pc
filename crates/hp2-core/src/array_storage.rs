@@ -31,8 +31,7 @@ pub struct Hp2ArrayServices {
         tag: *const c_void,
         out: *mut *mut c_void,
     ) -> i32,
-    pub checked_int_size:
-        unsafe extern "C" fn(context: *mut c_void, bytes: usize, out: *mut i32) -> i32,
+    pub checked_int_size: unsafe extern "C" fn(context: *mut c_void, bytes: usize, out: *mut i32) -> i32,
     pub free: unsafe extern "C" fn(context: *mut c_void, data: *mut c_void) -> i32,
 }
 
@@ -107,7 +106,10 @@ fn observe_allocation(event: AllocationEvent) {
             // previous pointer before it leaves, including during unwinding.
             unsafe {
                 if (*events).len < 128 {
-                    ptr::addr_of_mut!((*events).entries).cast::<AllocationEvent>().add((*events).len).write(event);
+                    ptr::addr_of_mut!((*events).entries)
+                        .cast::<AllocationEvent>()
+                        .add((*events).len)
+                        .write(event);
                     (*events).len += 1;
                 } else {
                     (*events).overflow = true;
@@ -125,9 +127,8 @@ pub(crate) fn with_allocation_events<R>(run: impl FnOnce() -> R) -> (R, Allocati
             let _ = ALLOCATION_OBSERVER.try_with(|slot| slot.set(self.0));
         }
     }
-    let mut events = AllocationEvents {
-        entries: [AllocationEvent::Free { pointer: 0 }; 128], len: 0, overflow: false,
-    };
+    let mut events =
+        AllocationEvents { entries: [AllocationEvent::Free { pointer: 0 }; 128], len: 0, overflow: false };
     let previous = ALLOCATION_OBSERVER.with(|slot| slot.replace(&raw mut events));
     let restore = Restore(previous);
     let result = run();
@@ -135,10 +136,14 @@ pub(crate) fn with_allocation_events<R>(run: impl FnOnce() -> R) -> (R, Allocati
     (result, events)
 }
 
-
 unsafe extern "C" fn system_realloc(
-    _context: *mut c_void, data: *mut c_void, bytes: usize,
-    _max: *const i32, _width: i32, _tag: *const c_void, out: *mut *mut c_void,
+    _context: *mut c_void,
+    data: *mut c_void,
+    bytes: usize,
+    _max: *const i32,
+    _width: i32,
+    _tag: *const c_void,
+    out: *mut *mut c_void,
 ) -> i32 {
     #[cfg(test)]
     let old = data as usize;
@@ -148,7 +153,9 @@ unsafe extern "C" fn system_realloc(
         return 1;
     }
     let result = if bytes == 0 {
-        unsafe { libc::free(data); }
+        unsafe {
+            libc::free(data);
+        }
         ptr::null_mut()
     } else {
         let result = unsafe { libc::realloc(data, bytes) };
@@ -161,22 +168,28 @@ unsafe extern "C" fn system_realloc(
     };
     #[cfg(test)]
     observe_allocation(AllocationEvent::Realloc { old, new: result as usize, bytes, succeeded: true });
-    unsafe { out.write(result); }
+    unsafe {
+        out.write(result);
+    }
     0
 }
 
-unsafe extern "C" fn system_checked_int_size(
-    _context: *mut c_void, bytes: usize, out: *mut i32,
-) -> i32 {
-    let Ok(size) = i32::try_from(bytes) else { return 1; };
-    unsafe { out.write(size); }
+unsafe extern "C" fn system_checked_int_size(_context: *mut c_void, bytes: usize, out: *mut i32) -> i32 {
+    let Ok(size) = i32::try_from(bytes) else {
+        return 1;
+    };
+    unsafe {
+        out.write(size);
+    }
     0
 }
 
 unsafe extern "C" fn system_free(_context: *mut c_void, data: *mut c_void) -> i32 {
     #[cfg(test)]
     let pointer = data as usize;
-    unsafe { libc::free(data); }
+    unsafe {
+        libc::free(data);
+    }
     #[cfg(test)]
     observe_allocation(AllocationEvent::Free { pointer });
     0
@@ -194,11 +207,7 @@ fn bytes(count: i32, width: i32) -> usize {
 unsafe fn checked_bytes(svc: Hp2ArrayServices, count: i32, width: i32) -> Result<usize, i32> {
     let mut out = 0;
     unsafe {
-        status((svc.checked_int_size)(
-            svc.context,
-            bytes(count, width),
-            &mut out,
-        ))?;
+        status((svc.checked_int_size)(svc.context, bytes(count, width), &mut out))?;
     }
     Ok(out as usize)
 }
@@ -264,9 +273,7 @@ pub unsafe fn add(
         let num = index.wrapping_add(count);
         slots.num.write(num);
         if num > slots.max.read() {
-            slots
-                .max
-                .write(num.wrapping_add(num.wrapping_mul(3) / 8).wrapping_add(32));
+            slots.max.write(num.wrapping_add(num.wrapping_mul(3) / 8).wrapping_add(32));
             realloc(slots, width, tag, svc)?;
         }
         Ok(index)
@@ -284,15 +291,7 @@ unsafe fn zero(
         let len = checked_bytes(svc, count, width)?;
         // In particular, don't offset a null pointer for zero-width elements.
         if len != 0 {
-            ptr::write_bytes(
-                slots
-                    .data
-                    .read_unaligned()
-                    .cast::<u8>()
-                    .add(bytes(index, width)),
-                0,
-                len,
-            );
+            ptr::write_bytes(slots.data.read_unaligned().cast::<u8>().add(bytes(index, width)), 0, len);
         }
     }
     Ok(())
@@ -329,11 +328,7 @@ pub unsafe fn insert(
         let len = checked_bytes(svc, old_num.wrapping_sub(index), width)?;
         if len != 0 {
             let data = slots.data.read_unaligned().cast::<u8>();
-            ptr::copy(
-                data.add(bytes(index, width)),
-                data.add(bytes(index.wrapping_add(count), width)),
-                len,
-            );
+            ptr::copy(data.add(bytes(index, width)), data.add(bytes(index.wrapping_add(count), width)), len);
         }
     }
     Ok(())
@@ -402,11 +397,7 @@ pub unsafe fn remove(
 ) -> Result<(), i32> {
     unsafe {
         if count != 0 {
-            let len = checked_bytes(
-                svc,
-                slots.num.read().wrapping_sub(index).wrapping_sub(count),
-                width,
-            )?;
+            let len = checked_bytes(svc, slots.num.read().wrapping_sub(index).wrapping_sub(count), width)?;
             if len != 0 {
                 let data = slots.data.read_unaligned().cast::<u8>();
                 ptr::copy(
@@ -470,11 +461,7 @@ pub unsafe fn set_exact(
 /// # Safety
 /// The slots identify one live libc-backed array allocation. Every nontrivial
 /// element has already been destroyed in native observable order.
-pub(crate) unsafe fn release_owned(
-    data: *mut *mut c_void,
-    num: *mut i32,
-    max: *mut i32,
-) {
+pub(crate) unsafe fn release_owned(data: *mut *mut c_void, num: *mut i32, max: *mut i32) {
     unsafe {
         let allocation = data.read_unaligned();
         num.write(0);
@@ -497,18 +484,24 @@ pub(crate) unsafe fn reserve_owned(
     required: i32,
     width: i32,
 ) -> Result<(), i32> {
-    if required < 0 || width <= 0 { return Err(1); }
+    if required < 0 || width <= 0 {
+        return Err(1);
+    }
     let old_num = unsafe { num.read_unaligned() };
     let old_max = unsafe { max.read_unaligned() };
     let old_data = unsafe { data.read_unaligned() };
     if old_num < 0 || old_max < old_num || required < old_num || (old_num > 0 && old_data.is_null()) {
         return Err(1);
     }
-    if required <= old_max { return Ok(()); }
+    if required <= old_max {
+        return Ok(());
+    }
     let capacity = old_max.max(1).checked_mul(2).unwrap_or(i32::MAX).max(required);
     let bytes = (capacity as usize).checked_mul(width as usize).ok_or(1)?;
     let grown = unsafe { libc::realloc(old_data, bytes) };
-    if grown.is_null() { return Err(1); }
+    if grown.is_null() {
+        return Err(1);
+    }
     unsafe {
         data.write_unaligned(grown);
         max.write_unaligned(capacity);

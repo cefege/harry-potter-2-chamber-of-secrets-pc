@@ -81,8 +81,7 @@ pub struct Hp2MemServices {
     /// `appErrorf(TEXT("%s"), Msg)`: `Msg` is a NUL-terminated `TCHAR` string.
     pub errorf: unsafe extern "C" fn(msg: *const c_void) -> i32,
     /// `appFailAssert(Expr, File, Line)`.
-    pub fail_assert:
-        unsafe extern "C" fn(expr: *const c_char, file: *const c_char, line: i32) -> i32,
+    pub fail_assert: unsafe extern "C" fn(expr: *const c_char, file: *const c_char, line: i32) -> i32,
 }
 
 /// The service calls the mem port makes. Each returns `Err(1)` or a non-zero status
@@ -132,10 +131,7 @@ impl MemServices for Hp2MemServices {
 
 /// Encodes `s` as a NUL-terminated `TCHAR` string.
 pub fn wide_z(s: &str) -> Vec<Tchar> {
-    s.chars()
-        .map(|c| c as u32 as Tchar)
-        .chain(std::iter::once(0))
-        .collect()
+    s.chars().map(|c| c as u32 as Tchar).chain(std::iter::once(0)).collect()
 }
 
 /// `appErrorf(Msg)`: `Err(frame)` when the service raised.
@@ -178,17 +174,9 @@ pub fn checked_int_size<S: MemServices>(svc: &S, size: usize, frame: i32) -> Res
 
 /// `appCheckedAllocSize(Size)`: above `MAXDWORD` it reports the contract violation,
 /// then truncates to `DWORD` as the original does.
-pub(crate) fn checked_alloc_size<S: MemServices>(
-    svc: &S,
-    size: usize,
-    frame: i32,
-) -> Result<u32, i32> {
+pub(crate) fn checked_alloc_size<S: MemServices>(svc: &S, size: usize, frame: i32) -> Result<u32, i32> {
     if size > u32::MAX as usize {
-        raise(
-            svc,
-            "Allocation size exceeds the 32-bit allocator contract",
-            frame,
-        )?;
+        raise(svc, "Allocation size exceeds the 32-bit allocator contract", frame)?;
     }
     Ok(size as u32)
 }
@@ -223,21 +211,10 @@ pub fn init(stack: &mut FMemStack, default_chunk_size: i32, tag: *const c_void) 
 ///
 /// # Safety
 /// `file` must be a NUL-terminated string that outlives the call.
-pub unsafe fn tick(
-    stack: &FMemStack,
-    svc: &impl MemServices,
-    file: *const c_char,
-) -> Result<(), i32> {
+pub unsafe fn tick(stack: &FMemStack, svc: &impl MemServices, file: *const c_char) -> Result<(), i32> {
     // SAFETY: `file` is the caller's NUL-terminated `__FILE__`, per this function's contract.
     let file = unsafe { CStr::from_ptr(file) };
-    check(
-        svc,
-        stack.top_chunk.is_null(),
-        c"TopChunk==NULL",
-        file,
-        43,
-        FRAME_OWN,
-    )
+    check(svc, stack.top_chunk.is_null(), c"TopChunk==NULL", file, 43, FRAME_OWN)
 }
 
 /// `FMemStack::Exit` (`guard(FMemStack::Exit)`): `Tick()`, then frees every released
@@ -246,11 +223,7 @@ pub unsafe fn tick(
 /// # Safety
 /// `file` must be a NUL-terminated string. Every chunk on `UnusedChunks` must have
 /// been allocated through `svc`.
-pub unsafe fn exit(
-    stack: &FMemStack,
-    svc: &impl MemServices,
-    file: *const c_char,
-) -> Result<(), i32> {
+pub unsafe fn exit(stack: &FMemStack, svc: &impl MemServices, file: *const c_char) -> Result<(), i32> {
     unsafe { exit_with_pool(stack, svc, file, UNUSED_CHUNKS.as_ptr()) }
 }
 
@@ -268,7 +241,9 @@ pub(crate) unsafe fn exit_with_pool(
             return Ok(());
         }
         // SAFETY: `old` is a live chunk on the unused list (see the contract).
-        unsafe { *unused = (*old).next; }
+        unsafe {
+            *unused = (*old).next;
+        }
         // SAFETY: `old` was just unlinked from the unused list and came from `alloc`.
         unsafe { svc.release(old.cast()) };
     }
@@ -313,7 +288,9 @@ pub unsafe fn push_bytes(
     file: &CStr,
     svc: &impl MemServices,
 ) -> Result<*mut u8, i32> {
-    unsafe { push_bytes_with_pool(stack, alloc_size, alignment, slow_checks, file, svc, UNUSED_CHUNKS.as_ptr()) }
+    unsafe {
+        push_bytes_with_pool(stack, alloc_size, alignment, slow_checks, file, svc, UNUSED_CHUNKS.as_ptr())
+    }
 }
 
 pub(crate) unsafe fn push_bytes_with_pool(
@@ -367,11 +344,8 @@ pub(crate) unsafe fn push_bytes_with_pool(
         }
     }
     if result.is_null() {
-        let min_size = checked_int_size(
-            svc,
-            (alloc_size as usize).wrapping_add(alignment as usize),
-            FRAME_OWN,
-        )?;
+        let min_size =
+            checked_int_size(svc, (alloc_size as usize).wrapping_add(alignment as usize), FRAME_OWN)?;
         // SAFETY: this stack and the shared unused list satisfy the contract.
         unsafe { allocate_new_chunk_with_pool(stack, min_size, svc, unused) }
             .map_err(|_| FRAME_ALLOCATE_UNDER_PUSH)?;
@@ -474,10 +448,7 @@ pub(crate) unsafe fn allocate_new_chunk_with_pool(
                 (data_size as usize).wrapping_add(size_of::<FTaggedMemory>()),
                 FRAME_OWN,
             )?;
-            chunk = svc
-                .alloc(bytes, stack.tag.cast())
-                .map_err(|_| FRAME_OWN)?
-                .cast();
+            chunk = svc.alloc(bytes, stack.tag.cast()).map_err(|_| FRAME_OWN)?.cast();
             (*chunk).data_size = data_size;
         }
         (*chunk).next = stack.top_chunk;
@@ -498,7 +469,8 @@ pub unsafe fn free_chunks(stack: &mut FMemStack, new_top_chunk: *mut FTaggedMemo
 }
 
 pub(crate) unsafe fn free_chunks_with_pool(
-    stack: &mut FMemStack, new_top_chunk: *mut FTaggedMemory,
+    stack: &mut FMemStack,
+    new_top_chunk: *mut FTaggedMemory,
     unused: *mut *mut FTaggedMemory,
 ) {
     // SAFETY: the chain is walked as in C++; a `new_top_chunk` off the chain is UB
@@ -514,9 +486,7 @@ pub(crate) unsafe fn free_chunks_with_pool(
         stack.end = null_mut();
         if !stack.top_chunk.is_null() {
             stack.top = (&raw mut (*stack.top_chunk).data).cast();
-            stack.end = stack
-                .top
-                .wrapping_offset((*stack.top_chunk).data_size as isize);
+            stack.end = stack.top.wrapping_offset((*stack.top_chunk).data_size as isize);
         }
     }
 }

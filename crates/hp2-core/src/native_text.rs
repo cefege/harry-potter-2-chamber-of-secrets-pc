@@ -45,15 +45,8 @@ pub unsafe fn scoped<T, F: FnOnce(*mut c_void) -> Result<T, ()>>(
             Err(()) => 1,
         }
     }
-    let mut context = Context {
-        body: Some(body),
-        result: None,
-    };
-    if invoke((&raw mut context).cast(), resume::<T, F>) != 0 {
-        Err(())
-    } else {
-        Ok(context.result.unwrap())
-    }
+    let mut context = Context { body: Some(body), result: None };
+    if invoke((&raw mut context).cast(), resume::<T, F>) != 0 { Err(()) } else { Ok(context.result.unwrap()) }
 }
 
 /// Text part for [`fmt`].
@@ -154,11 +147,7 @@ macro_rules! lit {
 /// `string` must address a live `FString`.
 pub unsafe fn fstring_text(string: *const TArrayRaw) -> *const u32 {
     let raw = unsafe { ptr::read_unaligned(string) };
-    if raw.num != 0 {
-        raw.data.cast()
-    } else {
-        lit!("").as_ptr()
-    }
+    if raw.num != 0 { raw.data.cast() } else { lit!("").as_ptr() }
 }
 
 /// Borrows UTF-32 storage using the host's signed or unsigned 32-bit `TCHAR`.

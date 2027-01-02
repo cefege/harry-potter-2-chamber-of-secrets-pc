@@ -77,9 +77,7 @@ pub unsafe fn ansi_static_string_1024() -> *mut u8 {
     unsafe {
         let index = (&raw const STATIC_ANSI_INDEX).read();
         (&raw mut STATIC_ANSI_INDEX).write((index + 1) & 127);
-        let output = (&raw mut STATIC_ANSI_STRINGS)
-            .cast::<u8>()
-            .add(index * 1024);
+        let output = (&raw mut STATIC_ANSI_STRINGS).cast::<u8>().add(index * 1024);
         output.write(0);
         output
     }
@@ -98,11 +96,7 @@ pub unsafe fn to_ansi_string(input: *const Tchar) -> *const u8 {
         let mut count = 0;
         while count < 1023 && input.add(count).read() != 0 {
             let value = input.add(count).read() as i64;
-            output.add(count).write(if (0..256).contains(&value) {
-                value as u8
-            } else {
-                b'?'
-            });
+            output.add(count).write(if (0..256).contains(&value) { value as u8 } else { b'?' });
             count += 1;
         }
         output.add(count).write(0);
@@ -117,9 +111,7 @@ pub unsafe fn static_string_1024() -> *mut Tchar {
     unsafe {
         let index = (&raw const STATIC_STRING_INDEX).read();
         (&raw mut STATIC_STRING_INDEX).write((index + 1) & 127);
-        let result = (&raw mut STATIC_STRINGS)
-            .cast::<Tchar>()
-            .add(index * STATIC_STRING_LEN);
+        let result = (&raw mut STATIC_STRINGS).cast::<Tchar>().add(index * STATIC_STRING_LEN);
         result.write(0);
         result
     }
@@ -211,9 +203,7 @@ pub unsafe fn to_unicode(input: *const Tchar) -> *const u16 {
     unsafe {
         let index = (&raw const STATIC_UNICODE_INDEX).read();
         (&raw mut STATIC_UNICODE_INDEX).write((index + 1) & 127);
-        let output = (&raw mut STATIC_UNICODE_STRINGS)
-            .cast::<u16>()
-            .add(index * 1024);
+        let output = (&raw mut STATIC_UNICODE_STRINGS).cast::<u16>().add(index * 1024);
         let mut source = input;
         let mut count = 0;
         while source.read() != 0 && count < 1023 {
@@ -230,9 +220,7 @@ pub unsafe fn to_unicode(input: *const Tchar) -> *const u16 {
                 }
                 let offset = scalar - 0x10000;
                 output.add(count).write((0xd800 + (offset >> 10)) as u16);
-                output
-                    .add(count + 1)
-                    .write((0xdc00 + (offset & 0x3ff)) as u16);
+                output.add(count + 1).write((0xdc00 + (offset & 0x3ff)) as u16);
                 count += 2;
             } else {
                 output.add(count).write(0xfffd);
@@ -342,8 +330,7 @@ pub const MAXINT: i32 = i32::MAX;
 
 /// Expression text of the `check()` in `appAtoi` and `appStrtoi`, as the C++
 /// preprocessor stringizes it.
-const INT_RANGE_EXPR: &[u8] =
-    b"Value>=-static_cast<long>(MAXINT)-1 && Value<=static_cast<long>(MAXINT)\0";
+const INT_RANGE_EXPR: &[u8] = b"Value>=-static_cast<long>(MAXINT)-1 && Value<=static_cast<long>(MAXINT)\0";
 
 /// C++ callbacks the port needs. Filled in `Core/Src/Hp2AnsiServices.cpp`; each
 /// entry is a leaf call into the original C++ function.
@@ -352,8 +339,7 @@ const INT_RANGE_EXPR: &[u8] =
 pub struct Hp2AnsiServices {
     /// `appFailAssert(Expr, File, Line)`. `expr` and `file` are NUL-terminated ANSI.
     /// Returns 0 when it completed, 1 when it raised a C++ exception.
-    pub fail_assert:
-        unsafe extern "C" fn(expr: *const c_void, file: *const c_void, line: i32) -> i32,
+    pub fail_assert: unsafe extern "C" fn(expr: *const c_void, file: *const c_void, line: i32) -> i32,
     /// `appToAnsi(Str)`: writes the static ANSI buffer (NULL for a NULL `Str`) to `*out`.
     /// Returns 0 when it completed, 1 when it raised a C++ exception.
     pub to_ansi: unsafe extern "C" fn(str: *const c_void, out: *mut *const c_void) -> i32,
@@ -439,18 +425,12 @@ pub fn format_int(value: i32, output: &mut [std::mem::MaybeUninit<Tchar>; 512]) 
     write_numeric(&value.to_string(), output);
     #[cfg(not(windows))]
     {
-    let format = [37 as Tchar, 105, 0];
-    let count = unsafe {
-        libc::swprintf(
-            output.as_mut_ptr().cast(),
-            output.len(),
-            format.as_ptr(),
-            value,
-        )
-    };
-    if count < 0 {
-        output[0].write(0);
-    }
+        let format = [37 as Tchar, 105, 0];
+        let count =
+            unsafe { libc::swprintf(output.as_mut_ptr().cast(), output.len(), format.as_ptr(), value) };
+        if count < 0 {
+            output[0].write(0);
+        }
     }
 }
 
@@ -459,18 +439,13 @@ pub fn format_float(value: f32, output: &mut [std::mem::MaybeUninit<Tchar>; 512]
     write_numeric(&format!("{value:.6}"), output);
     #[cfg(not(windows))]
     {
-    let format = [37 as Tchar, 102, 0];
-    let count = unsafe {
-        libc::swprintf(
-            output.as_mut_ptr().cast(),
-            output.len(),
-            format.as_ptr(),
-            value as f64,
-        )
-    };
-    if count < 0 {
-        output[0].write(0);
-    }
+        let format = [37 as Tchar, 102, 0];
+        let count = unsafe {
+            libc::swprintf(output.as_mut_ptr().cast(), output.len(), format.as_ptr(), value as f64)
+        };
+        if count < 0 {
+            output[0].write(0);
+        }
     }
 }
 
@@ -643,12 +618,7 @@ pub unsafe fn strupr(s: *mut Tchar) -> *mut Tchar {
 /// The `check()` of `appAtoi`/`appStrtoi`. A failing check reports through
 /// `appFailAssert`. If that returns, the value is truncated and returned, as the
 /// original does; if it raises, the port returns [`Threw`].
-fn check_int_range(
-    svc: &Hp2AnsiServices,
-    value: i64,
-    file: *const c_void,
-    line: i32,
-) -> Result<i32, Threw> {
+fn check_int_range(svc: &Hp2AnsiServices, value: i64, file: *const c_void, line: i32) -> Result<i32, Threw> {
     if !(value >= -(MAXINT as i64) - 1 && value <= MAXINT as i64) {
         // SAFETY: the services table is filled by the C++ side and outlives the call.
         if unsafe { (svc.fail_assert)(INT_RANGE_EXPR.as_ptr().cast(), file, line) } != 0 {
@@ -755,7 +725,7 @@ pub unsafe fn to_utf8_in_place(dest: *mut i8, src: *const Tchar, capacity: i32) 
             // `static_cast<DWORD>(*Src)`: a negative wchar_t wraps to a large scalar and fails below.
             let scalar = *src as u32;
             let mut encoded = [0i8; 4];
-            
+
             let encoded_length: usize = if scalar <= 0x7f {
                 encoded[0] = scalar as i8;
                 1

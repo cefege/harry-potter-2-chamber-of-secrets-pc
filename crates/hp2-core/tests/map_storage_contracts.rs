@@ -1,7 +1,5 @@
 use hp2_core::array_storage::Hp2ArrayServices;
-use hp2_core::map_storage::{
-    self as map, Hp2MapServices, Hp2MapSlots, leaf, operation as op, query,
-};
+use hp2_core::map_storage::{self as map, Hp2MapServices, Hp2MapSlots, leaf, operation as op, query};
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::{ffi::c_void, ptr};
 
@@ -45,11 +43,7 @@ impl Fixture {
     fn new() -> Self {
         Self {
             fields: UnsafeCell::new(Aligned {
-                fields: Packed {
-                    padding: 0,
-                    hash: ptr::null_mut(),
-                    count: 8,
-                },
+                fields: Packed { padding: 0, hash: ptr::null_mut(), count: 8 },
             }),
             pairs: RefCell::new(Vec::new()),
             allocations: RefCell::new(Vec::new()),
@@ -81,12 +75,7 @@ impl Fixture {
             context,
             leaf: primitive,
             query: request,
-            allocator: Hp2ArrayServices {
-                context,
-                realloc: allocate,
-                checked_int_size: checked,
-                free,
-            },
+            allocator: Hp2ArrayServices { context, realloc: allocate, checked_int_size: checked, free },
             tag: ptr::null(),
         }
     }
@@ -114,11 +103,7 @@ impl Fixture {
         unsafe { self.hash().add(i).read_unaligned() }
     }
     fn snapshot(&self) -> Vec<(i32, i32)> {
-        self.pairs
-            .borrow()
-            .iter()
-            .map(|p| (p.key, p.value))
-            .collect()
+        self.pairs.borrow().iter().map(|p| (p.key, p.value)).collect()
     }
     fn hash_key(&self, key: i32) -> i32 {
         if self.collision.get() { 0 } else { key }
@@ -172,10 +157,7 @@ unsafe extern "C" fn free(context: *mut c_void, data: *mut c_void) -> i32 {
             return 74;
         }
         let mut allocations = f.allocations.borrow_mut();
-        if let Some(index) = allocations
-            .iter()
-            .position(|a| a.as_ptr().cast::<c_void>() == data)
-        {
+        if let Some(index) = allocations.iter().position(|a| a.as_ptr().cast::<c_void>() == data) {
             allocations.remove(index);
             0
         } else {
@@ -183,13 +165,7 @@ unsafe extern "C" fn free(context: *mut c_void, data: *mut c_void) -> i32 {
         }
     }
 }
-unsafe extern "C" fn primitive(
-    context: *mut c_void,
-    op: i32,
-    i: i32,
-    arg: i32,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn primitive(context: *mut c_void, op: i32, i: i32, arg: i32, out: *mut i32) -> i32 {
     unsafe {
         let f = &*context.cast::<Fixture>();
         if f.event(false, op, i) {
@@ -218,13 +194,7 @@ unsafe extern "C" fn primitive(
         0
     }
 }
-unsafe extern "C" fn request(
-    context: *mut c_void,
-    op: i32,
-    i: i32,
-    arg: i32,
-    out: *mut i32,
-) -> i32 {
+unsafe extern "C" fn request(context: *mut c_void, op: i32, i: i32, arg: i32, out: *mut i32) -> i32 {
     unsafe {
         let f = &*context.cast::<Fixture>();
         if f.event(true, op, i) {
@@ -233,9 +203,10 @@ unsafe extern "C" fn request(
         let result = match op {
             query::HASH => {
                 if f.rehash_on_hash.replace(false)
-                    && let Err(code) = f.run(op::REHASH) {
-                        return code;
-                    }
+                    && let Err(code) = f.run(op::REHASH)
+                {
+                    return code;
+                }
                 f.hash_key(f.key.get())
             }
             query::KEY_EQ => i32::from(f.pairs.borrow()[i as usize].key == f.key.get()),
@@ -243,11 +214,7 @@ unsafe extern "C" fn request(
             query::CONSTRUCT => {
                 let mut pairs = f.pairs.borrow_mut();
                 let index = pairs.len() as i32;
-                pairs.push(Pair {
-                    key: f.key.get(),
-                    value: f.value.get(),
-                    next: -99,
-                });
+                pairs.push(Pair { key: f.key.get(), value: f.value.get(), next: -99 });
                 index
             }
             query::ASSIGN => {
@@ -366,11 +333,7 @@ fn relax_equality_boundary_and_archive_rehash_do_not_autogrow() {
     let f = Fixture::new();
     f.init();
     for i in 0..50 {
-        f.pairs.borrow_mut().push(Pair {
-            key: i,
-            value: i,
-            next: 0,
-        });
+        f.pairs.borrow_mut().push(Pair { key: i, value: i, next: 0 });
     }
     assert_eq!(f.run(op::REHASH), Ok(0));
     assert_eq!(f.count(), 8); // Loading into a default map only rebuilds chains.

@@ -51,10 +51,7 @@ pub trait LifecycleOps {
 }
 
 /// Applies the engine's exactly-once ConditionalDestroy routing policy.
-pub fn conditional_destroy_with<O: LifecycleOps>(
-    object: *mut c_void,
-    ops: &O,
-) -> Result<i32, O::Error> {
+pub fn conditional_destroy_with<O: LifecycleOps>(object: *mut c_void, ops: &O) -> Result<i32, O::Error> {
     if ops.index(object)? == u32::MAX || ops.flags(object)? & RF_DESTROYED != 0 {
         return Ok(0);
     }
@@ -100,10 +97,7 @@ pub fn conditional_register_with<O: RegistrationOps>(
 }
 
 /// Applies the engine's post-load flag clearing and debug-route policy.
-pub fn conditional_post_load_with<O: LifecycleOps>(
-    object: *mut c_void,
-    ops: &O,
-) -> Result<(), O::Error> {
+pub fn conditional_post_load_with<O: LifecycleOps>(object: *mut c_void, ops: &O) -> Result<(), O::Error> {
     if ops.flags(object)? & RF_NEED_POST_LOAD != 0 {
         ops.clear_flags(object, RF_NEED_POST_LOAD | RF_DEBUG_POST_LOAD)?;
         ops.post_load(object)?;
@@ -196,15 +190,8 @@ pub unsafe fn conditional_register(
 ) -> Result<(), i32> {
     conditional_register_with(
         object,
-        if debug != 0 {
-            RegistrationDebug::Check
-        } else {
-            RegistrationDebug::Skip
-        },
-        &LegacyRegistration {
-            registrants,
-            services,
-        },
+        if debug != 0 { RegistrationDebug::Check } else { RegistrationDebug::Skip },
+        &LegacyRegistration { registrants, services },
     )
 }
 
@@ -216,7 +203,6 @@ pub unsafe fn conditional_post_load(
 ) -> Result<(), i32> {
     conditional_post_load_with(object, &LegacyLifecycle { services })
 }
-
 
 #[repr(C)]
 pub struct Hp2ObjectPurgeServices {
@@ -398,11 +384,5 @@ pub unsafe fn purge_garbage(
     no_gc: i32,
     services: &Hp2ObjectPurgeServices,
 ) -> Result<(), i32> {
-    purge_garbage_with(
-        no_gc,
-        &LegacyPurge {
-            context,
-            services,
-        },
-    )
+    purge_garbage_with(no_gc, &LegacyPurge { context, services })
 }

@@ -49,11 +49,7 @@ pub fn srand(seed: u32) {
 pub fn rand() -> i32 {
     loop {
         let current = STATE.load(Ordering::SeqCst);
-        let x = if current == 0 {
-            123_459_876
-        } else {
-            i64::from(current)
-        };
+        let x = if current == 0 { 123_459_876 } else { i64::from(current) };
         let hi = x / SCHRAGE_Q;
         let lo = x % SCHRAGE_Q;
         let mut next = MULTIPLIER * lo - SCHRAGE_R * hi;
@@ -61,10 +57,7 @@ pub fn rand() -> i32 {
             next += MODULUS;
         }
         let next_u32 = next as u32;
-        if STATE
-            .compare_exchange(current, next_u32, Ordering::SeqCst, Ordering::SeqCst)
-            .is_ok()
-        {
+        if STATE.compare_exchange(current, next_u32, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
             return next as i32;
         }
     }
@@ -86,16 +79,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap();
         srand(12345);
         let got: Vec<i32> = (0..5).map(|_| rand()).collect();
-        assert_eq!(
-            got,
-            vec![
-                207_482_415,
-                1_790_989_824,
-                2_035_175_616,
-                77_048_696,
-                24_794_531
-            ]
-        );
+        assert_eq!(got, vec![207_482_415, 1_790_989_824, 2_035_175_616, 77_048_696, 24_794_531]);
     }
 
     #[test]
@@ -128,10 +112,7 @@ mod tests {
             let actual: Vec<i32> = (0..8).map(|_| rand()).collect();
             srand(1);
             let expected: Vec<i32> = (0..8).map(|_| rand()).collect();
-            assert_eq!(
-                actual, expected,
-                "endpoint seed stream diverges from Rust normalization"
-            );
+            assert_eq!(actual, expected, "endpoint seed stream diverges from Rust normalization");
         }
     }
 }

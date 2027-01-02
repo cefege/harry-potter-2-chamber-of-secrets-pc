@@ -8,9 +8,7 @@
 use std::collections::BTreeMap;
 
 use hp2_abi::{FCoords, FPlane, FVector};
-use hp2_core::math::{
-    self, APPROX_EXP_BITS, APPROX_MAN_BITS, FBox, FPlace, FQuat, FRotator, NUM_ANGLES,
-};
+use hp2_core::math::{self, APPROX_EXP_BITS, APPROX_MAN_BITS, FBox, FPlace, FQuat, FRotator, NUM_ANGLES};
 
 const OPS: &str = include_str!("fixtures/math_ops.txt");
 const TABLES: &str = include_str!("fixtures/math_gmath_tables.txt");
@@ -87,37 +85,19 @@ fn f(w: u32) -> f32 {
 }
 
 fn vec3(w: &[u32]) -> FVector {
-    FVector {
-        x: f(w[0]),
-        y: f(w[1]),
-        z: f(w[2]),
-    }
+    FVector { x: f(w[0]), y: f(w[1]), z: f(w[2]) }
 }
 
 fn plane(w: &[u32]) -> FPlane {
-    FPlane {
-        x: f(w[0]),
-        y: f(w[1]),
-        z: f(w[2]),
-        w: f(w[3]),
-    }
+    FPlane { x: f(w[0]), y: f(w[1]), z: f(w[2]), w: f(w[3]) }
 }
 
 fn quat(w: &[u32]) -> FQuat {
-    FQuat {
-        x: f(w[0]),
-        y: f(w[1]),
-        z: f(w[2]),
-        w: f(w[3]),
-    }
+    FQuat { x: f(w[0]), y: f(w[1]), z: f(w[2]), w: f(w[3]) }
 }
 
 fn rot(w: &[u32]) -> FRotator {
-    FRotator {
-        pitch: w[0] as i32,
-        yaw: w[1] as i32,
-        roll: w[2] as i32,
-    }
+    FRotator { pitch: w[0] as i32, yaw: w[1] as i32, roll: w[2] as i32 }
 }
 
 fn coords(w: &[u32]) -> FCoords {
@@ -130,11 +110,7 @@ fn coords(w: &[u32]) -> FCoords {
 }
 
 fn bx(w: &[u32]) -> FBox {
-    FBox {
-        min: vec3(&w[0..3]),
-        max: vec3(&w[3..6]),
-        is_valid: w[6] as u8,
-    }
+    FBox { min: vec3(&w[0..3]), max: vec3(&w[3..6]), is_valid: w[6] as u8 }
 }
 
 fn out_v(o: &mut Vec<u32>, v: FVector) {
@@ -170,9 +146,7 @@ fn out_b(o: &mut Vec<u32>, b: FBox) {
 fn replay(name: &str, w: &[u32], trig: &[f32; NUM_ANGLES]) -> Vec<u32> {
     let mut o = Vec::new();
     match name {
-        "vector_rotation" | "vector_rotation_fma_edge" => {
-            out_r(&mut o, math::vector_rotation(vec3(w)))
-        }
+        "vector_rotation" | "vector_rotation_fma_edge" => out_r(&mut o, math::vector_rotation(vec3(w))),
         "vector_find_best_axis_vectors" => {
             let (a, b) = math::vector_find_best_axis_vectors(vec3(w));
             out_v(&mut o, a);
@@ -180,24 +154,14 @@ fn replay(name: &str, w: &[u32], trig: &[f32; NUM_ANGLES]) -> Vec<u32> {
         }
         "vector_safe_normal" => out_v(&mut o, math::vector_safe_normal(vec3(w))),
         "coords_inverse" => out_c(&mut o, math::coords_inverse(&coords(w))),
-        "coords_div_assign" => out_c(
-            &mut o,
-            math::coords_div_assign(coords(&w[0..12]), &coords(&w[12..24])),
-        ),
-        "coords_div_rotator" => out_c(
-            &mut o,
-            math::coords_div_rotator(&coords(&w[0..12]), rot(&w[12..15]), trig),
-        ),
-        "coords_ortho_rotation" => out_r(
-            &mut o,
-            math::coords_ortho_rotation(&coords(&w[0..12]), trig),
-        ),
+        "coords_div_assign" => out_c(&mut o, math::coords_div_assign(coords(&w[0..12]), &coords(&w[12..24]))),
+        "coords_div_rotator" => {
+            out_c(&mut o, math::coords_div_rotator(&coords(&w[0..12]), rot(&w[12..15]), trig))
+        }
+        "coords_ortho_rotation" => out_r(&mut o, math::coords_ortho_rotation(&coords(&w[0..12]), trig)),
         "coords_from_place" => {
             // The harness prints FPlace as Pos (3 words) then Quat (4 words).
-            let p = FPlace {
-                quat: quat(&w[3..7]),
-                pos: vec3(&w[0..3]),
-            };
+            let p = FPlace { quat: quat(&w[3..7]), pos: vec3(&w[0..3]) };
             out_c(&mut o, math::coords_from_place(&p));
         }
         "box_from_points" => {
@@ -206,10 +170,7 @@ fn replay(name: &str, w: &[u32], trig: &[f32; NUM_ANGLES]) -> Vec<u32> {
             out_b(&mut o, math::box_from_points(&pts));
         }
         "box_from_coords" => out_b(&mut o, math::box_from_coords(&coords(w))),
-        "box_from_box_coords" => out_b(
-            &mut o,
-            math::box_from_box_coords(&bx(&w[0..7]), &coords(&w[7..19])),
-        ),
+        "box_from_box_coords" => out_b(&mut o, math::box_from_box_coords(&bx(&w[0..7]), &coords(&w[7..19]))),
         "box_get_coords" => out_c(&mut o, math::box_get_coords(&bx(w))),
         "box_shift" => out_c(&mut o, math::box_shift(&bx(&w[0..7]), &coords(&w[7..19]))),
         "sphere_from_points" => {
@@ -217,15 +178,9 @@ fn replay(name: &str, w: &[u32], trig: &[f32; NUM_ANGLES]) -> Vec<u32> {
             let pts: Vec<FVector> = (0..n).map(|k| vec3(&w[1 + 3 * k..4 + 3 * k])).collect();
             out_p(&mut o, math::sphere_from_points(&pts));
         }
-        "slerp_quat" => out_q(
-            &mut o,
-            math::slerp_quat(quat(&w[0..4]), quat(&w[4..8]), f(w[8])),
-        ),
+        "slerp_quat" => out_q(&mut o, math::slerp_quat(quat(&w[0..4]), quat(&w[4..8]), f(w[8]))),
         "rotator_vector" => out_v(&mut o, math::rotator_vector(rot(w), trig)),
-        "mirror_by_vector" => out_v(
-            &mut o,
-            math::vector_mirror_by_vector(vec3(&w[0..3]), vec3(&w[3..6])),
-        ),
+        "mirror_by_vector" => out_v(&mut o, math::vector_mirror_by_vector(vec3(&w[0..3]), vec3(&w[3..6]))),
         "intersect_planes2" => {
             let (ok, i, d) = math::intersect_planes2(plane(&w[0..4]), plane(&w[4..8]));
             o.push(ok as u32);
@@ -233,8 +188,7 @@ fn replay(name: &str, w: &[u32], trig: &[f32; NUM_ANGLES]) -> Vec<u32> {
             out_v(&mut o, d);
         }
         "intersect_planes3" => {
-            let (ok, i) =
-                math::intersect_planes3(plane(&w[0..4]), plane(&w[4..8]), plane(&w[8..12]));
+            let (ok, i) = math::intersect_planes3(plane(&w[0..4]), plane(&w[4..8]), plane(&w[8..12]));
             o.push(ok as u32);
             out_v(&mut o, i);
         }
@@ -280,20 +234,14 @@ fn ops_replay_bit_exact() {
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     let mut total = 0usize;
     for line in OPS.lines() {
-        let (lhs, rhs) = line
-            .split_once(" -> ")
-            .unwrap_or_else(|| panic!("missing separator: {line}"));
+        let (lhs, rhs) = line.split_once(" -> ").unwrap_or_else(|| panic!("missing separator: {line}"));
         let mut lt = lhs.split_whitespace();
         assert_eq!(lt.next(), Some("case"), "{line}");
         let name = lt.next().unwrap_or_else(|| panic!("missing name: {line}"));
         let input: Vec<u32> = lt.map(hex).collect();
         let expect: String = rhs.split_whitespace().collect::<Vec<_>>().join(" ");
         let got = replay(name, &input, &t.trig);
-        let got_str = got
-            .iter()
-            .map(|w| format!("{w:08x}"))
-            .collect::<Vec<_>>()
-            .join(" ");
+        let got_str = got.iter().map(|w| format!("{w:08x}")).collect::<Vec<_>>().join(" ");
         assert_eq!(got_str, expect, "{line}");
         *counts.entry(name).or_default() += 1;
         total += 1;
@@ -302,11 +250,7 @@ fn ops_replay_bit_exact() {
     for name in OP_NAMES {
         assert_eq!(
             counts.get(name).copied(),
-            Some(if name == "vector_rotation_fma_edge" {
-                FMA_EDGE_RECORDS
-            } else {
-                OP_RECORDS_PER_NAME
-            }),
+            Some(if name == "vector_rotation_fma_edge" { FMA_EDGE_RECORDS } else { OP_RECORDS_PER_NAME }),
             "record count for {name}"
         );
     }

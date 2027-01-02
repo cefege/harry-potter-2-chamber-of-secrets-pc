@@ -91,18 +91,12 @@ pub enum Hp2UnixArchiveFailure {
 #[derive(Clone, Copy)]
 pub struct Hp2UnixArchiveServices {
     pub context: *mut c_void,
-    pub call:
-        unsafe extern "C" fn(*mut c_void, Hp2UnixArchiveLeaf, i64, *mut c_void, *mut i64) -> i32,
+    pub call: unsafe extern "C" fn(*mut c_void, Hp2UnixArchiveLeaf, i64, *mut c_void, *mut i64) -> i32,
     pub tchar_width: u32,
 }
 
 impl Hp2UnixArchiveServices {
-    fn invoke(
-        self,
-        leaf: Hp2UnixArchiveLeaf,
-        argument: i64,
-        data: *mut c_void,
-    ) -> Result<i64, i32> {
+    fn invoke(self, leaf: Hp2UnixArchiveLeaf, argument: i64, data: *mut c_void) -> Result<i64, i32> {
         let mut value = 0;
         let status = unsafe { (self.call)(self.context, leaf, argument, data, &mut value) };
         if status == 0 { Ok(value) } else { Err(status) }
@@ -111,11 +105,7 @@ impl Hp2UnixArchiveServices {
         self.invoke(leaf, 0, std::ptr::null_mut())
     }
     fn fail(self, message: Hp2UnixArchiveFailure) -> Result<(), i32> {
-        self.invoke(
-            Hp2UnixArchiveLeaf::Fail,
-            message as i64,
-            std::ptr::null_mut(),
-        )?;
+        self.invoke(Hp2UnixArchiveLeaf::Fail, message as i64, std::ptr::null_mut())?;
         Ok(())
     }
 }
@@ -318,11 +308,7 @@ unsafe fn name(services: Hp2UnixArchiveServices, loading: bool) -> Result<(), i3
         if !loading && services.leaf(L::IsError)? != 0 {
             break;
         }
-        services.invoke(
-            L::ByteOrderSerialize,
-            2,
-            (unit as *mut u16).cast(),
-        )?;
+        services.invoke(L::ByteOrderSerialize, 2, (unit as *mut u16).cast())?;
     }
     if loading {
         if services.leaf(L::IsError)? != 0 {
@@ -375,11 +361,7 @@ pub unsafe fn run(
         A::SeekReader | A::SeekWriter => {
             let reader = matches!(action, A::SeekReader);
             if argument < 0 || (reader && argument > unsafe { (*state).size }) {
-                services.fail(if reader {
-                    F::ReaderSeekInvalid
-                } else {
-                    F::WriterSeekInvalid
-                })?;
+                services.fail(if reader { F::ReaderSeekInvalid } else { F::WriterSeekInvalid })?;
                 return Ok(0);
             }
             if !reader {
@@ -419,11 +401,7 @@ pub unsafe fn run(
                 || position > i32::MAX as i64
                 || argument > i32::MAX as i64 - position
             {
-                services.fail(if reader {
-                    F::ReaderRange
-                } else {
-                    F::WriterRange
-                })?;
+                services.fail(if reader { F::ReaderRange } else { F::WriterRange })?;
                 return Ok(0);
             }
             if reader && position + argument > unsafe { (*state).size } {
@@ -461,11 +439,7 @@ pub unsafe fn run(
                     services.leaf(L::VirtualFlush)?;
                 }
                 if services.leaf(L::Close)? != 0 {
-                    services.fail(if reader {
-                        F::ReaderClose
-                    } else {
-                        F::WriterClose
-                    })?;
+                    services.fail(if reader { F::ReaderClose } else { F::WriterClose })?;
                 }
                 // A throwing close/failure logger leaves File non-null, as natively.
                 unsafe {

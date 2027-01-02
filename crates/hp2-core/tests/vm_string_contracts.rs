@@ -1,26 +1,20 @@
-use hp2_core::ansi::Tchar;
 use hp2_abi::engine::generated::{FFrame, TArrayRaw};
+use hp2_core::ansi::Tchar;
 use hp2_core::array_storage::{self, Hp2ArrayServices, Hp2ArraySlots};
+use hp2_core::vm_flow;
 use hp2_core::vm_registry::{Hp2VmNativeHandler, NATIVE_COUNT};
 use hp2_core::vm_string::{self, Hp2VmStringView};
-use hp2_core::vm_flow;
 use std::{collections::BTreeMap, ffi::c_void, ptr};
 
 static EMPTY: [Tchar; 1] = [0];
 
 fn empty() -> Hp2VmStringView {
-    Hp2VmStringView {
-        data: EMPTY.as_ptr().cast(),
-        num: 0,
-    }
+    Hp2VmStringView { data: EMPTY.as_ptr().cast(), num: 0 }
 }
 
 fn view(chars: &[Tchar]) -> Hp2VmStringView {
     assert_eq!(chars.last(), Some(&0));
-    Hp2VmStringView {
-        data: chars.as_ptr().cast(),
-        num: chars.len() as i32,
-    }
+    Hp2VmStringView { data: chars.as_ptr().cast(), num: chars.len() as i32 }
 }
 
 fn wide(text: &str) -> Vec<Tchar> {
@@ -44,12 +38,7 @@ struct Heap {
 }
 
 fn arrays(heap: *mut Heap) -> Hp2ArrayServices {
-    Hp2ArrayServices {
-        context: heap.cast(),
-        realloc: reallocate,
-        checked_int_size: checked,
-        free: release,
-    }
+    Hp2ArrayServices { context: heap.cast(), realloc: reallocate, checked_int_size: checked, free: release }
 }
 
 unsafe extern "C" fn reallocate(
@@ -94,7 +83,10 @@ unsafe extern "C" fn checked(context: *mut c_void, bytes: usize, out: *mut i32) 
             return heap.fail_check;
         }
         match i32::try_from(bytes) {
-            Ok(bytes) => { out.write(bytes); 0 }
+            Ok(bytes) => {
+                out.write(bytes);
+                0
+            }
             Err(_) => 97,
         }
     }
@@ -164,20 +156,10 @@ fn scalar(op: u32, a: Hp2VmStringView, b: Hp2VmStringView) -> i32 {
 fn concatenation_uses_left_array_count_but_right_terminated_prefix() {
     let a = [b'a' as Tchar, 0, b'z' as Tchar, 0];
     let b = [b'b' as Tchar, 0, b'x' as Tchar, 0];
-    assert_eq!(
-        run(112, view(&a), view(&b), 0, 0).chars,
-        [b'a' as Tchar, 0, b'z' as Tchar, b'b' as Tchar, 0]
-    );
+    assert_eq!(run(112, view(&a), view(&b), 0, 0).chars, [b'a' as Tchar, 0, b'z' as Tchar, b'b' as Tchar, 0]);
     assert_eq!(
         run(168, view(&a), view(&b), 0, 0).chars,
-        [
-            b'a' as Tchar,
-            0,
-            b'z' as Tchar,
-            b' ' as Tchar,
-            b'b' as Tchar,
-            0
-        ]
+        [b'a' as Tchar, 0, b'z' as Tchar, b' ' as Tchar, b'b' as Tchar, 0]
     );
     assert!(run(112, empty(), empty(), 0, 0).chars.is_empty());
     assert_eq!(run(168, empty(), empty(), 0, 0).chars, wide(" "));
@@ -205,11 +187,7 @@ fn mid_calculates_end_before_unsigned_start_and_end_clamps() {
     ];
     for (start, count, expected) in cases {
         let result = run(127, a, empty(), start, count);
-        let expected = if expected.is_empty() {
-            Vec::new()
-        } else {
-            wide(expected)
-        };
+        let expected = if expected.is_empty() { Vec::new() } else { wide(expected) };
         assert_eq!(result.chars, expected, "start={start}, count={count}");
     }
 }
@@ -218,10 +196,7 @@ fn mid_calculates_end_before_unsigned_start_and_end_clamps() {
 fn counted_substrings_pad_nuls_while_right_scans_from_clamped_offset() {
     let input = [b'a' as Tchar, 0, b'c' as Tchar, b'd' as Tchar, 0];
     let a = view(&input);
-    assert_eq!(
-        run(128, a, empty(), 0, 4).chars,
-        [b'a' as Tchar, 0, 0, 0, 0]
-    );
+    assert_eq!(run(128, a, empty(), 0, 4).chars, [b'a' as Tchar, 0, 0, 0, 0]);
     assert_eq!(run(127, a, empty(), 1, 3).chars, [0, 0, 0, 0]);
     assert_eq!(run(234, a, empty(), 0, 4).chars, wide("a"));
     assert!(run(234, a, empty(), 0, 3).chars.is_empty());
@@ -240,17 +215,7 @@ fn caps_is_ascii_only_and_chr_asc_preserve_all_32_bits() {
     let input = wide("azAZéß𐐨");
     assert_eq!(run(235, view(&input), empty(), 0, 0).chars, wide("AZAZéß𐐨"));
     assert!(run(235, empty(), empty(), 0, 0).chars.is_empty());
-    for code in [
-        0,
-        65,
-        0xe9,
-        0x1f600,
-        0xd800,
-        0x110000,
-        -1,
-        i32::MIN,
-        i32::MAX,
-    ] {
+    for code in [0, 65, 0xe9, 0x1f600, 0xd800, 0x110000, -1, i32::MIN, i32::MAX] {
         let output = run(236, empty(), empty(), code, 0);
         if code == 0 {
             assert!(output.chars.is_empty());
@@ -285,14 +250,9 @@ fn length_uses_array_count_search_uses_utf32_offsets_and_nul_termination() {
 fn comparisons_apply_sign_and_case_rules_before_publishing_aliased_result() {
     let a = wide("alpha");
     let b = wide("beta");
-    for (op, less, same, greater) in [
-        (115, 1, 0, 0),
-        (116, 0, 0, 1),
-        (120, 1, 1, 0),
-        (121, 0, 1, 1),
-        (122, 0, 1, 0),
-        (123, 1, 0, 1),
-    ] {
+    for (op, less, same, greater) in
+        [(115, 1, 0, 0), (116, 0, 0, 1), (120, 1, 1, 0), (121, 0, 1, 1), (122, 0, 1, 0), (123, 1, 0, 1)]
+    {
         assert_eq!(scalar(op, view(&a), view(&b)), less);
         assert_eq!(scalar(op, view(&a), view(&a)), same);
         assert_eq!(scalar(op, view(&b), view(&a)), greater);
@@ -326,15 +286,9 @@ fn non_ascii_case_equality_tracks_the_current_host_locale() {
 #[cfg(windows)]
 #[test]
 fn non_ascii_case_equality_folds_only_ascii_on_windows() {
-    for (a, b) in [
-        ("é", "É"),
-        ("ı", "I"),
-        ("ß", "SS"),
-        ("𐐨", "𐐀"),
-        ("Alpha", "aLPHA"),
-        ("[@`{", "[@`{"),
-        ("[", "{"),
-    ] {
+    for (a, b) in
+        [("é", "É"), ("ı", "I"), ("ß", "SS"), ("𐐨", "𐐀"), ("Alpha", "aLPHA"), ("[@`{", "[@`{"), ("[", "{")]
+    {
         let expected = i32::from(a.eq_ignore_ascii_case(b));
         let (a, b) = (wide(a), wide(b));
         assert_eq!(scalar(124, view(&a), view(&b)), expected);
@@ -373,20 +327,13 @@ fn first_resize_error_preserves_partial_metadata_without_publishing_characters()
         let mut storage = raw_empty();
         let original = [0x7777 as Tchar; 15].into_iter().chain([0]).collect::<Vec<_>>();
         unsafe {
-            vm_string::string(112, view(&original), empty(), 0, 0, &raw mut storage, arrays(&raw mut heap)).unwrap();
+            vm_string::string(112, view(&original), empty(), 0, 0, &raw mut storage, arrays(&raw mut heap))
+                .unwrap();
         }
         heap.allocations.clear();
         heap.fail_allocate = 73;
         let status = unsafe {
-            vm_string::string(
-                op,
-                view(&a),
-                view(&b),
-                index,
-                count,
-                &raw mut storage,
-                arrays(&raw mut heap),
-            )
+            vm_string::string(op, view(&a), view(&b), index, count, &raw mut storage, arrays(&raw mut heap))
         };
         assert_eq!(status, Err(73));
         assert_eq!(heap.allocations, [requested]);
@@ -406,22 +353,15 @@ fn decoded_value_copies_allow_destination_to_be_the_original_argument() {
     let mut destination = raw_empty();
     let initial = wide("same");
     unsafe {
-        vm_string::string(112, view(&initial), empty(), 0, 0, &raw mut destination, arrays(&raw mut heap)).unwrap();
+        vm_string::string(112, view(&initial), empty(), 0, 0, &raw mut destination, arrays(&raw mut heap))
+            .unwrap();
     }
     // The kernel receives the owning value copies retained by checked execute.
     let a = unsafe { contents(&raw const destination) };
     let b = a.clone();
     unsafe {
-        vm_string::string(
-            112,
-            view(&a),
-            view(&b),
-            0,
-            0,
-            &raw mut destination,
-            arrays(&raw mut heap),
-        )
-        .unwrap();
+        vm_string::string(112, view(&a), view(&b), 0, 0, &raw mut destination, arrays(&raw mut heap))
+            .unwrap();
     }
     assert_eq!(unsafe { contents(&raw const destination) }, wide("samesame"));
     unsafe { array_storage::release(slots(&raw mut destination), arrays(&raw mut heap)).unwrap() };
@@ -433,11 +373,7 @@ unsafe extern "C" fn unexpected(_: *mut c_void, _: *mut c_void, _: *mut c_void) 
     99
 }
 
-unsafe extern "C" fn literal(
-    object: *mut c_void,
-    frame: *mut c_void,
-    result: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn literal(object: *mut c_void, frame: *mut c_void, result: *mut c_void) -> i32 {
     unsafe {
         let frame = frame.cast::<FFrame>();
         let heap = ptr::addr_of!((*frame).locals).read().cast::<Heap>();
@@ -458,11 +394,7 @@ unsafe extern "C" fn literal(
     }
 }
 
-unsafe extern "C" fn debug(
-    _: *mut c_void,
-    frame: *mut c_void,
-    result: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn debug(_: *mut c_void, frame: *mut c_void, result: *mut c_void) -> i32 {
     unsafe {
         assert!(result.is_null());
         let frame = frame.cast::<FFrame>();
@@ -504,9 +436,8 @@ fn eat_string_uses_explicit_context_keeps_following_debug_unconsumed_and_propaga
         let mut code = [0x1f, b'a', 0, 0x38, 0];
         let mut frame = frame(&mut code, &raw mut heap);
         let object = 2usize as *mut c_void;
-        let status = unsafe {
-            vm_string::eat(object, &raw mut frame, table().as_ptr(), arrays(&raw mut heap))
-        };
+        let status =
+            unsafe { vm_string::eat(object, &raw mut frame, table().as_ptr(), arrays(&raw mut heap)) };
         assert_eq!(status, expected);
         assert_eq!(heap.contexts, [object]);
         assert_eq!(heap.releases, heap.argument_data);

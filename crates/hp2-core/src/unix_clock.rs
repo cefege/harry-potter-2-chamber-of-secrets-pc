@@ -11,9 +11,8 @@ use crate::ansi::Tchar;
 use crate::unix_text::{self, Hp2UnixTextServices};
 
 const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
+const MONTHS: [&str; 12] =
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /// `appTimestamp`'s `wcsftime(Result,1024,TEXT("%a %b %e %H:%M:%S %Y"),&SysTime)`
 /// step. `weekday`/`month` are `tm_wday`/`tm_mon` (0-based); `year_from_1900`
@@ -69,10 +68,7 @@ pub unsafe fn format_timestamp(
 /// `filename` must be a readable NUL-terminated TCHAR string. `services`
 /// must satisfy its documented leaf contract.
 #[cfg(not(windows))]
-pub unsafe fn get_time(
-    services: &Hp2UnixTextServices,
-    filename: *const Tchar,
-) -> Result<(u32, bool), i32> {
+pub unsafe fn get_time(services: &Hp2UnixTextServices, filename: *const Tchar) -> Result<(u32, bool), i32> {
     // SAFETY: `filename`/`services` are valid by contract.
     let filename_utf8 = unsafe { unix_text::to_utf8(services, filename) }?;
     // SAFETY: `filename_utf8` is a fresh NUL-terminated native allocation.
@@ -97,12 +93,9 @@ pub unsafe fn get_time(
 /// # Safety
 /// `filename` is readable and NUL-terminated; `services` satisfies its leaf contract.
 #[cfg(windows)]
-pub unsafe fn get_time(
-    services: &Hp2UnixTextServices,
-    filename: *const Tchar,
-) -> Result<(u32, bool), i32> {
-    let Some(seconds) = (unsafe { windows_modified_seconds(services, filename) })?
-        .filter(|&seconds| seconds >= 0)
+pub unsafe fn get_time(services: &Hp2UnixTextServices, filename: *const Tchar) -> Result<(u32, bool), i32> {
+    let Some(seconds) =
+        (unsafe { windows_modified_seconds(services, filename) })?.filter(|&seconds| seconds >= 0)
     else {
         return Ok((0, false));
     };
@@ -122,7 +115,9 @@ unsafe fn windows_modified_seconds(
     // SAFETY: The allocator returned an owned UTF-8 C string.
     let time = unsafe {
         let path = std::ffi::CStr::from_ptr(utf8.cast()).to_str();
-        let time = path.ok().and_then(|path| std::fs::metadata(path).ok())
+        let time = path
+            .ok()
+            .and_then(|path| std::fs::metadata(path).ok())
             .and_then(|metadata| metadata.modified().ok());
         libc::free(utf8.cast());
         time
@@ -148,16 +143,7 @@ pub fn system_time(
     tm_sec: i32,
     tv_usec: i64,
 ) -> (i32, i32, i32, i32, i32, i32, i32, i32) {
-    (
-        tm_year + 1900,
-        tm_mon + 1,
-        tm_wday,
-        tm_mday,
-        tm_hour,
-        tm_min,
-        tm_sec,
-        (tv_usec / 1000) as i32,
-    )
+    (tm_year + 1900, tm_mon + 1, tm_wday, tm_mday, tm_hour, tm_min, tm_sec, (tv_usec / 1000) as i32)
 }
 
 /// Converts a CRT timestamp into its local broken-down time.
@@ -199,7 +185,9 @@ pub unsafe fn sleep(seconds: f32) {
     // SAFETY: `usleep` has no pointer precondition; a negative `sleep_time`
     // reinterprets as a large `useconds_t`, matching the original's implicit
     // `INT` -> `useconds_t` conversion at its call site.
-    unsafe { libc::usleep(sleep_time as libc::useconds_t) };
+    unsafe {
+        libc::usleep(sleep_time as libc::useconds_t)
+    };
     #[cfg(windows)]
     std::thread::sleep(std::time::Duration::from_micros(u64::from(sleep_time as u32)));
 }
@@ -213,17 +201,10 @@ pub unsafe fn sleep(seconds: f32) {
 /// unavailable, matching the original.
 #[cfg(not(windows))]
 pub fn process_seconds() -> f64 {
-    let mut process_time = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
+    let mut process_time = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: `process_time` is a valid writable `timespec`.
     let status = unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut process_time) };
-    if status == 0 {
-        process_time.tv_sec as f64 + process_time.tv_nsec as f64 / 1_000_000_000.0
-    } else {
-        0.0
-    }
+    if status == 0 { process_time.tv_sec as f64 + process_time.tv_nsec as f64 / 1_000_000_000.0 } else { 0.0 }
 }
 
 /// CPU time consumed by this Windows process, excluding time spent asleep.
@@ -260,9 +241,8 @@ pub fn process_seconds() -> f64 {
     let mut user = FileTime::default();
     // SAFETY: The pseudo-handle identifies this process and needs no close.
     // All four FILETIME outputs are distinct, initialized and writable.
-    let status = unsafe {
-        GetProcessTimes(GetCurrentProcess(), &mut created, &mut exited, &mut kernel, &mut user)
-    };
+    let status =
+        unsafe { GetProcessTimes(GetCurrentProcess(), &mut created, &mut exited, &mut kernel, &mut user) };
     if status == 0 {
         return 0.0;
     }
@@ -286,10 +266,7 @@ fn steady_now_ns() -> i64 {
     #[cfg(not(target_os = "macos"))]
     const CLOCK_ID: libc::clockid_t = libc::CLOCK_MONOTONIC;
 
-    let mut ts = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: `ts` is a valid writable `timespec`.
     let status = unsafe { libc::clock_gettime(CLOCK_ID, &mut ts) };
     if status != 0 {
@@ -363,10 +340,7 @@ pub fn seconds_per_cycle() -> f32 {
 /// `filename` must be a readable NUL-terminated TCHAR string. `services`
 /// must satisfy its documented leaf contract.
 #[cfg(not(windows))]
-pub unsafe fn file_age_days(
-    services: &Hp2UnixTextServices,
-    filename: *const Tchar,
-) -> Result<i32, i32> {
+pub unsafe fn file_age_days(services: &Hp2UnixTextServices, filename: *const Tchar) -> Result<i32, i32> {
     // SAFETY: `filename`/`services` are valid by contract.
     let filename_utf8 = unsafe { unix_text::to_utf8(services, filename) }?;
     // SAFETY: `filename_utf8` is a fresh NUL-terminated native allocation.
@@ -393,10 +367,7 @@ pub unsafe fn file_age_days(
 /// # Safety
 /// `filename` is readable and NUL-terminated; `services` satisfies its leaf contract.
 #[cfg(windows)]
-pub unsafe fn file_age_days(
-    services: &Hp2UnixTextServices,
-    filename: *const Tchar,
-) -> Result<i32, i32> {
+pub unsafe fn file_age_days(services: &Hp2UnixTextServices, filename: *const Tchar) -> Result<i32, i32> {
     let Some(modified) = (unsafe { windows_modified_seconds(services, filename) })? else {
         return Ok(0);
     };

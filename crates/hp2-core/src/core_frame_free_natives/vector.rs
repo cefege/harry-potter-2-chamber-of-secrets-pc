@@ -3,13 +3,13 @@
 //! `NativeCall` has typed accessors for `Vector` only; rotators and the multi-vector natives go
 //! through the checked `value_address`. Every handler applies the pure `vm_vector` kernels.
 
-use super::{live_address, ARG0, ARG1, RETURN};
+use super::{ARG0, ARG1, RETURN, live_address};
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::math::{self, FRotator};
 use crate::script_call::{CallValue, NativeCall};
 use crate::vm_vector;
-use hp2_abi::engine::generated::UObject;
 use hp2_abi::FVector;
+use hp2_abi::engine::generated::UObject;
 
 pub(super) const VECTOR: &str = "Core.Object.Vector";
 pub(super) const ROTATOR: &str = "Core.Object.Rotator";
@@ -20,7 +20,8 @@ fn rotator_slot(call: &NativeCall<'_>, value: CallValue) -> RuntimeResult<*mut u
         return Err(RuntimeError::new("native call return is not initialized"));
     }
     let slot = call.value_address(value, 0)?;
-    if slot.field.kind != "Core.StructProperty" || slot.extent != size_of::<FRotator>()
+    if slot.field.kind != "Core.StructProperty"
+        || slot.extent != size_of::<FRotator>()
         || !slot.field.type_identity.is_some_and(|identity| identity.eq_ignore_ascii_case(ROTATOR))
     {
         return Err(RuntimeError::new("native call value is not a Rotator"));
@@ -48,7 +49,8 @@ pub(super) fn set_rotator(call: &mut NativeCall<'_>, value: CallValue, data: FRo
 
 fn rotator_slot_for_write(call: &NativeCall<'_>, value: CallValue) -> RuntimeResult<*mut u8> {
     let slot = call.value_address(value, 0)?;
-    if slot.field.kind != "Core.StructProperty" || slot.extent != size_of::<FRotator>()
+    if slot.field.kind != "Core.StructProperty"
+        || slot.extent != size_of::<FRotator>()
         || !slot.field.type_identity.is_some_and(|identity| identity.eq_ignore_ascii_case(ROTATOR))
     {
         return Err(RuntimeError::new("native call value is not a Rotator"));
@@ -58,7 +60,9 @@ fn rotator_slot_for_write(call: &NativeCall<'_>, value: CallValue) -> RuntimeRes
 
 /// `Vector` natives taking one vector.
 pub(super) unsafe fn vector_unary<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = call.vector(ARG0, 0)?;
     call.set_vector(RETURN, 0, vm_vector::vector(OP, a, ZERO, 0.0))
@@ -66,7 +70,9 @@ pub(super) unsafe fn vector_unary<const OP: u32>(
 
 /// `Multiply_VectorFloat`/`Divide_VectorFloat`: a vector then a float.
 pub(super) unsafe fn vector_scalar<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = call.vector(ARG0, 0)?;
     let s = call.float(ARG1, 0)?;
@@ -75,7 +81,9 @@ pub(super) unsafe fn vector_scalar<const OP: u32>(
 
 /// `Multiply_FloatVector`: the float is declared first.
 pub(super) unsafe fn scalar_vector<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let s = call.float(ARG0, 0)?;
     let a = call.vector(ARG1, 0)?;
@@ -84,7 +92,9 @@ pub(super) unsafe fn scalar_vector<const OP: u32>(
 
 /// Binary vector natives with a vector result.
 pub(super) unsafe fn vector_binary<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = call.vector(ARG0, 0)?;
     let b = call.vector(ARG1, 0)?;
@@ -93,7 +103,9 @@ pub(super) unsafe fn vector_binary<const OP: u32>(
 
 /// `EqualEqual_VectorVector`/`NotEqual_VectorVector`.
 pub(super) unsafe fn vector_compare<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = call.vector(ARG0, 0)?;
     let b = call.vector(ARG1, 0)?;
@@ -102,7 +114,9 @@ pub(super) unsafe fn vector_compare<const OP: u32>(
 
 /// `Dot_VectorVector` (two operands) and `VSize` (one operand).
 pub(super) unsafe fn vector_float<const OP: u32, const COUNT: usize>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = call.vector(ARG0, 0)?;
     let b = if COUNT > 1 { call.vector(ARG1, 0)? } else { ZERO };
@@ -111,7 +125,9 @@ pub(super) unsafe fn vector_float<const OP: u32, const COUNT: usize>(
 
 /// `LessLess_VectorRotator`/`GreaterGreater_VectorRotator`.
 pub(super) unsafe fn rotate<const UNROTATE: bool>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let vector = call.vector(ARG0, 0)?;
     let rotation = rotator(call, ARG1)?;
@@ -121,13 +137,12 @@ pub(super) unsafe fn rotate<const UNROTATE: bool>(
 /// `MultiplyEqual`/`DivideEqual` on a `Vector` by float, `AddEqual`/`SubtractEqual`/
 /// `MultiplyEqual_VectorVector` by vector.
 pub(super) unsafe fn vector_assign<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
-    let (rhs, scalar) = if OP == 221 || OP == 222 {
-        (ZERO, call.float(ARG1, 0)?)
-    } else {
-        (call.vector(ARG1, 0)?, 0.0)
-    };
+    let (rhs, scalar) =
+        if OP == 221 || OP == 222 { (ZERO, call.float(ARG1, 0)?) } else { (call.vector(ARG1, 0)?, 0.0) };
     let target = live_address(call, 0, "Core.StructProperty", Some(VECTOR), size_of::<FVector>())?;
     // SAFETY: the address was validated as a twelve-byte Vector; kernels use local copies.
     let mut local = unsafe { target.cast::<FVector>().read_unaligned() };
@@ -140,7 +155,9 @@ pub(super) unsafe fn vector_assign<const OP: u32>(
 
 /// `EqualEqual_RotatorRotator`/`NotEqual_RotatorRotator`.
 pub(super) unsafe fn rotator_compare<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = rotator(call, ARG0)?;
     let b = rotator(call, ARG1)?;
@@ -149,7 +166,9 @@ pub(super) unsafe fn rotator_compare<const OP: u32>(
 
 /// `Add_RotatorRotator`/`Subtract_RotatorRotator`.
 pub(super) unsafe fn rotator_binary<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = rotator(call, ARG0)?;
     let b = rotator(call, ARG1)?;
@@ -158,7 +177,9 @@ pub(super) unsafe fn rotator_binary<const OP: u32>(
 
 /// `Multiply_RotatorFloat`/`Divide_RotatorFloat`: a rotator then a float.
 pub(super) unsafe fn rotator_scalar<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = rotator(call, ARG0)?;
     let s = call.float(ARG1, 0)?;
@@ -167,7 +188,9 @@ pub(super) unsafe fn rotator_scalar<const OP: u32>(
 
 /// `Multiply_FloatRotator`: the float is declared first.
 pub(super) unsafe fn scalar_rotator<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let s = call.float(ARG0, 0)?;
     let a = rotator(call, ARG1)?;
@@ -176,7 +199,9 @@ pub(super) unsafe fn scalar_rotator<const OP: u32>(
 
 /// Rotator compound assignments: by float (290/291) or by rotator (318/319).
 pub(super) unsafe fn rotator_assign<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let (rhs, scalar) = if OP == 290 || OP == 291 {
         (FRotator::default(), call.float(ARG1, 0)?)
@@ -195,7 +220,9 @@ pub(super) unsafe fn rotator_assign<const OP: u32>(
 
 /// `Object.Normalize(Rotator) -> Rotator`: each component narrowed to its signed 16-bit angle.
 pub(super) unsafe fn normalize(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let rotation = rotator(call, ARG0)?;
     set_rotator(call, RETURN, vm_vector::rotator(1031, rotation, FRotator::default(), 0.0))
@@ -203,7 +230,9 @@ pub(super) unsafe fn normalize(
 
 /// `GetAxes`/`GetUnAxes(Rotator, out X, out Y, out Z)`: X, Y, Z publish in order.
 pub(super) unsafe fn axes<const UNAXES: bool>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let rotation = rotator(call, ARG0)?;
     let coordinates = vm_vector::axes(rotation, UNAXES, math::trig_table());
@@ -214,7 +243,9 @@ pub(super) unsafe fn axes<const UNAXES: bool>(
 
 /// `Invert(out X, out Y, out Z)`: all three rows are read before any is published.
 pub(super) unsafe fn invert(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let mut rows = [ZERO; 3];
     for (index, row) in rows.iter_mut().enumerate() {

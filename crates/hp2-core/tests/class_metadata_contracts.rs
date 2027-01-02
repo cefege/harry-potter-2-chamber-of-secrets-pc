@@ -56,15 +56,31 @@ impl Default for Object {
     fn default() -> Self {
         Self {
             raw: unsafe { std::mem::zeroed() },
-            script_allocation: vec![], default_allocation: vec![],
-            is_property: false, is_struct: false,
-            link_size: 8, link_align: 8, link_error: 0, super_error: 0,
-            allocation_error: 0, initialize_error: 0, default_initialized: false,
-            localized_error: 0, expr_stride: 1, expr_error: 0,
-            linked: false, system_config: false, export: ptr::null_mut(),
-            export_side_effect: None, export_error: 0, hardcoded_present: true,
-            checked_index: None, property_mutation: false, recurse_struct: false,
-            nested_class: ptr::null_mut(), empty_reentry: false,
+            script_allocation: vec![],
+            default_allocation: vec![],
+            is_property: false,
+            is_struct: false,
+            link_size: 8,
+            link_align: 8,
+            link_error: 0,
+            super_error: 0,
+            allocation_error: 0,
+            initialize_error: 0,
+            default_initialized: false,
+            localized_error: 0,
+            expr_stride: 1,
+            expr_error: 0,
+            linked: false,
+            system_config: false,
+            export: ptr::null_mut(),
+            export_side_effect: None,
+            export_error: 0,
+            hardcoded_present: true,
+            checked_index: None,
+            property_mutation: false,
+            recurse_struct: false,
+            nested_class: ptr::null_mut(),
+            empty_reentry: false,
         }
     }
 }
@@ -79,10 +95,19 @@ struct Archive {
 }
 impl Archive {
     fn new(version: i32, loading: bool, saving: bool) -> Self {
-        Self { version, loading, saving, bytes: vec![], at: 0,
-            defaults: vec![1, 2, 3, 4, 0, 0, 0, 0], counted: 0 }
+        Self {
+            version,
+            loading,
+            saving,
+            bytes: vec![],
+            at: 0,
+            defaults: vec![1, 2, 3, 4, 0, 0, 0, 0],
+            counted: 0,
+        }
     }
-    fn pointer(&mut self) -> P { (self as *mut Self).cast() }
+    fn pointer(&mut self) -> P {
+        (self as *mut Self).cast()
+    }
     // Local primitive fixture: references are process-local pointer tokens and
     // names are raw indices, not a package archive's object/name index mapping.
     unsafe fn value(&mut self, value: P, width: usize) -> i32 {
@@ -91,7 +116,9 @@ impl Archive {
                 let available = width.min(self.bytes.len().saturating_sub(self.at));
                 ptr::copy_nonoverlapping(self.bytes.as_ptr().add(self.at), value.cast(), available);
                 self.at += available;
-                if available != width { return 93; }
+                if available != width {
+                    return 93;
+                }
             } else if self.saving {
                 self.bytes.extend_from_slice(std::slice::from_raw_parts(value.cast::<u8>(), width));
             }
@@ -111,18 +138,26 @@ impl Archive {
 }
 struct Host {
     storage: MetadataStorage,
-    #[expect(clippy::vec_box, reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows")]
+    #[expect(
+        clippy::vec_box,
+        reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows"
+    )]
     objects: Vec<Box<Object>>,
     root: P,
     flushed: usize,
 }
 thread_local! { static ACTIVE: Cell<*mut Host> = const { Cell::new(ptr::null_mut()) }; }
-struct Fixture { host: *mut Host, old: *mut Host }
+struct Fixture {
+    host: *mut Host,
+    old: *mut Host,
+}
 impl Fixture {
     fn new() -> Self {
         let host = Box::into_raw(Box::new(Host {
-            storage: MetadataStorage::new(), objects: vec![],
-            root: 1usize as P, flushed: 0,
+            storage: MetadataStorage::new(),
+            objects: vec![],
+            root: 1usize as P,
+            flushed: 0,
         }));
         let old = ACTIVE.with(|active| active.replace(host));
         Self { host, old }
@@ -133,7 +168,9 @@ impl Fixture {
     fn add(&mut self) -> P {
         let mut value = Box::<Object>::default();
         // Initialize padding too: base/derived mirrors name overlapping bytes.
-        unsafe { ptr::write_bytes(ptr::addr_of_mut!(value.raw), 0, 1); }
+        unsafe {
+            ptr::write_bytes(ptr::addr_of_mut!(value.raw), 0, 1);
+        }
         let p: P = (&mut *value as *mut Object).cast();
         unsafe {
             put!(p, UStruct, properties_size, 8);
@@ -146,67 +183,104 @@ impl Fixture {
 impl Drop for Fixture {
     fn drop(&mut self) {
         ACTIVE.with(|active| active.set(self.old));
-        unsafe { drop(Box::from_raw(self.host)); }
+        unsafe {
+            drop(Box::from_raw(self.host));
+        }
     }
 }
-unsafe fn o(p: P) -> &'static mut Object { unsafe { &mut *p.cast::<Object>() } }
-unsafe fn a(p: P) -> &'static mut Archive { unsafe { &mut *p.cast::<Archive>() } }
-fn host() -> *mut Host { ACTIVE.with(Cell::get) }
-unsafe fn bytes(array: TArrayRaw) -> Vec<u8> {
-    if array.num == 0 { vec![] }
-    else { unsafe { std::slice::from_raw_parts(array.data.cast::<u8>(), array.num as usize).to_vec() } }
+unsafe fn o(p: P) -> &'static mut Object {
+    unsafe { &mut *p.cast::<Object>() }
 }
-unsafe fn defaults(p: P) -> Vec<u8> { unsafe { bytes(get!(p, UClass, defaults)) } }
-unsafe fn script(p: P) -> Vec<u8> { unsafe { bytes(get!(p, UStruct, script)) } }
+unsafe fn a(p: P) -> &'static mut Archive {
+    unsafe { &mut *p.cast::<Archive>() }
+}
+fn host() -> *mut Host {
+    ACTIVE.with(Cell::get)
+}
+unsafe fn bytes(array: TArrayRaw) -> Vec<u8> {
+    if array.num == 0 {
+        vec![]
+    } else {
+        unsafe { std::slice::from_raw_parts(array.data.cast::<u8>(), array.num as usize).to_vec() }
+    }
+}
+unsafe fn defaults(p: P) -> Vec<u8> {
+    unsafe { bytes(get!(p, UClass, defaults)) }
+}
+unsafe fn script(p: P) -> Vec<u8> {
+    unsafe { bytes(get!(p, UStruct, script)) }
+}
 unsafe fn set_defaults(p: P, values: &[u8]) {
     unsafe {
         o(p).default_allocation = values.to_vec();
-        put!(p, UClass, defaults, TArrayRaw {
-            data: o(p).default_allocation.as_mut_ptr().cast(),
-            num: values.len() as i32, max: values.len() as i32,
-        });
+        put!(
+            p,
+            UClass,
+            defaults,
+            TArrayRaw {
+                data: o(p).default_allocation.as_mut_ptr().cast(),
+                num: values.len() as i32,
+                max: values.len() as i32,
+            }
+        );
     }
 }
 unsafe extern "C" fn pointer(p: P, field: Hp2MetadataPointer, out: *mut P) -> i32 {
-    unsafe { out.write(match field {
-        MetadataRootClass => (*host()).root,
-        MetadataInheritanceSuper | MetadataSuperState | MetadataSuperClass => get!(p, UField, super_field),
-    }); }
+    unsafe {
+        out.write(match field {
+            MetadataRootClass => (*host()).root,
+            MetadataInheritanceSuper | MetadataSuperState | MetadataSuperClass => {
+                get!(p, UField, super_field)
+            }
+        });
+    }
     0
 }
 unsafe extern "C" fn integer(p: P, field: Hp2MetadataInteger) -> i32 {
-    unsafe { match field {
-        MetadataArchiveVersion => a(p).version,
-        MetadataArchiveLoading => a(p).loading as i32,
-        MetadataArchiveSaving => a(p).saving as i32,
-        MetadataIsProperty => {
-            if o(p).property_mutation {
-                o(p).property_mutation = false;
-                put!(p, UProperty, offset, 27);
-                put!(p, UProperty, array_dim, 3);
-                put!(p, UProperty, element_size, 5);
-                put!(p, UProperty, property_flags, METADATA_CPF_PARM | METADATA_CPF_RETURN);
+    unsafe {
+        match field {
+            MetadataArchiveVersion => a(p).version,
+            MetadataArchiveLoading => a(p).loading as i32,
+            MetadataArchiveSaving => a(p).saving as i32,
+            MetadataIsProperty => {
+                if o(p).property_mutation {
+                    o(p).property_mutation = false;
+                    put!(p, UProperty, offset, 27);
+                    put!(p, UProperty, array_dim, 3);
+                    put!(p, UProperty, element_size, 5);
+                    put!(p, UProperty, property_flags, METADATA_CPF_PARM | METADATA_CPF_RETURN);
+                }
+                o(p).is_property as i32
             }
-            o(p).is_property as i32
+            MetadataIsStruct => o(p).is_struct as i32,
         }
-        MetadataIsStruct => o(p).is_struct as i32,
-    } }
+    }
 }
 unsafe extern "C" fn set_flags(p: P, flags: u32) -> i32 {
-    unsafe { put!(p, UObject, object_flags, get!(p, UObject, object_flags) | flags); }
+    unsafe {
+        put!(p, UObject, object_flags, get!(p, UObject, object_flags) | flags);
+    }
     0
 }
 unsafe extern "C" fn super_serialize(p: P, ar: P, kind: Hp2MetadataKind) -> i32 {
     unsafe {
-        if o(p).super_error != 0 { return o(p).super_error; }
+        if o(p).super_error != 0 {
+            return o(p).super_error;
+        }
         let storage = ptr::addr_of_mut!((*host()).storage);
         if kind == MetadataClass && !o(p).nested_class.is_null() {
             let nested = o(p).nested_class;
             o(p).nested_class = ptr::null_mut();
-            if let Err(error) = metadata::serialize(storage, nested, ar, MetadataClass, &S) { return error; }
+            if let Err(error) = metadata::serialize(storage, nested, ar, MetadataClass, &S) {
+                return error;
+            }
         }
-        if kind == MetadataClass && o(p).recurse_struct
-            && let Err(error) = metadata::serialize(storage, p, ar, MetadataStruct, &S) { return error; }
+        if kind == MetadataClass
+            && o(p).recurse_struct
+            && let Err(error) = metadata::serialize(storage, p, ar, MetadataStruct, &S)
+        {
+            return error;
+        }
         0
     }
 }
@@ -217,7 +291,9 @@ unsafe extern "C" fn serialize_value(ar: P, kind: Hp2MetadataArchiveValue, value
             MetadataWord => 2,
             MetadataInt | MetadataDword | MetadataName => 4,
             MetadataQword => 8,
-            MetadataFieldReference | MetadataTextBufferReference | MetadataClassReference => std::mem::size_of::<P>(),
+            MetadataFieldReference | MetadataTextBufferReference | MetadataClassReference => {
+                std::mem::size_of::<P>()
+            }
             MetadataGuid => 16,
             MetadataDependencyArray | MetadataNameArray => {
                 // These contracts exercise empty arrays only. Nonempty typed
@@ -242,19 +318,27 @@ unsafe extern "C" fn serialize_expr(p: P, ar: P, code: *mut i32) -> i32 {
         o(p).expr_error
     }
 }
-unsafe extern "C" fn script_mismatch(_: i32, _: i32) -> i32 { 77 }
+unsafe extern "C" fn script_mismatch(_: i32, _: i32) -> i32 {
+    77
+}
 unsafe extern "C" fn check(p: P, condition: Hp2MetadataCheck) -> i32 {
-    unsafe { match condition {
-        MetadataDefaultsMatch if get!(p, UClass, defaults).num != get!(p, UStruct, properties_size) => 74,
-        MetadataScriptNativeZero if get!(p, UFunction, i_native) != 0 => 71,
-        MetadataNativeIndexValid if get!(p, UFunction, i_native) >= 4096 => 72,
-        MetadataNativeFunctionPresent => {
-            if !o(p).hardcoded_present { return 73; }
-            if let Some(index) = o(p).checked_index.take() { put!(p, UFunction, i_native, index); }
-            0
+    unsafe {
+        match condition {
+            MetadataDefaultsMatch if get!(p, UClass, defaults).num != get!(p, UStruct, properties_size) => 74,
+            MetadataScriptNativeZero if get!(p, UFunction, i_native) != 0 => 71,
+            MetadataNativeIndexValid if get!(p, UFunction, i_native) >= 4096 => 72,
+            MetadataNativeFunctionPresent => {
+                if !o(p).hardcoded_present {
+                    return 73;
+                }
+                if let Some(index) = o(p).checked_index.take() {
+                    put!(p, UFunction, i_native, index);
+                }
+                0
+            }
+            _ => 0,
         }
-        _ => 0,
-    } }
+    }
 }
 unsafe extern "C" fn link(p: P, _: P, _: i32) -> i32 {
     unsafe {
@@ -265,19 +349,34 @@ unsafe extern "C" fn link(p: P, _: P, _: i32) -> i32 {
     }
 }
 unsafe extern "C" fn reallocate(
-    _: P, _: P, size: usize, max: *const i32, width: i32,
-    _: *const c_void, out: *mut P,
+    _: P,
+    _: P,
+    size: usize,
+    max: *const i32,
+    width: i32,
+    _: *const c_void,
+    out: *mut P,
 ) -> i32 {
     unsafe {
         assert_eq!(width, 1);
-        let owner = (*host()).objects.iter_mut().find_map(|object| {
-            let p: P = (&mut **object as *mut Object).cast();
-            if max == ptr::addr_of!((*p.cast::<UClass>()).defaults.max) { Some((p, false)) }
-            else if max == ptr::addr_of!((*p.cast::<UStruct>()).script.max) { Some((p, true)) }
-            else { None }
-        }).unwrap();
+        let owner = (*host())
+            .objects
+            .iter_mut()
+            .find_map(|object| {
+                let p: P = (&mut **object as *mut Object).cast();
+                if max == ptr::addr_of!((*p.cast::<UClass>()).defaults.max) {
+                    Some((p, false))
+                } else if max == ptr::addr_of!((*p.cast::<UStruct>()).script.max) {
+                    Some((p, true))
+                } else {
+                    None
+                }
+            })
+            .unwrap();
         let (p, is_script) = owner;
-        if o(p).allocation_error != 0 { return o(p).allocation_error; }
+        if o(p).allocation_error != 0 {
+            return o(p).allocation_error;
+        }
         if is_script {
             o(p).script_allocation.resize(size, 0xa5);
             out.write(if size == 0 { ptr::null_mut() } else { o(p).script_allocation.as_mut_ptr().cast() });
@@ -294,14 +393,23 @@ unsafe extern "C" fn reallocate(
     }
 }
 unsafe extern "C" fn checked_array_size(_: P, size: usize, out: *mut i32) -> i32 {
-    unsafe { out.write(size as i32); }
+    unsafe {
+        out.write(size as i32);
+    }
     0
 }
-unsafe extern "C" fn free(_: P, _: P) -> i32 { 0 }
+unsafe extern "C" fn free(_: P, _: P) -> i32 {
+    0
+}
 const ARRAYS: Hp2ArrayServices = Hp2ArrayServices {
-    context: ptr::null_mut(), realloc: reallocate, checked_int_size: checked_array_size, free,
+    context: ptr::null_mut(),
+    realloc: reallocate,
+    checked_int_size: checked_array_size,
+    free,
 };
-unsafe extern "C" fn array_allocator() -> *const Hp2ArrayServices { &ARRAYS }
+unsafe extern "C" fn array_allocator() -> *const Hp2ArrayServices {
+    &ARRAYS
+}
 unsafe extern "C" fn initialize_default(p: P) -> i32 {
     unsafe {
         let array = get!(p, UClass, defaults);
@@ -317,7 +425,9 @@ unsafe extern "C" fn tagged_defaults(p: P, ar: P) -> i32 {
         if a(ar).loading {
             let array = get!(p, UClass, defaults);
             ptr::copy_nonoverlapping(a(ar).defaults.as_ptr(), array.data.cast(), array.num as usize);
-        } else { a(ar).bytes.extend_from_slice(&defaults(p)); }
+        } else {
+            a(ar).bytes.extend_from_slice(&defaults(p));
+        }
     }
     0
 }
@@ -330,36 +440,64 @@ unsafe extern "C" fn load_config(p: P) -> i32 {
 }
 unsafe extern "C" fn load_localized(p: P) -> i32 {
     unsafe {
-        if o(p).localized_error != 0 { return o(p).localized_error; }
+        if o(p).localized_error != 0 {
+            return o(p).localized_error;
+        }
         let data = get!(p, UClass, defaults).data.cast::<u8>();
         data.add(1).write(data.read() + 20);
     }
     0
 }
-unsafe extern "C" fn flush_localized() -> i32 { unsafe { (*host()).flushed += 1; } 0 }
+unsafe extern "C" fn flush_localized() -> i32 {
+    unsafe {
+        (*host()).flushed += 1;
+    }
+    0
+}
 unsafe extern "C" fn count_defaults(p: P, ar: P) -> i32 {
-    unsafe { a(ar).counted += get!(p, UClass, defaults).num as usize; }
+    unsafe {
+        a(ar).counted += get!(p, UClass, defaults).num as usize;
+    }
     0
 }
 unsafe extern "C" fn binary_defaults(p: P, ar: P) -> i32 {
-    unsafe { a(ar).bytes.extend_from_slice(&defaults(p)); }
+    unsafe {
+        a(ar).bytes.extend_from_slice(&defaults(p));
+    }
     0
 }
-unsafe extern "C" fn system_config(p: P) -> i32 { unsafe { o(p).system_config = true; } 0 }
+unsafe extern "C" fn system_config(p: P) -> i32 {
+    unsafe {
+        o(p).system_config = true;
+    }
+    0
+}
 unsafe extern "C" fn script_handler(_: P, _: P, result: P) -> i32 {
-    unsafe { result.cast::<u32>().write(11); } 0
+    unsafe {
+        result.cast::<u32>().write(11);
+    }
+    0
 }
 unsafe extern "C" fn native_handler(_: P, _: P, result: P) -> i32 {
-    unsafe { result.cast::<u32>().write(22); } 0
+    unsafe {
+        result.cast::<u32>().write(22);
+    }
+    0
 }
 unsafe extern "C" fn dynamic_handler(_: P, _: P, result: P) -> i32 {
-    unsafe { result.cast::<u32>().write(33); } 0
+    unsafe {
+        result.cast::<u32>().write(33);
+    }
+    0
 }
-const HANDLERS: [Option<Hp2VmNativeHandler>; 4] = [None, Some(script_handler), Some(dynamic_handler), Some(native_handler)];
+const HANDLERS: [Option<Hp2VmNativeHandler>; 4] =
+    [None, Some(script_handler), Some(dynamic_handler), Some(native_handler)];
 unsafe fn invoke(p: P) -> u32 {
     unsafe {
         let handler = ptr::addr_of!((*p.cast::<UFunction>()).func)
-            .cast::<Option<Hp2VmNativeHandler>>().read_unaligned().unwrap();
+            .cast::<Option<Hp2VmNativeHandler>>()
+            .read_unaligned()
+            .unwrap();
         let mut result = 0u32;
         assert_eq!(handler(p, ptr::null_mut(), (&mut result as *mut u32).cast()), 0);
         result
@@ -375,11 +513,28 @@ unsafe extern "C" fn lookup_dynamic(p: P, result: *mut P) -> i32 {
     }
 }
 const S: Hp2ClassMetadataServices = Hp2ClassMetadataServices {
-    pointer, integer, set_flags, super_serialize, serialize_value,
-    serialize_expr, script_mismatch, check, link, array_allocator, initialize_default,
-    tagged_defaults, load_config, load_localized, flush_localized, count_defaults,
-    binary_defaults, system_config, link_struct: link, lookup_dynamic,
-    script_handler, native_handlers: HANDLERS.as_ptr().cast(),
+    pointer,
+    integer,
+    set_flags,
+    super_serialize,
+    serialize_value,
+    serialize_expr,
+    script_mismatch,
+    check,
+    link,
+    array_allocator,
+    initialize_default,
+    tagged_defaults,
+    load_config,
+    load_localized,
+    flush_localized,
+    count_defaults,
+    binary_defaults,
+    system_config,
+    link_struct: link,
+    lookup_dynamic,
+    script_handler,
+    native_handlers: HANDLERS.as_ptr().cast(),
 };
 
 #[test]
@@ -400,9 +555,13 @@ fn function_wire_boundary_and_conditional_replication_field() {
                 metadata::serialize(f.storage(), p, ar.pointer(), MetadataFunction, &S).unwrap();
                 let mut expected = if version == 63 {
                     vec![0x22, 0x11, 0x44, 0x33, 3, 5, 0x66, 0x55]
-                } else { vec![0x44, 0x33, 5] };
+                } else {
+                    vec![0x44, 0x33, 5]
+                };
                 expected.extend_from_slice(&flags.to_le_bytes());
-                if flags != 0 { expected.extend_from_slice(&[0x34, 0x12]); }
+                if flags != 0 {
+                    expected.extend_from_slice(&[0x34, 0x12]);
+                }
                 assert_eq!(ar.bytes, expected);
             }
         }
@@ -435,7 +594,14 @@ fn loaded_parameter_layout_overrides_legacy_values_and_stops_at_first_local() {
         let mut ar = Archive::new(63, true, false);
         ar.bytes = vec![0xff, 0xff, 0, 0, 0xee, 5, 0xfe, 0xff, 0, 0, 0, 0];
         metadata::serialize(f.storage(), p, ar.pointer(), MetadataFunction, &S).unwrap();
-        assert_eq!((get!(p, UFunction, num_parms), get!(p, UFunction, parms_size), get!(p, UFunction, return_value_offset)), (2, 28, 24));
+        assert_eq!(
+            (
+                get!(p, UFunction, num_parms),
+                get!(p, UFunction, parms_size),
+                get!(p, UFunction, return_value_offset)
+            ),
+            (2, 28, 24)
+        );
         assert_eq!(ar.at, 12);
     }
 }
@@ -455,14 +621,24 @@ fn parameter_count_and_size_keep_native_byte_word_narrowing_and_adjacent_bytes()
             put!(prop, UProperty, offset, 65535);
             put!(prop, UProperty, array_dim, 2);
             put!(prop, UProperty, element_size, 2);
-            if previous.is_null() { put!(p, UStruct, children, prop); }
-            else { put!(previous, UField, next, prop); }
+            if previous.is_null() {
+                put!(p, UStruct, children, prop);
+            } else {
+                put!(previous, UField, next, prop);
+            }
             previous = prop;
         }
         let mut ar = Archive::new(64, true, false);
         ar.bytes = vec![0x34, 0x12, 0xab, 0, 0, 0, 0];
         metadata::serialize(f.storage(), p, ar.pointer(), MetadataFunction, &S).unwrap();
-        assert_eq!((get!(p, UFunction, num_parms), get!(p, UFunction, parms_size), get!(p, UFunction, return_value_offset)), (1, 3, 65535));
+        assert_eq!(
+            (
+                get!(p, UFunction, num_parms),
+                get!(p, UFunction, parms_size),
+                get!(p, UFunction, return_value_offset)
+            ),
+            (1, 3, 65535)
+        );
         assert_eq!(get!(p, UFunction, i_native), 0x1234);
         assert_eq!(get!(p, UFunction, oper_precedence), 0xab);
         assert_eq!(get!(p, UFunction, rep_offset), 0xabcd);
@@ -482,7 +658,14 @@ fn property_type_leaf_mutation_is_read_from_live_fields() {
         let mut ar = Archive::new(64, true, false);
         ar.bytes = vec![0; 7];
         metadata::serialize(f.storage(), p, ar.pointer(), MetadataFunction, &S).unwrap();
-        assert_eq!((get!(p, UFunction, num_parms), get!(p, UFunction, parms_size), get!(p, UFunction, return_value_offset)), (1, 42, 27));
+        assert_eq!(
+            (
+                get!(p, UFunction, num_parms),
+                get!(p, UFunction, parms_size),
+                get!(p, UFunction, return_value_offset)
+            ),
+            (1, 42, 27)
+        );
     }
 }
 
@@ -616,7 +799,10 @@ fn class_errors_preserve_loading_scope_and_first_error_default_state() {
         ar.bytes = vec![0; 34];
         assert_eq!(metadata::serialize(f.storage(), p, ar.pointer(), MetadataClass, &S), Err(83));
         assert_eq!(defaults(p), [11, 2, 3, 4, 0, 0, 0, 0]);
-        assert_eq!((get!(p, UClass, class_unique), (*f.host).flushed, (*f.storage()).loading_layout), (99, 0, old));
+        assert_eq!(
+            (get!(p, UClass, class_unique), (*f.host).flushed, (*f.storage()).loading_layout),
+            (99, 0, old)
+        );
     }
 }
 

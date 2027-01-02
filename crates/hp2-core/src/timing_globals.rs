@@ -28,7 +28,9 @@ pub unsafe fn script_cycles() -> i32 {
 /// # Safety
 /// Call only on the engine application thread, which serializes all script-counter access.
 pub unsafe fn reset_script_cycles() {
-    unsafe { G_SCRIPT_CYCLES = 0; }
+    unsafe {
+        G_SCRIPT_CYCLES = 0;
+    }
 }
 
 /// Clears the shared script-entry nesting tag to match `ULevel::InitStats`.
@@ -36,7 +38,9 @@ pub unsafe fn reset_script_cycles() {
 /// # Safety
 /// Call only on the engine application thread, which serializes script-counter access.
 pub unsafe fn reset_script_entry_tag() {
-    unsafe { G_SCRIPT_ENTRY_TAG = 0; }
+    unsafe {
+        G_SCRIPT_ENTRY_TAG = 0;
+    }
 }
 
 /// A nested script-timing scope that balances the process-wide application-thread tag.
@@ -80,4 +84,3 @@ pub(crate) fn leave_script_scope() {
         }
     }
 }
-

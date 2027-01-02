@@ -78,11 +78,7 @@ unsafe extern "C" fn host_size(out: *mut i32) -> i32 {
     0
 }
 unsafe extern "C" fn bounds(kind: i32, actual: i32, bound: i32) -> i32 {
-    if (kind == 2 && actual <= bound) || (kind != 2 && actual >= bound) {
-        0
-    } else {
-        61 + kind
-    }
+    if (kind == 2 && actual <= bound) || (kind != 2 && actual >= bound) { 0 } else { 61 + kind }
 }
 unsafe extern "C" fn defaults_count(class: *mut c_void) -> i32 {
     unsafe { (*class.cast::<Class>()).count }
@@ -201,10 +197,7 @@ static SERVICES: Hp2ObjectPropertiesServices = Hp2ObjectPropertiesServices {
     destroy,
 };
 fn fresh_trace() -> Hp2ObjectPropertiesTrace {
-    Hp2ObjectPropertiesTrace {
-        phase: -1,
-        property: null_mut(),
-    }
+    Hp2ObjectPropertiesTrace { phase: -1, property: null_mut() }
 }
 fn initialize(
     data: &mut [u8],
@@ -214,15 +207,7 @@ fn initialize(
 ) -> (Result<(), i32>, Hp2ObjectPropertiesTrace) {
     let mut trace = fresh_trace();
     let result = unsafe {
-        init_properties(
-            data.as_mut_ptr(),
-            data.len() as i32,
-            class,
-            source,
-            count,
-            &SERVICES,
-            &mut trace,
-        )
+        init_properties(data.as_mut_ptr(), data.len() as i32, class, source, count, &SERVICES, &mut trace)
     };
     (result, trace)
 }
@@ -240,10 +225,7 @@ fn explicit_template_wins_over_nonempty_class_defaults() {
     let mut class = Class::new(vec![0x33; 20]);
     let mut explicit = [0x71; 12];
     let mut data = [0xa5; 24];
-    assert_eq!(
-        initialize(&mut data, class.ptr(), explicit.as_mut_ptr(), 12).0,
-        Ok(())
-    );
+    assert_eq!(initialize(&mut data, class.ptr(), explicit.as_mut_ptr(), 12).0, Ok(()));
     assert_eq!(&data[..8], &[0xa5; 8]);
     assert_eq!(&data[8..12], &[0x71; 4]);
     assert_eq!(&data[12..], &[0; 12]);
@@ -254,10 +236,7 @@ fn explicit_template_wins_over_nonempty_class_defaults() {
 fn selected_class_defaults_replace_incoming_count_and_zero_tail() {
     let mut class = Class::new(vec![0x31; 16]);
     let mut data = [0xa5; 24];
-    assert_eq!(
-        initialize(&mut data, class.ptr(), null_mut(), 123).0,
-        Ok(())
-    );
+    assert_eq!(initialize(&mut data, class.ptr(), null_mut(), 123).0, Ok(()));
     assert_eq!(&data[..8], &[0xa5; 8]);
     assert_eq!(&data[8..16], &[0x31; 8]);
     assert_eq!(&data[16..], &[0; 8]);
@@ -309,10 +288,7 @@ fn short_host_fails_before_default_access_or_mutation() {
 fn header_only_object_accepts_exact_boundary_without_touching_identity() {
     let mut data = [0xa5; HEADER];
     let mut defaults = [0x21; HEADER];
-    assert_eq!(
-        initialize(&mut data, null_mut(), defaults.as_mut_ptr(), HEADER as i32).0,
-        Ok(())
-    );
+    assert_eq!(initialize(&mut data, null_mut(), defaults.as_mut_ptr(), HEADER as i32).0, Ok(()));
     assert_eq!(data, [0xa5; HEADER]);
 }
 
@@ -350,39 +326,22 @@ fn deep_typed_array_values_are_independent_and_destroyed_at_packed_offsets() {
     let source_b = Box::into_raw(Box::new(vec![4u8, 5]));
     unsafe {
         write_unaligned(class.defaults.as_mut_ptr().add(9).cast(), source_a);
-        write_unaligned(
-            class
-                .defaults
-                .as_mut_ptr()
-                .add(9 + size_of::<usize>())
-                .cast(),
-            source_b,
-        );
+        write_unaligned(class.defaults.as_mut_ptr().add(9 + size_of::<usize>()).cast(), source_b);
     }
     let mut data = [0xa5; 40];
     assert_eq!(initialize(&mut data, class.ptr(), null_mut(), 0).0, Ok(()));
     unsafe {
         let copy_a = read_unaligned(data.as_ptr().add(9).cast::<*mut Vec<u8>>());
-        let copy_b = read_unaligned(
-            data.as_ptr()
-                .add(9 + size_of::<usize>())
-                .cast::<*mut Vec<u8>>(),
-        );
+        let copy_b = read_unaligned(data.as_ptr().add(9 + size_of::<usize>()).cast::<*mut Vec<u8>>());
         assert_ne!(copy_a, source_a);
         assert_ne!(copy_b, source_b);
         (*source_a).push(9);
         assert_eq!(*copy_a, vec![1, 2, 3]);
         assert_eq!(*copy_b, vec![4, 5]);
         let mut current = null_mut();
-        assert_eq!(
-            exit_properties(data.as_mut_ptr(), class.ptr(), &SERVICES, &mut current),
-            Ok(())
-        );
+        assert_eq!(exit_properties(data.as_mut_ptr(), class.ptr(), &SERVICES, &mut current), Ok(()));
         assert!(current.is_null());
-        assert_eq!(
-            &data[9..9 + 2 * size_of::<usize>()],
-            &[0; 2 * size_of::<usize>()]
-        );
+        assert_eq!(&data[9..9 + 2 * size_of::<usize>()], &[0; 2 * size_of::<usize>()]);
         drop(Box::from_raw(source_a));
         drop(Box::from_raw(source_b));
     }
@@ -414,11 +373,7 @@ fn constructor_successor_is_live_after_copy_and_reentry() {
     first_property.next = skipped.ptr();
     first_property.replace_next = Some(replacement.ptr());
     let mut nested_class = Class::new(vec![0x62; 12]);
-    let mut reentry = Reentry {
-        data: vec![0xb1; 20],
-        class: nested_class.ptr(),
-        result: None,
-    };
+    let mut reentry = Reentry { data: vec![0xb1; 20], class: nested_class.ptr(), result: None };
     first_property.reentry = &mut reentry;
     let mut class = Class::new(vec![0x31; 24]);
     class.first = first_property.ptr();
@@ -467,10 +422,7 @@ fn destruction_skips_zero_offset_and_uses_mutated_successor() {
     let mut data = [0xa5; 24];
     let mut current = null_mut();
     unsafe {
-        assert_eq!(
-            exit_properties(data.as_mut_ptr(), class.ptr(), &SERVICES, &mut current),
-            Ok(())
-        );
+        assert_eq!(exit_properties(data.as_mut_ptr(), class.ptr(), &SERVICES, &mut current), Ok(()));
     }
     assert!(current.is_null());
     assert_eq!(&data[..8], &[0xa5; 8]);
@@ -492,10 +444,7 @@ fn destruction_error_keeps_current_diagnostic_and_prior_mutations() {
     let mut data = [0xa5; 24];
     let mut current = null_mut();
     unsafe {
-        assert_eq!(
-            exit_properties(data.as_mut_ptr(), class.ptr(), &SERVICES, &mut current),
-            Err(FAILURE)
-        );
+        assert_eq!(exit_properties(data.as_mut_ptr(), class.ptr(), &SERVICES, &mut current), Err(FAILURE));
     }
     assert_eq!(current, failed.ptr());
     assert_eq!(&data[8..16], &[0xdd; 8]);
@@ -529,25 +478,13 @@ unsafe extern "C" fn initialize_properties(
 ) -> i32 {
     let mut trace = fresh_trace();
     unsafe {
-        init_properties(
-            data,
-            count,
-            class,
-            defaults,
-            defaults_count,
-            &SERVICES,
-            &mut trace,
-        )
-        .err()
-        .unwrap_or(0)
+        init_properties(data, count, class, defaults, defaults_count, &SERVICES, &mut trace)
+            .err()
+            .unwrap_or(0)
     }
 }
-static CLASS_SERVICES: Hp2ClassDefaultObjectServices = Hp2ClassDefaultObjectServices {
-    initialize_header,
-    properties_size,
-    superclass,
-    initialize_properties,
-};
+static CLASS_SERVICES: Hp2ClassDefaultObjectServices =
+    Hp2ClassDefaultObjectServices { initialize_header, properties_size, superclass, initialize_properties };
 
 #[test]
 fn class_default_header_precedes_superclass_payload_not_own_defaults() {
@@ -556,10 +493,7 @@ fn class_default_header_precedes_superclass_payload_not_own_defaults() {
     class.superclass = superclass.ptr();
     let mut data = [0xa5u8; 32];
     unsafe {
-        assert_eq!(
-            init_class_default_object(data.as_mut_ptr().cast(), class.ptr(), &CLASS_SERVICES),
-            Ok(())
-        );
+        assert_eq!(init_class_default_object(data.as_mut_ptr().cast(), class.ptr(), &CLASS_SERVICES), Ok(()));
     }
     assert_eq!(&data[..8], &[0x42, 0, 0, 0, 0xff, 0xff, 0xff, 0xff]);
     assert_eq!(&data[8..16], &[0x29; 8]);

@@ -1,11 +1,18 @@
 //! Canonical scratch arenas using the shared FMemStack policy and an owner-local chunk pool.
 
-use crate::{array_storage, mem::{self, MemServices}};
 use crate::ansi::Tchar;
 use crate::core_access::{RuntimeError, RuntimeResult};
+use crate::{
+    array_storage,
+    mem::{self, MemServices},
+};
 use hp2_abi::engine::generated::{FMemStack, FTaggedMemory};
 use hp2_abi::render_span::FMemMark;
-use std::{cell::{RefCell, UnsafeCell}, ffi::{CStr, c_void}, ptr};
+use std::{
+    cell::{RefCell, UnsafeCell},
+    ffi::{CStr, c_void},
+    ptr,
+};
 
 const FILE: &CStr = c"Core/Rust/mem_owner.rs";
 
@@ -27,12 +34,16 @@ impl MemStackOwner {
             stack: UnsafeCell::new(unsafe { std::mem::zeroed() }),
             unused: UnsafeCell::new(ptr::null_mut()),
         };
-        unsafe { mem::init(&mut *owner.stack.get(), default_chunk_size, tag.as_ptr().cast()); }
+        unsafe {
+            mem::init(&mut *owner.stack.get(), default_chunk_size, tag.as_ptr().cast());
+        }
         owner
     }
 
     /// Returns the stable stack identity passed to canonical geometry allocation leaves.
-    pub fn as_ptr(&self) -> *mut FMemStack { self.stack.get() }
+    pub fn as_ptr(&self) -> *mut FMemStack {
+        self.stack.get()
+    }
 
     /// Counts the live stack cursor and older chunks using `FMemStack::GetByteCount`.
     pub fn byte_count(&self) -> RuntimeResult<i32> {
@@ -49,9 +60,18 @@ impl MemStackOwner {
     /// The allocation is invalidated by the enclosing mark's pop or arena destruction.
     pub unsafe fn push_bytes(&self, alloc_size: i32, alignment: i32) -> RuntimeResult<*mut u8> {
         let services = SystemMemory::default();
-        unsafe { mem::push_bytes_with_pool(&mut *self.stack.get(), alloc_size, alignment,
-            true, FILE, &services, self.unused.get()) }
-            .map_err(|frame| services.error("allocating canonical scratch memory", frame))
+        unsafe {
+            mem::push_bytes_with_pool(
+                &mut *self.stack.get(),
+                alloc_size,
+                alignment,
+                true,
+                FILE,
+                &services,
+                self.unused.get(),
+            )
+        }
+        .map_err(|frame| services.error("allocating canonical scratch memory", frame))
     }
 
     /// Captures the actual native stack cursor and chunk, without allocating.
@@ -60,7 +80,10 @@ impl MemStackOwner {
     /// The owner remains stable until this mark is popped, and marks are popped in LIFO order.
     pub unsafe fn mark(&self) -> FMemMark {
         let mut mark = std::mem::MaybeUninit::<FMemMark>::uninit();
-        unsafe { mem::mark_init(mark.as_mut_ptr(), self.stack.get()); mark.assume_init() }
+        unsafe {
+            mem::mark_init(mark.as_mut_ptr(), self.stack.get());
+            mark.assume_init()
+        }
     }
 
     /// Restores a mark and returns newer chunks only to this arena's unused pool.
@@ -69,7 +92,9 @@ impl MemStackOwner {
     /// The mark belongs to this arena, is live, and is the innermost outstanding mark.
     /// No reference or pointer into released storage may subsequently be dereferenced.
     pub unsafe fn pop(&self, mark: &FMemMark) {
-        unsafe { mem::mark_pop_with_pool(mark, self.unused.get()); }
+        unsafe {
+            mem::mark_pop_with_pool(mark, self.unused.get());
+        }
     }
 
     /// Checks that the arena has no active chunks, preserving native Tick's invariant.
@@ -103,16 +128,22 @@ impl Drop for MemStackOwner {
 }
 
 #[derive(Default)]
-struct SystemMemory { error: RefCell<Option<RuntimeError>> }
+struct SystemMemory {
+    error: RefCell<Option<RuntimeError>>,
+}
 
 impl SystemMemory {
     fn error(&self, operation: &str, frame: i32) -> RuntimeError {
-        self.error.borrow_mut().take().unwrap_or_else(||
-            RuntimeError::new("Canonical memory operation failed").with_context(&format!("{operation} ({frame})")))
+        self.error.borrow_mut().take().unwrap_or_else(|| {
+            RuntimeError::new("Canonical memory operation failed")
+                .with_context(&format!("{operation} ({frame})"))
+        })
     }
     fn record(&self, error: RuntimeError) -> i32 {
         let mut first = self.error.borrow_mut();
-        if first.is_none() { *first = Some(error); }
+        if first.is_none() {
+            *first = Some(error);
+        }
         1
     }
 }
@@ -122,23 +153,39 @@ impl MemServices for SystemMemory {
         let services = array_storage::system_allocator();
         let mut output = ptr::null_mut();
         let capacity = 0;
-        let status = unsafe { (services.realloc)(services.context, ptr::null_mut(), size as usize,
-            &capacity, 1, tag, &mut output) };
-        if status == 0 { Ok(output) } else {
+        let status = unsafe {
+            (services.realloc)(
+                services.context,
+                ptr::null_mut(),
+                size as usize,
+                &capacity,
+                1,
+                tag,
+                &mut output,
+            )
+        };
+        if status == 0 {
+            Ok(output)
+        } else {
             Err(self.record(RuntimeError::new("Unable to allocate canonical scratch chunk")))
         }
     }
     unsafe fn release(&self, pointer: *mut c_void) {
         let services = array_storage::system_allocator();
-        unsafe { (services.free)(services.context, pointer); }
+        unsafe {
+            (services.free)(services.context, pointer);
+        }
     }
     fn raise_error(&self, message: &[Tchar]) -> i32 {
         let length = message.iter().position(|&unit| unit == 0).unwrap_or(message.len());
-        self.record(RuntimeError::from_utf32(message[..length].iter()
-            .map(|unit| u32::from_ne_bytes(unit.to_ne_bytes())).collect()))
+        self.record(RuntimeError::from_utf32(
+            message[..length].iter().map(|unit| u32::from_ne_bytes(unit.to_ne_bytes())).collect(),
+        ))
     }
     fn fail_assert(&self, expression: &CStr, file: &CStr, line: i32) -> i32 {
-        self.record(RuntimeError::new(&format!("Assertion failed: {}", expression.to_string_lossy()))
-            .with_context(&format!("{}:{line}", file.to_string_lossy())))
+        self.record(
+            RuntimeError::new(&format!("Assertion failed: {}", expression.to_string_lossy()))
+                .with_context(&format!("{}:{line}", file.to_string_lossy())),
+        )
     }
 }

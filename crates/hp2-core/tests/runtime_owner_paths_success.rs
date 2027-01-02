@@ -27,7 +27,10 @@ fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> {
 
 fn fresh_root() -> PathBuf {
     let artifacts = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("HP2_ARTIFACT_DIR"));
-    assert!(artifacts.is_absolute() && artifacts.is_dir(), "artifact dir must be an existing absolute directory");
+    assert!(
+        artifacts.is_absolute() && artifacts.is_dir(),
+        "artifact dir must be an existing absolute directory"
+    );
     let root = artifacts.join(format!("runtime-owner-paths-success-{}", std::process::id()));
     fs::create_dir(&root).expect("fresh fixture root must not already exist");
     fs::canonicalize(root).expect("canonical fixture root")
@@ -86,7 +89,8 @@ fn global_profile_save_root_is_separate_from_selected_core_ini_files() {
     for (path, content) in &files {
         fs::write(path, content).unwrap();
     }
-    let profile_before: Vec<_> = ["Game.ini", "User.ini"].iter().map(|n| fs::read(profile.join(n)).unwrap()).collect();
+    let profile_before: Vec<_> =
+        ["Game.ini", "User.ini"].iter().map(|n| fs::read(profile.join(n)).unwrap()).collect();
     let base_user_before = fs::read(base.join("User.ini")).unwrap();
 
     // Same order as the game's publisher: base directory, then user directory.
@@ -112,7 +116,10 @@ fn global_profile_save_root_is_separate_from_selected_core_ini_files() {
     access.initialize_application_system().expect("application system");
 
     // Selected Core INI files are the explicit base files, not the profile files.
-    assert_eq!(trimmed(access.config_get_units_from(Some(lit!("User")), lit!("Sentinel"), lit!("Who")).unwrap()), "base-user");
+    assert_eq!(
+        trimmed(access.config_get_units_from(Some(lit!("User")), lit!("Sentinel"), lit!("Who")).unwrap()),
+        "base-user"
+    );
     assert_eq!(trimmed(access.config_get_units(lit!("Sentinel"), lit!("Who")).unwrap()), "base-system");
     // Save policy follows the published global user directory.
     let save = profile.join("Save");

@@ -70,12 +70,7 @@ pub struct Hp2CodecIo {
 
 impl Default for Hp2CodecIo {
     fn default() -> Self {
-        Self {
-            data: std::ptr::null_mut(),
-            length: 0,
-            value: 0,
-            progress: 0.0,
-        }
+        Self { data: std::ptr::null_mut(), length: 0, value: 0, progress: 0.0 }
     }
 }
 
@@ -112,28 +107,14 @@ impl<'a> CodecIo<'a> {
     /// The buffer meets the actual native archive's Serialize contract. Native
     /// callbacks may mutate it; do not borrow it exclusively across this call.
     pub unsafe fn read(&self, data: *mut u8, length: i32) -> CodecResult<()> {
-        self.call(
-            Hp2CodecLeaf::Read,
-            &mut Hp2CodecIo {
-                data: data.cast(),
-                length,
-                ..Default::default()
-            },
-        )
+        self.call(Hp2CodecLeaf::Read, &mut Hp2CodecIo { data: data.cast(), length, ..Default::default() })
     }
 
     /// # Safety
     /// As read. Native Serialize accepts mutable data even on output; preserve
     /// mutations of the original local or buffer instead of serializing a copy.
     pub unsafe fn write(&self, data: *mut u8, length: i32) -> CodecResult<()> {
-        self.call(
-            Hp2CodecLeaf::Write,
-            &mut Hp2CodecIo {
-                data: data.cast(),
-                length,
-                ..Default::default()
-            },
-        )
+        self.call(Hp2CodecLeaf::Write, &mut Hp2CodecIo { data: data.cast(), length, ..Default::default() })
     }
 
     fn integer(&self, leaf: Hp2CodecLeaf) -> CodecResult<i32> {
@@ -153,22 +134,13 @@ impl<'a> CodecIo<'a> {
     }
 
     pub fn seek(&self, position: i32) -> CodecResult<()> {
-        self.call(
-            Hp2CodecLeaf::Seek,
-            &mut Hp2CodecIo {
-                value: position,
-                ..Default::default()
-            },
-        )
+        self.call(Hp2CodecLeaf::Seek, &mut Hp2CodecIo { value: position, ..Default::default() })
     }
 
     /// Native notification presence is resolved on every call. A null notifier
     /// returns true without synthesizing a notification.
     pub fn progress(&self, progress: f32) -> CodecResult<bool> {
-        let mut io = Hp2CodecIo {
-            progress,
-            ..Default::default()
-        };
+        let mut io = Hp2CodecIo { progress, ..Default::default() };
         self.call(Hp2CodecLeaf::Progress, &mut io)?;
         Ok(io.value != 0)
     }
@@ -177,35 +149,20 @@ impl<'a> CodecIo<'a> {
         self.check_value(failure, condition, 0)
     }
 
-    pub fn check_value(
-        &self,
-        failure: Hp2CodecFailure,
-        condition: bool,
-        value: i32,
-    ) -> CodecResult<()> {
+    pub fn check_value(&self, failure: Hp2CodecFailure, condition: bool, value: i32) -> CodecResult<()> {
         if condition {
             return Ok(());
         }
         self.call(
             Hp2CodecLeaf::Check,
-            &mut Hp2CodecIo {
-                length: failure as i32,
-                value,
-                ..Default::default()
-            },
+            &mut Hp2CodecIo { length: failure as i32, value, ..Default::default() },
         )
     }
 
     /// Constructs a genuine typed native FBitWriter in the native invocation's
     /// stack scope; that scope destroys it after Rust returns or records a fault.
-    pub fn bit_writer_begin(
-        &self,
-        bits: i32,
-    ) -> CodecResult<*mut hp2_abi::engine::generated::FBitWriter> {
-        let mut io = Hp2CodecIo {
-            length: bits,
-            ..Default::default()
-        };
+    pub fn bit_writer_begin(&self, bits: i32) -> CodecResult<*mut hp2_abi::engine::generated::FBitWriter> {
+        let mut io = Hp2CodecIo { length: bits, ..Default::default() };
         self.call(Hp2CodecLeaf::BitWriterBegin, &mut io)?;
         Ok(io.data.cast())
     }
@@ -218,11 +175,7 @@ impl<'a> CodecIo<'a> {
         data: *mut u8,
         bits: i32,
     ) -> CodecResult<*mut hp2_abi::engine::generated::FBitReader> {
-        let mut io = Hp2CodecIo {
-            data: data.cast(),
-            length: bits,
-            ..Default::default()
-        };
+        let mut io = Hp2CodecIo { data: data.cast(), length: bits, ..Default::default() };
         self.call(Hp2CodecLeaf::BitReaderBegin, &mut io)?;
         Ok(io.data.cast())
     }

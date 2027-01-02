@@ -1,6 +1,6 @@
 use hp2_abi::engine::generated::{
-    TArrayRaw, UArrayProperty, UBoolProperty, UByteProperty, UClass, UEnum, UField,
-    UFixedArrayProperty, UObject, UProperty, UStruct, UStructProperty,
+    TArrayRaw, UArrayProperty, UBoolProperty, UByteProperty, UClass, UEnum, UField, UFixedArrayProperty,
+    UObject, UProperty, UStruct, UStructProperty,
 };
 use hp2_core::array_storage::Hp2ArrayServices;
 use hp2_core::property_value::*;
@@ -49,17 +49,12 @@ impl Node {
 
     fn set_enum_count(&mut self, count: i32) {
         self.enumeration.names.num = count;
-        let enumeration = if count == -1 {
-            null_mut()
-        } else {
-            obj(&mut self.enumeration)
-        };
+        let enumeration = if count == -1 { null_mut() } else { obj(&mut self.enumeration) };
         // SAFETY: The byte-property view fits in storage.
         unsafe { (*(&raw mut self.storage).cast::<UByteProperty>()).r#enum = enumeration };
     }
 }
-static PROPERTY_CLASS: [u64; std::mem::size_of::<UClass>() / 8] =
-    [0; std::mem::size_of::<UClass>() / 8];
+static PROPERTY_CLASS: [u64; std::mem::size_of::<UClass>() / 8] = [0; std::mem::size_of::<UClass>() / 8];
 fn scalar() -> Node {
     let mut node = Node::default();
     node.property().array_dim = 1;
@@ -73,34 +68,18 @@ fn scalar() -> Node {
 struct Array(TArrayRaw);
 impl Array {
     fn new(values: &[i32]) -> Self {
-        let mut array = Self(TArrayRaw {
-            data: null_mut(),
-            num: 0,
-            max: 0,
-        });
+        let mut array = Self(TArrayRaw { data: null_mut(), num: 0, max: 0 });
         unsafe {
             let max = values.len() as i32;
             let mut data = null_mut();
             assert_eq!(
-                reallocate(
-                    null_mut(),
-                    null_mut(),
-                    values.len() * 4,
-                    &max,
-                    4,
-                    std::ptr::null(),
-                    &mut data
-                ),
+                reallocate(null_mut(), null_mut(), values.len() * 4, &max, 4, std::ptr::null(), &mut data),
                 0
             );
             if !values.is_empty() {
                 std::ptr::copy_nonoverlapping(values.as_ptr(), data.cast(), values.len());
             }
-            array.0 = TArrayRaw {
-                data,
-                num: max,
-                max,
-            };
+            array.0 = TArrayRaw { data, num: max, max };
         }
         array
     }
@@ -158,11 +137,7 @@ unsafe extern "C" fn reallocate(
         };
         if !old.is_null() && bytes != 0 {
             let old_bytes = old.cast::<usize>().sub(1).read();
-            std::ptr::copy_nonoverlapping(
-                old.cast::<u8>(),
-                data.cast::<u8>(),
-                old_bytes.min(bytes),
-            );
+            std::ptr::copy_nonoverlapping(old.cast::<u8>(), data.cast::<u8>(), old_bytes.min(bytes));
         }
         free_buffer(null_mut(), old);
         out.write(data);
@@ -181,10 +156,7 @@ unsafe extern "C" fn free_buffer(_: Object, data: Object) -> i32 {
         unsafe {
             let base = data.cast::<usize>().sub(1);
             let bytes = base.read();
-            dealloc(
-                base.cast(),
-                Layout::from_size_align(bytes + std::mem::size_of::<usize>(), 8).unwrap(),
-            );
+            dealloc(base.cast(), Layout::from_size_align(bytes + std::mem::size_of::<usize>(), 8).unwrap());
         }
     }
     0
@@ -196,11 +168,7 @@ const ARRAYS: Hp2ArrayServices = Hp2ArrayServices {
     free: free_buffer,
 };
 unsafe extern "C" fn array_check_add(count: i32, num: i32, max: i32) -> i32 {
-    if count >= 0 && num >= 0 && max >= num {
-        0
-    } else {
-        74
-    }
+    if count >= 0 && num >= 0 && max >= num { 0 } else { 74 }
 }
 #[derive(Default)]
 struct Context {
@@ -271,18 +239,10 @@ unsafe extern "C" fn call(
         }
         match op {
             ValueCallIdentical => {
-                *out = i32::from(
-                    a.cast::<i32>().read()
-                        == if b.is_null() {
-                            0
-                        } else {
-                            b.cast::<i32>().read()
-                        },
-                )
+                *out =
+                    i32::from(a.cast::<i32>().read() == if b.is_null() { 0 } else { b.cast::<i32>().read() })
             }
-            ValueCallCopySingle | ValueCallCopyComplete => {
-                a.cast::<i32>().write(b.cast::<i32>().read())
-            }
+            ValueCallCopySingle | ValueCallCopyComplete => a.cast::<i32>().write(b.cast::<i32>().read()),
             ValueCallDestroy => {
                 context.publication.push(a.cast::<i32>().read());
                 a.cast::<i32>().write(-99);
@@ -334,9 +294,7 @@ unsafe extern "C" fn wire(c: Object, kind: Hp2ValueWire, data: Object, bound: u3
     unsafe {
         let context = &mut *(c as *mut Context);
         let value = match kind {
-            Hp2ValueWire::ValueWireByte | Hp2ValueWire::ValueWireBits => {
-                data.cast::<u8>().read() as u32
-            }
+            Hp2ValueWire::ValueWireByte | Hp2ValueWire::ValueWireBits => data.cast::<u8>().read() as u32,
             Hp2ValueWire::ValueWireShort => data.cast::<u16>().read() as u32,
             _ => data.cast::<u32>().read(),
         };
@@ -523,7 +481,10 @@ fn packed_object_slots_copy_compare_and_keep_forward_overlap() {
     struct Slots([u8; 48]);
     let width = mem::size_of::<Object>();
     let packed = hp2_abi::engine::generated::CORE_PROPERTY_ALIGNMENT as usize;
-    assert!(mem::align_of::<Object>() > packed, "supported 64-bit targets must exercise a genuinely packed pointer slot");
+    assert!(
+        mem::align_of::<Object>() > packed,
+        "supported 64-bit targets must exercise a genuinely packed pointer slot"
+    );
     // SAFETY: UObject is a plain ABI record. These live records are only used
     // as pointer values, never dereferenced by the selected copy/compare ops.
     let mut records: [UObject; 4] = unsafe { mem::zeroed() };
@@ -536,30 +497,95 @@ fn packed_object_slots_copy_compare_and_keep_forward_overlap() {
         let mut target = Slots([0xa5; 48]);
         let from = source.0.as_mut_ptr().wrapping_add(source_offset).cast::<Object>();
         let to = target.0.as_mut_ptr().wrapping_add(target_offset).cast::<Object>();
-        if source_offset == packed { assert_ne!((from as usize) % mem::align_of::<Object>(), 0, "source must not accidentally align"); }
-        if target_offset == packed { assert_ne!((to as usize) % mem::align_of::<Object>(), 0, "target must not accidentally align"); }
+        if source_offset == packed {
+            assert_ne!((from as usize) % mem::align_of::<Object>(), 0, "source must not accidentally align");
+        }
+        if target_offset == packed {
+            assert_ne!((to as usize) % mem::align_of::<Object>(), 0, "target must not accidentally align");
+        }
         // SAFETY: both slots contain width writable bytes inside live arrays;
         // unaligned access is deliberate. No reference to a packed Object is made.
-        unsafe { from.write_unaligned(values[0]); }
+        unsafe {
+            from.write_unaligned(values[0]);
+        }
         for operation in [Hp2ValueOperation::ValueCopySingle, Hp2ValueOperation::ValueCopyComplete] {
             // SAFETY: each scalar slot is live for one pointer. Actual pointer
             // values retain their provenance and the property declares width.
             unsafe {
                 to.write_unaligned(values[1]);
-                assert_eq!(execute(Hp2ValueKind::ValueObject, operation, &mut n, &mut c, to.cast(), from.cast()), Ok(1));
+                assert_eq!(
+                    execute(Hp2ValueKind::ValueObject, operation, &mut n, &mut c, to.cast(), from.cast()),
+                    Ok(1)
+                );
                 assert_eq!(to.read_unaligned(), values[0], "copy must publish the same pointer");
-                assert_eq!(execute(Hp2ValueKind::ValueObject, Hp2ValueOperation::ValueIdentical, &mut n, &mut c, to.cast(), from.cast()), Ok(1));
+                assert_eq!(
+                    execute(
+                        Hp2ValueKind::ValueObject,
+                        Hp2ValueOperation::ValueIdentical,
+                        &mut n,
+                        &mut c,
+                        to.cast(),
+                        from.cast()
+                    ),
+                    Ok(1)
+                );
                 to.write_unaligned(values[1]);
-                assert_eq!(execute(Hp2ValueKind::ValueObject, Hp2ValueOperation::ValueIdentical, &mut n, &mut c, to.cast(), from.cast()), Ok(0));
-                assert_eq!(execute(Hp2ValueKind::ValueObject, Hp2ValueOperation::ValueIdentical, &mut n, &mut c, to.cast(), null_mut()), Ok(0));
+                assert_eq!(
+                    execute(
+                        Hp2ValueKind::ValueObject,
+                        Hp2ValueOperation::ValueIdentical,
+                        &mut n,
+                        &mut c,
+                        to.cast(),
+                        from.cast()
+                    ),
+                    Ok(0)
+                );
+                assert_eq!(
+                    execute(
+                        Hp2ValueKind::ValueObject,
+                        Hp2ValueOperation::ValueIdentical,
+                        &mut n,
+                        &mut c,
+                        to.cast(),
+                        null_mut()
+                    ),
+                    Ok(0)
+                );
                 to.write_unaligned(null_mut());
-                assert_eq!(execute(Hp2ValueKind::ValueObject, Hp2ValueOperation::ValueIdentical, &mut n, &mut c, to.cast(), null_mut()), Ok(1));
+                assert_eq!(
+                    execute(
+                        Hp2ValueKind::ValueObject,
+                        Hp2ValueOperation::ValueIdentical,
+                        &mut n,
+                        &mut c,
+                        to.cast(),
+                        null_mut()
+                    ),
+                    Ok(1)
+                );
             }
-            // SAFETY: the source is still the same live pointer-sized slot;
-            // compare pointers, not a byte snapshot of their representation.
-            assert_eq!(unsafe { from.read_unaligned() }, values[0], "copy/compare must not modify the source pointer");
-            assert!(source.0[..source_offset].iter().chain(&source.0[source_offset + width..]).all(|&byte| byte == 0xa5), "source guard bytes changed");
-            assert!(target.0[..target_offset].iter().chain(&target.0[target_offset + width..]).all(|&byte| byte == 0xa5), "neighboring bytes changed");
+            assert_eq!(
+                // SAFETY: the source is still the same live pointer-sized slot;
+                // compare pointers, not a byte snapshot of their representation.
+                unsafe { from.read_unaligned() },
+                values[0],
+                "copy/compare must not modify the source pointer"
+            );
+            assert!(
+                source.0[..source_offset]
+                    .iter()
+                    .chain(&source.0[source_offset + width..])
+                    .all(|&byte| byte == 0xa5),
+                "source guard bytes changed"
+            );
+            assert!(
+                target.0[..target_offset]
+                    .iter()
+                    .chain(&target.0[target_offset + width..])
+                    .all(|&byte| byte == 0xa5),
+                "neighboring bytes changed"
+            );
         }
     }
     let mut overlap = Slots([0xa5; 48]);
@@ -569,11 +595,32 @@ fn packed_object_slots_copy_compare_and_keep_forward_overlap() {
     // intentionally aliases complete source and destination slots, never bytes
     // of a pointer. No immutable or mutable references to those slots exist.
     unsafe {
-        for (i, value) in values.into_iter().enumerate() { base.add(i).write_unaligned(value); }
-        assert_eq!(execute(Hp2ValueKind::ValueObject, Hp2ValueOperation::ValueCopyComplete, &mut n, &mut c, base.add(1).cast(), base.cast()), Ok(1));
-        for i in 0..4 { assert_eq!(base.add(i).read_unaligned(), values[0], "forward overlap must read the earlier assignment at slot {i}"); }
+        for (i, value) in values.into_iter().enumerate() {
+            base.add(i).write_unaligned(value);
+        }
+        assert_eq!(
+            execute(
+                Hp2ValueKind::ValueObject,
+                Hp2ValueOperation::ValueCopyComplete,
+                &mut n,
+                &mut c,
+                base.add(1).cast(),
+                base.cast()
+            ),
+            Ok(1)
+        );
+        for i in 0..4 {
+            assert_eq!(
+                base.add(i).read_unaligned(),
+                values[0],
+                "forward overlap must read the earlier assignment at slot {i}"
+            );
+        }
     }
-    assert!(overlap.0[..packed].iter().chain(&overlap.0[packed + 4 * width..]).all(|&byte| byte == 0xa5), "overlap copy changed boundary bytes");
+    assert!(
+        overlap.0[..packed].iter().chain(&overlap.0[packed + 4 * width..]).all(|&byte| byte == 0xa5),
+        "overlap copy changed boundary bytes"
+    );
     assert_eq!(c.calls, 0, "copy/compare must not add virtual calls");
     assert!(c.wire.is_empty(), "copy/compare must not serialize values");
 }
@@ -583,11 +630,7 @@ fn bool_wire_is_canonical_and_failed_local_payload_does_not_publish() {
     unsafe {
         let mut n = scalar();
         n.boolean().bit_mask = 8;
-        let mut c = Context {
-            loading: true,
-            input: vec![0],
-            ..Context::default()
-        };
+        let mut c = Context { loading: true, input: vec![0], ..Context::default() };
         let mut value = 0xabu32;
         assert_eq!(
             execute(
@@ -654,12 +697,7 @@ fn enum_bit_counts_and_scalar_archive_partial_publication() {
             );
             assert_eq!(c.wire, vec![(Hp2ValueWire::ValueWireBits, bits, 255)]);
         }
-        let mut c = Context {
-            loading: true,
-            input: vec![123],
-            fail_wire: 1,
-            ..Context::default()
-        };
+        let mut c = Context { loading: true, input: vec![123], fail_wire: 1, ..Context::default() };
         let mut value = 7i32;
         assert_eq!(
             execute(
@@ -683,10 +721,7 @@ fn fixed_and_complete_loops_observe_live_bounds_and_matches_offsets() {
         n.fixed().count = 3;
         n.property().array_dim = 3;
         n.array().inner = obj(&mut inner);
-        let mut c = Context {
-            shrink_node: obj(&mut n),
-            ..Context::default()
-        };
+        let mut c = Context { shrink_node: obj(&mut n), ..Context::default() };
         let mut dst = [0i32; 3];
         let mut src = [4, 5, 6];
         assert_eq!(
@@ -741,12 +776,7 @@ fn array_load_publishes_resize_and_successful_prefix_only() {
         let mut n = scalar();
         n.array().inner = obj(&mut inner);
         let mut values = Array::new(&[91, 92]);
-        let mut c = Context {
-            loading: true,
-            input: vec![3],
-            fail_call: 2,
-            ..Context::default()
-        };
+        let mut c = Context { loading: true, input: vec![3], fail_call: 2, ..Context::default() };
         assert_eq!(
             execute(
                 Hp2ValueKind::ValueArray,
@@ -796,10 +826,7 @@ fn array_comparison_captures_count_but_ctor_copy_and_destruction_use_live_count(
         n.array().inner = obj(&mut inner);
         let mut dst = Array::new(&[8, 9, 10]);
         let mut src = Array::new(&[8, 9, 10]);
-        let mut c = Context {
-            shrink_array: obj(&mut dst),
-            ..Context::default()
-        };
+        let mut c = Context { shrink_array: obj(&mut dst), ..Context::default() };
         // Shrinking only the live count keeps captured storage/count available to comparison.
         assert_eq!(
             execute(
@@ -888,10 +915,8 @@ fn inherited_fields_are_live_and_network_filters_ignore_child_false() {
             node.structure_property().r#struct = obj(&mut ty);
             node
         };
-        let mut c = Context {
-            replace_next: Some((obj(&mut first), obj(&mut skipped))),
-            ..Context::default()
-        };
+        let mut c =
+            Context { replace_next: Some((obj(&mut first), obj(&mut skipped))), ..Context::default() };
         let mut values = [11i32, 22, 33];
         assert_eq!(
             execute(
@@ -978,10 +1003,7 @@ fn constructor_chain_and_preload_follow_reentrant_metadata() {
         assert_eq!(c.publication, [2, 4]);
         let mut replacement = Node::default();
         let replacement_ptr = obj(&mut replacement);
-        c = Context {
-            replace_struct: Some((obj(&mut n), replacement_ptr)),
-            ..Context::default()
-        };
+        c = Context { replace_struct: Some((obj(&mut n), replacement_ptr)), ..Context::default() };
         assert_eq!(
             execute(
                 Hp2ValueKind::ValueStruct,
@@ -1038,12 +1060,7 @@ fn vector_compression_boundaries_truncate_and_load_publish_atomically() {
             assert_eq!(values[0], value);
         }
         let mut values = [91.0f32, 92.0, 93.0];
-        let mut c = Context {
-            loading: true,
-            input: vec![1, 2, 4, 7],
-            fail_wire: 3,
-            ..Context::default()
-        };
+        let mut c = Context { loading: true, input: vec![1, 2, 4, 7], fail_wire: 3, ..Context::default() };
         assert_eq!(
             execute(
                 Hp2ValueKind::ValueStruct,
@@ -1110,11 +1127,7 @@ fn rotator_absent_bytes_retain_initial_values_and_plane_uses_signed_shorts() {
                 (ValueWireByte, 0, 255)
             ]
         );
-        c = Context {
-            loading: true,
-            input: vec![0, 1, 7, 0],
-            ..Context::default()
-        };
+        c = Context { loading: true, input: vec![0, 1, 7, 0], ..Context::default() };
         assert_eq!(
             execute(
                 Hp2ValueKind::ValueStruct,
@@ -1150,11 +1163,7 @@ fn rotator_absent_bytes_retain_initial_values_and_plane_uses_signed_shorts() {
                 (ValueWireShort, 0, 65535)
             ]
         );
-        c = Context {
-            loading: true,
-            input: vec![65535, 32768, 0, 32767],
-            ..Context::default()
-        };
+        c = Context { loading: true, input: vec![65535, 32768, 0, 32767], ..Context::default() };
         assert_eq!(
             execute(
                 Hp2ValueKind::ValueStruct,
@@ -1181,10 +1190,7 @@ fn fixed_stride_is_live_but_array_archive_stride_is_captured() {
             node
         };
         let mut values = [0i32; 5];
-        let mut c = Context {
-            change_size: Some((obj(&mut inner), 8)),
-            ..Context::default()
-        };
+        let mut c = Context { change_size: Some((obj(&mut inner), 8)), ..Context::default() };
         assert_eq!(
             execute(
                 Hp2ValueKind::ValueFixed,
@@ -1232,10 +1238,7 @@ fn constructor_failure_keeps_successful_prefix_and_string_destroy_visits_all_dim
             node.property().element_size = 8;
             node
         };
-        let mut c = Context {
-            fail_call: 2,
-            ..Context::default()
-        };
+        let mut c = Context { fail_call: 2, ..Context::default() };
         let mut values = [1i32, 2, 3, 4, 5, 6];
         assert_eq!(
             execute(
@@ -1320,14 +1323,7 @@ fn scalar_complete_copy_preserves_forward_overlap_and_live_metadata_dimension() 
             ),
             Ok(1)
         );
-        assert_eq!(
-            (
-                n.property().array_dim,
-                n.property().element_size,
-                n.property().offset
-            ),
-            (1, 4, 0)
-        );
+        assert_eq!((n.property().array_dim, n.property().element_size, n.property().offset), (1, 4, 0));
     }
 }
 
@@ -1339,19 +1335,9 @@ fn direct_string_assignment_uses_allocator_failure_and_self_identity_contracts()
         let mut source = Array::new(&[65, 66, 0]);
         let mut destination = Array::new(&[90, 0]);
         let old_data = destination.0.data;
-        let mut state = AllocationFailure {
-            calls: 0,
-            fail_at: 1,
-        };
-        let arrays = Hp2ArrayServices {
-            context: obj(&mut state),
-            realloc: failing_reallocate,
-            ..ARRAYS
-        };
-        let services = Hp2PropertyValueServices {
-            arrays: &arrays,
-            ..SERVICES
-        };
+        let mut state = AllocationFailure { calls: 0, fail_at: 1 };
+        let arrays = Hp2ArrayServices { context: obj(&mut state), realloc: failing_reallocate, ..ARRAYS };
+        let services = Hp2PropertyValueServices { arrays: &arrays, ..SERVICES };
         let destination_ptr = obj(&mut destination);
         assert_eq!(
             run(
@@ -1381,10 +1367,7 @@ fn direct_string_assignment_uses_allocator_failure_and_self_identity_contracts()
             Err(75)
         );
         assert_eq!((destination.0.num, destination.0.max), (3, 3));
-        assert_eq!(
-            destination.0.data, old_data,
-            "failed realloc retains its old allocation"
-        );
+        assert_eq!(destination.0.data, old_data, "failed realloc retains its old allocation");
         assert_eq!(old_data.cast::<i32>().read(), 90);
         // The allocator context reads `state` through the raw pointer it was given.
         let state_ptr = &raw mut state;
@@ -1436,11 +1419,7 @@ fn array_load_failure_preserves_resize_publication_and_native_diagnostic_order()
         let mut node = scalar();
         node.array().inner = obj(&mut inner);
         let mut values = Array::new(&[7, 8]);
-        let mut context = Context {
-            loading: true,
-            input: vec![u32::MAX],
-            ..Context::default()
-        };
+        let mut context = Context { loading: true, input: vec![u32::MAX], ..Context::default() };
         assert_eq!(
             execute(
                 Hp2ValueKind::ValueArray,
@@ -1454,28 +1433,11 @@ fn array_load_failure_preserves_resize_publication_and_native_diagnostic_order()
         );
         assert_eq!((values.0.num, values.0.max), (0, 0));
         assert!(values.0.data.is_null());
-        assert_eq!(
-            context.calls, 0,
-            "invalid count stops before element dispatch"
-        );
-        let mut state = AllocationFailure {
-            calls: 0,
-            fail_at: 2,
-        };
-        let arrays = Hp2ArrayServices {
-            context: obj(&mut state),
-            realloc: failing_reallocate,
-            ..ARRAYS
-        };
-        let services = Hp2PropertyValueServices {
-            arrays: &arrays,
-            ..SERVICES
-        };
-        context = Context {
-            loading: true,
-            input: vec![3],
-            ..Context::default()
-        };
+        assert_eq!(context.calls, 0, "invalid count stops before element dispatch");
+        let mut state = AllocationFailure { calls: 0, fail_at: 2 };
+        let arrays = Hp2ArrayServices { context: obj(&mut state), realloc: failing_reallocate, ..ARRAYS };
+        let services = Hp2PropertyValueServices { arrays: &arrays, ..SERVICES };
+        context = Context { loading: true, input: vec![3], ..Context::default() };
         assert_eq!(
             run(
                 Hp2ValueKind::ValueArray,
@@ -1522,26 +1484,10 @@ fn raw_copy_overlap_and_packed_container_traversal_preserve_native_values() {
         let mut right = [11i32, 22];
         let mut packed_left = [0u64; 3];
         let mut packed_right = [0u64; 3];
-        let a = packed_left
-            .as_mut_ptr()
-            .cast::<u8>()
-            .add(4)
-            .cast::<TArrayRaw>();
-        let b = packed_right
-            .as_mut_ptr()
-            .cast::<u8>()
-            .add(4)
-            .cast::<TArrayRaw>();
-        a.write_unaligned(TArrayRaw {
-            data: left.as_mut_ptr().cast(),
-            num: 2,
-            max: 2,
-        });
-        b.write_unaligned(TArrayRaw {
-            data: right.as_mut_ptr().cast(),
-            num: 2,
-            max: 2,
-        });
+        let a = packed_left.as_mut_ptr().cast::<u8>().add(4).cast::<TArrayRaw>();
+        let b = packed_right.as_mut_ptr().cast::<u8>().add(4).cast::<TArrayRaw>();
+        a.write_unaligned(TArrayRaw { data: left.as_mut_ptr().cast(), num: 2, max: 2 });
+        b.write_unaligned(TArrayRaw { data: right.as_mut_ptr().cast(), num: 2, max: 2 });
         assert_eq!(
             execute(
                 Hp2ValueKind::ValueArray,
@@ -1580,10 +1526,7 @@ fn bool_archive_reentry_rereads_live_probed_mask() {
             ),
             Ok(1)
         );
-        assert_eq!(
-            value, 10,
-            "archive mutation changes the mask used for publication"
-        );
+        assert_eq!(value, 10, "archive mutation changes the mask used for publication");
         assert_eq!(context.wire, [(Hp2ValueWire::ValueWireByte, 1, 0)]);
     }
 }

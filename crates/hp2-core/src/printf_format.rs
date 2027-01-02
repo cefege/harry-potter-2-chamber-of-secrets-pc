@@ -112,7 +112,13 @@ pub unsafe fn append_text(dest: *mut Tchar, count: usize, out: &mut usize, text:
 /// # Safety
 /// `dest` must be writable for `count`; `text` must be readable for `len`
 /// elements.
-pub unsafe fn append_text_n(dest: *mut Tchar, count: usize, out: &mut usize, text: *const Tchar, len: usize) -> bool {
+pub unsafe fn append_text_n(
+    dest: *mut Tchar,
+    count: usize,
+    out: &mut usize,
+    text: *const Tchar,
+    len: usize,
+) -> bool {
     for index in 0..len {
         let ch = unsafe { *text.add(index) };
         if !unsafe { put(dest, count, out, ch) } {
@@ -162,11 +168,7 @@ pub unsafe fn append_narrow_text(
 pub unsafe fn append_int(dest: *mut Tchar, count: usize, out: &mut usize, value: i32) -> bool {
     let mut digits = [0 as Tchar; 16];
     let mut digit_count = 0usize;
-    let mut magnitude: u32 = if value < 0 {
-        0u32.wrapping_sub(value as u32)
-    } else {
-        value as u32
-    };
+    let mut magnitude: u32 = if value < 0 { 0u32.wrapping_sub(value as u32) } else { value as u32 };
     loop {
         digits[digit_count] = (b'0' as u32 + magnitude % 10) as Tchar;
         digit_count += 1;
@@ -201,7 +203,13 @@ fn put_seg(segment: *mut Tchar, seg_cap: usize, seg_out: &mut usize, ch: Tchar) 
     }
 }
 
-unsafe fn scan_flags(format: *const Tchar, idx: &mut usize, segment: *mut Tchar, seg_cap: usize, seg_out: &mut usize) {
+unsafe fn scan_flags(
+    format: *const Tchar,
+    idx: &mut usize,
+    segment: *mut Tchar,
+    seg_cap: usize,
+    seg_out: &mut usize,
+) {
     loop {
         let ch = unsafe { *format.add(*idx) };
         if ch != b'-' as Tchar
@@ -217,7 +225,13 @@ unsafe fn scan_flags(format: *const Tchar, idx: &mut usize, segment: *mut Tchar,
     }
 }
 
-unsafe fn scan_digits(format: *const Tchar, idx: &mut usize, segment: *mut Tchar, seg_cap: usize, seg_out: &mut usize) {
+unsafe fn scan_digits(
+    format: *const Tchar,
+    idx: &mut usize,
+    segment: *mut Tchar,
+    seg_cap: usize,
+    seg_out: &mut usize,
+) {
     loop {
         let ch = unsafe { *format.add(*idx) };
         if ch < b'0' as Tchar || ch > b'9' as Tchar {
@@ -237,7 +251,13 @@ unsafe fn scan_digits(format: *const Tchar, idx: &mut usize, segment: *mut Tchar
 /// `Width < 0 ? -Width : Width` with wrapping negation, reproducing its
 /// `INT_MIN` behavior (a second `-` from `append_int`'s own sign handling)
 /// exactly rather than diverging on that edge case.
-fn resolve_star_arg(segment: *mut Tchar, seg_cap: usize, seg_out: &mut usize, value: i32, is_width: bool) -> bool {
+fn resolve_star_arg(
+    segment: *mut Tchar,
+    seg_cap: usize,
+    seg_out: &mut usize,
+    value: i32,
+    is_width: bool,
+) -> bool {
     if is_width {
         if value < 0 {
             put_seg(segment, seg_cap, seg_out, b'-' as Tchar);
@@ -350,19 +370,43 @@ pub unsafe fn parse_directive(
                     DirectiveAction::NeedWidthArg
                 } else {
                     scan_digits(format, &mut idx, segment, seg_cap, &mut seg);
-                    scan_precision_and_tail(format, &mut idx, segment, seg_cap, &mut seg, &mut length, &mut conversion)
+                    scan_precision_and_tail(
+                        format,
+                        &mut idx,
+                        segment,
+                        seg_cap,
+                        &mut seg,
+                        &mut length,
+                        &mut conversion,
+                    )
                 }
             }
             1 => {
                 if resolve_star_arg(segment, seg_cap, &mut seg, arg_value, true) {
-                    scan_precision_and_tail(format, &mut idx, segment, seg_cap, &mut seg, &mut length, &mut conversion)
+                    scan_precision_and_tail(
+                        format,
+                        &mut idx,
+                        segment,
+                        seg_cap,
+                        &mut seg,
+                        &mut length,
+                        &mut conversion,
+                    )
                 } else {
                     DirectiveAction::Overflow
                 }
             }
             2 => {
                 if resolve_star_arg(segment, seg_cap, &mut seg, arg_value, false) {
-                    scan_length_and_conversion(format, &mut idx, segment, seg_cap, &mut seg, &mut length, &mut conversion)
+                    scan_length_and_conversion(
+                        format,
+                        &mut idx,
+                        segment,
+                        seg_cap,
+                        &mut seg,
+                        &mut length,
+                        &mut conversion,
+                    )
                 } else {
                     DirectiveAction::Overflow
                 }
@@ -390,10 +434,7 @@ mod tests {
     }
 
     fn wide_to_string(buf: &[Tchar]) -> String {
-        buf.iter()
-            .take_while(|&&c| c != 0)
-            .map(|&c| char::from_u32(c as u32).unwrap())
-            .collect()
+        buf.iter().take_while(|&&c| c != 0).map(|&c| char::from_u32(c as u32).unwrap()).collect()
     }
 
     /// Drives `parse_directive` to completion the way the C++ shell does,
@@ -517,7 +558,9 @@ mod tests {
 
     #[test]
     fn length_modifiers() {
-        for (text, expected) in [("%ld", Length::L), ("%lld", Length::Ll), ("%hhd", Length::Hh), ("%hd", Length::H)] {
+        for (text, expected) in
+            [("%ld", Length::L), ("%lld", Length::Ll), ("%hhd", Length::Hh), ("%hd", Length::H)]
+        {
             let format = to_wide(text);
             let (_idx, segment, length, conversion, action) = drive(&format, 1, std::iter::empty());
             assert_eq!(action, DirectiveAction::Done, "{text}");

@@ -97,15 +97,11 @@ mod tests {
     }
 
     unsafe extern "C" fn serialize_int(ar: *mut c_void, value: *mut i32) -> i32 {
-        read_or_write(ar, unsafe {
-            std::slice::from_raw_parts_mut(value.cast(), 4)
-        })
+        read_or_write(ar, unsafe { std::slice::from_raw_parts_mut(value.cast(), 4) })
     }
 
     unsafe extern "C" fn serialize_dword(ar: *mut c_void, value: *mut u32) -> i32 {
-        read_or_write(ar, unsafe {
-            std::slice::from_raw_parts_mut(value.cast(), 4)
-        })
+        read_or_write(ar, unsafe { std::slice::from_raw_parts_mut(value.cast(), 4) })
     }
 
     unsafe extern "C" fn dependency_field(dependency: *mut c_void, field: i32) -> *mut c_void {
@@ -127,11 +123,7 @@ mod tests {
 
     #[test]
     fn dependency_round_trip_preserves_field_order_and_values() {
-        let source = Dependency {
-            class_index: -2,
-            deep: 1,
-            script_text_crc: 0x91a2_b3c4,
-        };
+        let source = Dependency { class_index: -2, deep: 1, script_text_crc: 0x91a2_b3c4 };
         let mut saved = source;
         let mut writer = Archive::default();
         assert_eq!(
@@ -153,11 +145,7 @@ mod tests {
         assert_eq!(writer.bytes, expected);
 
         let mut loaded = Dependency::default();
-        let mut reader = Archive {
-            loading: true,
-            bytes: writer.bytes,
-            position: 0,
-        };
+        let mut reader = Archive { loading: true, bytes: writer.bytes, position: 0 };
         assert_eq!(
             unsafe {
                 serialize_dependency(
@@ -175,11 +163,7 @@ mod tests {
     #[test]
     fn truncated_dependency_stops_at_the_first_incomplete_field() {
         let mut dependency = Dependency::default();
-        let mut archive = Archive {
-            loading: true,
-            bytes: vec![0; 7],
-            position: 0,
-        };
+        let mut archive = Archive { loading: true, bytes: vec![0; 7], position: 0 };
         assert_ne!(
             unsafe {
                 serialize_dependency(

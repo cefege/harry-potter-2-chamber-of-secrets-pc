@@ -73,14 +73,8 @@ pub struct Hp2PropertyArchiveServices {
     pub matches: unsafe extern "C" fn(Object, Object, Object, i32, *mut i32) -> i32,
     pub stream: unsafe extern "C" fn(Object, i32, Hp2PropertyArchiveContinuation, Object) -> i32,
     pub load_tag_scope: unsafe extern "C" fn(Object, Hp2PropertyArchiveContinuation, Object) -> i32,
-    pub save_tag_scope: unsafe extern "C" fn(
-        Object,
-        Object,
-        i32,
-        Object,
-        Hp2PropertyArchiveContinuation,
-        Object,
-    ) -> i32,
+    pub save_tag_scope:
+        unsafe extern "C" fn(Object, Object, i32, Object, Hp2PropertyArchiveContinuation, Object) -> i32,
     pub read_tag: unsafe extern "C" fn(Object, *mut *const Hp2PropertyArchiveTag) -> i32,
     pub write_tag: unsafe extern "C" fn(Object) -> i32,
     pub tagged_item: unsafe extern "C" fn(Object, Object, Object) -> i32,
@@ -148,36 +142,22 @@ pub trait PropertyArchiveOps {
     ///
     /// # Safety
     /// `property` must be a live struct property.
-    unsafe fn struct_name(
-        &self,
-        property: Object,
-    ) -> std::result::Result<i32, Self::Error>;
+    unsafe fn struct_name(&self, property: Object) -> std::result::Result<i32, Self::Error>;
     /// Resolve the object's defaults record and byte count.
     ///
     /// # Safety
     /// `context` must be live and initialized for default lookup.
-    unsafe fn defaults(
-        &self,
-        context: Object,
-    ) -> std::result::Result<(Object, i32), Self::Error>;
+    unsafe fn defaults(&self, context: Object) -> std::result::Result<(Object, i32), Self::Error>;
     /// Record the archive-level diagnostic name.
     ///
     /// # Safety
     /// `context` must be the live root archive context, including inside tag scopes.
-    unsafe fn note_name(
-        &self,
-        context: Object,
-        name: i32,
-    ) -> std::result::Result<(), Self::Error>;
+    unsafe fn note_name(&self, context: Object, name: i32) -> std::result::Result<(), Self::Error>;
     /// Record the archive-level array index.
     ///
     /// # Safety
     /// `context` must be the live root archive context, including inside tag scopes.
-    unsafe fn note_index(
-        &self,
-        context: Object,
-        index: i32,
-    ) -> std::result::Result<(), Self::Error>;
+    unsafe fn note_index(&self, context: Object, index: i32) -> std::result::Result<(), Self::Error>;
     /// Serialize one binary property value.
     ///
     /// # Safety
@@ -284,11 +264,7 @@ pub trait PropertyArchiveOps {
     /// `context` must remain live. Invoke `body` exactly once synchronously
     /// before returning, unless entering the scope fails. The tag context is
     /// valid only for the closure and must not be retained.
-    unsafe fn load_tag_scope<F>(
-        &self,
-        context: Object,
-        body: F,
-    ) -> std::result::Result<(), Self::Error>
+    unsafe fn load_tag_scope<F>(&self, context: Object, body: F) -> std::result::Result<(), Self::Error>
     where
         F: FnOnce(Object) -> std::result::Result<(), Self::Error>;
     /// Run one save tag within its live archive scope.
@@ -392,39 +368,25 @@ impl PropertyArchiveOps for LegacyPropertyArchiveOps<'_> {
         Ok(value != 0)
     }
 
-    unsafe fn struct_name(
-        &self,
-        property: Object,
-    ) -> std::result::Result<i32, Self::Error> {
+    unsafe fn struct_name(&self, property: Object) -> std::result::Result<i32, Self::Error> {
         let mut value = 0;
         status(unsafe { (self.services.struct_name)(property, &mut value) })?;
         Ok(value)
     }
 
-    unsafe fn defaults(
-        &self,
-        context: Object,
-    ) -> std::result::Result<(Object, i32), Self::Error> {
+    unsafe fn defaults(&self, context: Object) -> std::result::Result<(Object, i32), Self::Error> {
         let mut defaults = std::ptr::null_mut();
         let mut size = 0;
         status(unsafe { (self.services.defaults)(context, &mut defaults, &mut size) })?;
         Ok((defaults, size))
     }
 
-    unsafe fn note_name(
-        &self,
-        context: Object,
-        name: i32,
-    ) -> std::result::Result<(), Self::Error> {
+    unsafe fn note_name(&self, context: Object, name: i32) -> std::result::Result<(), Self::Error> {
         unsafe { (self.services.note_name)(context, name) };
         Ok(())
     }
 
-    unsafe fn note_index(
-        &self,
-        context: Object,
-        index: i32,
-    ) -> std::result::Result<(), Self::Error> {
+    unsafe fn note_index(&self, context: Object, index: i32) -> std::result::Result<(), Self::Error> {
         unsafe { (self.services.note_index)(context, index) };
         Ok(())
     }
@@ -446,9 +408,7 @@ impl PropertyArchiveOps for LegacyPropertyArchiveOps<'_> {
         index: i32,
     ) -> std::result::Result<i32, Self::Error> {
         let mut value = 0;
-        status(unsafe {
-            (self.services.matches)(property, data, defaults, index, &mut value)
-        })?;
+        status(unsafe { (self.services.matches)(property, data, defaults, index, &mut value) })?;
         Ok(value)
     }
 
@@ -530,11 +490,7 @@ impl PropertyArchiveOps for LegacyPropertyArchiveOps<'_> {
         })
     }
 
-    unsafe fn load_tag_scope<F>(
-        &self,
-        context: Object,
-        body: F,
-    ) -> std::result::Result<(), Self::Error>
+    unsafe fn load_tag_scope<F>(&self, context: Object, body: F) -> std::result::Result<(), Self::Error>
     where
         F: FnOnce(Object) -> std::result::Result<(), Self::Error>,
     {
@@ -595,25 +551,18 @@ impl Fields {
         owner: Object,
         s: &O,
     ) -> std::result::Result<Self, O::Error> {
-        let mut fields = Self {
-            owner,
-            field: unsafe { pointer(s, owner, Hp2PropertyArchivePointer::ArchiveChildren)? },
-        };
+        let mut fields =
+            Self { owner, field: unsafe { pointer(s, owner, Hp2PropertyArchivePointer::ArchiveChildren)? } };
         unsafe {
             fields.seek(s)?;
         }
         Ok(fields)
     }
-    unsafe fn seek<O: PropertyArchiveOps + ?Sized>(
-        &mut self,
-        s: &O,
-    ) -> std::result::Result<(), O::Error> {
+    unsafe fn seek<O: PropertyArchiveOps + ?Sized>(&mut self, s: &O) -> std::result::Result<(), O::Error> {
         use Hp2PropertyArchivePointer::*;
         while !self.owner.is_null() {
             while !self.field.is_null() {
-                if unsafe { s.integer(self.field, Hp2PropertyArchiveInteger::ArchiveIsProperty)? }
-                    != 0
-                {
+                if unsafe { s.integer(self.field, Hp2PropertyArchiveInteger::ArchiveIsProperty)? } != 0 {
                     return Ok(());
                 }
                 self.field = unsafe { pointer(s, self.field, ArchiveNext)? };
@@ -625,10 +574,7 @@ impl Fields {
         }
         Ok(())
     }
-    unsafe fn advance<O: PropertyArchiveOps + ?Sized>(
-        &mut self,
-        s: &O,
-    ) -> std::result::Result<(), O::Error> {
+    unsafe fn advance<O: PropertyArchiveOps + ?Sized>(&mut self, s: &O) -> std::result::Result<(), O::Error> {
         self.field = unsafe { pointer(s, self.field, Hp2PropertyArchivePointer::ArchiveNext)? };
         unsafe { self.seek(s) }
     }
@@ -640,9 +586,8 @@ unsafe fn offset<O: PropertyArchiveOps + ?Sized>(
 ) -> std::result::Result<i32, O::Error> {
     use Hp2PropertyArchiveInteger::*;
     unsafe {
-        Ok(s.integer(property, ArchiveOffset)?.wrapping_add(
-            index.wrapping_mul(s.integer(property, ArchiveElementSize)?),
-        ))
+        Ok(s.integer(property, ArchiveOffset)?
+            .wrapping_add(index.wrapping_mul(s.integer(property, ArchiveElementSize)?)))
     }
 }
 fn at(data: Object, offset: i32) -> Object {
@@ -670,11 +615,7 @@ unsafe fn fixed_string<O: PropertyArchiveOps + ?Sized>(
     unsafe {
         let mut temp = [0i32; FIXED_STRING_TEMP_LEN];
         let size = (*tag).size;
-        let max_count = if size != 0 {
-            size.wrapping_add(1)
-        } else {
-            FIXED_STRING_TEMP_LEN as i32
-        };
+        let max_count = if size != 0 { size.wrapping_add(1) } else { FIXED_STRING_TEMP_LEN as i32 };
         let max_count = max_count.clamp(1, FIXED_STRING_TEMP_LEN as i32);
         let mut count = 0usize;
         while (count as i32) < max_count - 1 {
@@ -723,8 +664,7 @@ pub unsafe fn binary_with<O: PropertyArchiveOps>(
             s.note_name(context, name)?;
             // The obsolete Max value is consumed even when Rand itself is skipped.
             if s.integer(context, ArchiveVersion)? < 76
-                && (named(s, object, ArchiveFloatParams)?
-                    || named(s, object, ArchiveColorParams)?)
+                && (named(s, object, ArchiveFloatParams)? || named(s, object, ArchiveColorParams)?)
                 && named(s, property, ArchiveRand)?
             {
                 let property_offset = s.integer(property, ArchiveOffset)?;
@@ -807,10 +747,7 @@ unsafe fn load_one<O: PropertyArchiveOps>(
                 s.tagged_item(
                     tag_context,
                     property,
-                    at(
-                        (*stream).data,
-                        offset(s, property, (*tag).array_index)?,
-                    ),
+                    at((*stream).data, offset(s, property, (*tag).array_index)?),
                 )?;
                 return Ok(());
             }
@@ -837,18 +774,15 @@ unsafe fn stream_body<O: PropertyArchiveOps>(
         let s = (*stream).s;
         let context = (*stream).context;
         if (*stream).loading {
-            let mut load = Load {
-                stream,
-                ended: false,
-            };
+            let mut load = Load { stream, ended: false };
             let load_pointer = &raw mut load;
             // `load_one` ends the stream through `load_pointer`, so the flag is
             // read through the same pointer on every pass.
             loop {
-                if (*load_pointer).ended { break; }
-                s.load_tag_scope(context, |tag_context| {
-                    load_one(tag_context, load_pointer)
-                })?;
+                if (*load_pointer).ended {
+                    break;
+                }
+                s.load_tag_scope(context, |tag_context| load_one(tag_context, load_pointer))?;
             }
         } else {
             let mut fields = Fields::new((*stream).object, s)?;
@@ -857,8 +791,7 @@ unsafe fn stream_body<O: PropertyArchiveOps>(
                 if s.should_serialize(property, context)? {
                     let name = s.integer(property, ArchiveName)?;
                     s.note_name(context, name)?;
-                    if !(*stream).persistent
-                        || !named(s, property, Hp2PropertyArchiveName::ArchiveAuxAnims)?
+                    if !(*stream).persistent || !named(s, property, Hp2PropertyArchiveName::ArchiveAuxAnims)?
                     {
                         let mut index = 0i32;
                         while index < s.integer(property, ArchiveArrayDim)? {
@@ -874,25 +807,14 @@ unsafe fn stream_body<O: PropertyArchiveOps>(
                                 } else {
                                     std::ptr::null_mut()
                                 };
-                                matches = s.matches(
-                                    property,
-                                    (*stream).data,
-                                    defaults,
-                                    index,
-                                )?;
+                                matches = s.matches(property, (*stream).data, defaults, index)?;
                             }
                             if matches == 0 {
                                 let value = at((*stream).data, value_offset);
-                                s.save_tag_scope(
-                                    context,
-                                    property,
-                                    index,
-                                    value,
-                                    |tag_context| {
-                                        s.write_tag(tag_context)?;
-                                        s.tagged_item(tag_context, property, value)
-                                    },
-                                )?;
+                                s.save_tag_scope(context, property, index, value, |tag_context| {
+                                    s.write_tag(tag_context)?;
+                                    s.tagged_item(tag_context, property, value)
+                                })?;
                             }
                             index = index.wrapping_add(1);
                             s.note_index(context, index)?;
@@ -952,17 +874,8 @@ pub unsafe fn tagged_with_defaults<O: PropertyArchiveOps>(
 ) -> std::result::Result<(), O::Error> {
     unsafe {
         let loading = s.integer(context, Hp2PropertyArchiveInteger::ArchiveLoading)? != 0;
-        let stream = Stream {
-            object,
-            context,
-            data,
-            defaults,
-            defaults_count,
-            persistent,
-            loading,
-            s,
-        };
+        let stream = Stream { object, context, data, defaults, defaults_count, persistent, loading, s };
         let stream_pointer = &raw const stream;
-        s.stream(context, loading, || { stream_body(stream_pointer) })
+        s.stream(context, loading, || stream_body(stream_pointer))
     }
 }

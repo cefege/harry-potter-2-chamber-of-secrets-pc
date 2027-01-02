@@ -2,8 +2,8 @@
 //! Legacy adapters preserve native virtual dispatch and typed destruction.
 use crate::array_storage::{Hp2ArrayServices, Hp2ArraySlots};
 use hp2_abi::engine::generated::{
-    TArrayRaw, UArrayProperty, UBoolProperty, UByteProperty, UEnum, UField, UFixedArrayProperty,
-    UObject, UProperty, UStruct, UStructProperty,
+    TArrayRaw, UArrayProperty, UBoolProperty, UByteProperty, UEnum, UField, UFixedArrayProperty, UObject,
+    UProperty, UStruct, UStructProperty,
 };
 use std::{ffi::c_void, ptr};
 type Object = *mut c_void;
@@ -173,29 +173,17 @@ pub trait PropertyValueOps {
     ///
     /// # Safety
     /// `value` must be a live wrapper of the selected kind.
-    unsafe fn storage(
-        &self,
-        kind: Hp2ValueStorage,
-        value: Object,
-    ) -> std::result::Result<(), Self::Error>;
+    unsafe fn storage(&self, kind: Hp2ValueStorage, value: Object) -> std::result::Result<(), Self::Error>;
     /// Validate an array addition before the value policy publishes its count.
     ///
     /// # Safety
     /// `count`, `num`, and `max` must be the current array values.
-    unsafe fn array_check_add(
-        &self,
-        count: i32,
-        num: i32,
-        max: i32,
-    ) -> std::result::Result<(), Self::Error>;
+    unsafe fn array_check_add(&self, count: i32, num: i32, max: i32) -> std::result::Result<(), Self::Error>;
     /// Check an allocation byte count against the engine's signed-size limit.
     ///
     /// # Safety
     /// `bytes` must be the count calculated by the active engine operation.
-    unsafe fn checked_int_size(
-        &self,
-        bytes: usize,
-    ) -> std::result::Result<i32, Self::Error>;
+    unsafe fn checked_int_size(&self, bytes: usize) -> std::result::Result<i32, Self::Error>;
     /// Reallocate property storage, returning the new data pointer on success.
     ///
     /// # Safety
@@ -264,9 +252,7 @@ impl PropertyValueOps for LegacyPropertyValueOps<'_> {
         b: Object,
     ) -> std::result::Result<i32, Self::Error> {
         let mut result = 0;
-        status(unsafe {
-            (self.services.call)(property, context, operation, a, b, &mut result)
-        })?;
+        status(unsafe { (self.services.call)(property, context, operation, a, b, &mut result) })?;
         Ok(result)
     }
 
@@ -288,32 +274,18 @@ impl PropertyValueOps for LegacyPropertyValueOps<'_> {
         status(unsafe { (self.services.wire)(archive, wire, value, argument) })
     }
 
-    unsafe fn storage(
-        &self,
-        kind: Hp2ValueStorage,
-        value: Object,
-    ) -> std::result::Result<(), Self::Error> {
+    unsafe fn storage(&self, kind: Hp2ValueStorage, value: Object) -> std::result::Result<(), Self::Error> {
         status(unsafe { (self.services.storage)(kind, value) })
     }
 
-    unsafe fn array_check_add(
-        &self,
-        count: i32,
-        num: i32,
-        max: i32,
-    ) -> std::result::Result<(), Self::Error> {
+    unsafe fn array_check_add(&self, count: i32, num: i32, max: i32) -> std::result::Result<(), Self::Error> {
         status(unsafe { (self.services.array_check_add)(count, num, max) })
     }
 
-    unsafe fn checked_int_size(
-        &self,
-        bytes: usize,
-    ) -> std::result::Result<i32, Self::Error> {
+    unsafe fn checked_int_size(&self, bytes: usize) -> std::result::Result<i32, Self::Error> {
         let arrays = unsafe { *self.services.arrays };
         let mut result = 0;
-        status(unsafe {
-            (arrays.checked_int_size)(arrays.context, bytes, &mut result)
-        })?;
+        status(unsafe { (arrays.checked_int_size)(arrays.context, bytes, &mut result) })?;
         Ok(result)
     }
 
@@ -327,17 +299,7 @@ impl PropertyValueOps for LegacyPropertyValueOps<'_> {
     ) -> std::result::Result<Object, Self::Error> {
         let arrays = unsafe { *self.services.arrays };
         let mut result = std::ptr::null_mut();
-        status(unsafe {
-            (arrays.realloc)(
-                arrays.context,
-                data,
-                bytes,
-                max,
-                width,
-                tag,
-                &mut result,
-            )
-        })?;
+        status(unsafe { (arrays.realloc)(arrays.context, data, bytes, max, width, tag, &mut result) })?;
         Ok(result)
     }
 
@@ -388,24 +350,14 @@ unsafe fn memory_copy(a: Object, b: Object, size: i32) {
 unsafe fn string_data(value: Object) -> *mut i32 {
     static EMPTY: i32 = 0;
     // SAFETY: FString's probed raw container header remains live for this read.
-    unsafe {
-        if array_num(value) == 0 {
-            (&raw const EMPTY).cast_mut()
-        } else {
-            array_data(value).cast()
-        }
-    }
+    unsafe { if array_num(value) == 0 { (&raw const EMPTY).cast_mut() } else { array_data(value).cast() } }
 }
 
 unsafe fn enum_count(property: Object) -> i32 {
     // SAFETY: Byte properties and their optional enum satisfy the native contract.
     unsafe {
         let enumeration = (*property.cast::<UByteProperty>()).r#enum;
-        if enumeration.is_null() {
-            -1
-        } else {
-            (*enumeration.cast::<UEnum>()).names.num
-        }
+        if enumeration.is_null() { -1 } else { (*enumeration.cast::<UEnum>()).names.num }
     }
 }
 
@@ -495,9 +447,7 @@ unsafe fn array_add<O: PropertyValueOps + ?Sized>(
         let num = index.wrapping_add(count);
         slots.num.write(num);
         if num > slots.max.read() {
-            slots
-                .max
-                .write(num.wrapping_add(num.wrapping_mul(3) / 8).wrapping_add(32));
+            slots.max.write(num.wrapping_add(num.wrapping_mul(3) / 8).wrapping_add(32));
             array_reallocate(s, slots, size, s.array_tag())?;
         }
         if zero {
@@ -505,11 +455,7 @@ unsafe fn array_add<O: PropertyValueOps + ?Sized>(
             let bytes = s.checked_int_size(bytes)? as usize;
             if bytes != 0 {
                 let data = slots.data.read_unaligned().cast::<u8>();
-                ptr::write_bytes(
-                    data.add((index as usize).wrapping_mul(size as usize)),
-                    0,
-                    bytes,
-                );
+                ptr::write_bytes(data.add((index as usize).wrapping_mul(size as usize)), 0, bytes);
             }
         }
     }
@@ -532,16 +478,11 @@ unsafe fn string_assign<O: PropertyValueOps + ?Sized>(
         dst.max.write(count);
         array_reallocate(s, dst, std::mem::size_of::<i32>() as i32, s.string_tag())?;
         if dst.num.read() != 0 {
-            let bytes = (dst.num.read() as usize)
-                .wrapping_mul(std::mem::size_of::<i32>());
+            let bytes = (dst.num.read() as usize).wrapping_mul(std::mem::size_of::<i32>());
             let bytes = s.checked_int_size(bytes)? as usize;
             let src_data = string_data(b);
             let dst_data = array_data(a).cast::<i32>();
-            ptr::copy_nonoverlapping(
-                src_data.cast::<u8>(),
-                dst_data.cast::<u8>(),
-                bytes,
-            );
+            ptr::copy_nonoverlapping(src_data.cast::<u8>(), dst_data.cast::<u8>(), bytes);
         }
     }
     Ok(())
@@ -552,27 +493,17 @@ struct Fields {
     field: Object,
 }
 impl Fields {
-    unsafe fn new<O: PropertyValueOps + ?Sized>(
-        owner: Object,
-        s: &O,
-    ) -> std::result::Result<Self, O::Error> {
+    unsafe fn new<O: PropertyValueOps + ?Sized>(owner: Object, s: &O) -> std::result::Result<Self, O::Error> {
         let mut f = Self {
             owner,
-            field: if owner.is_null() {
-                owner
-            } else {
-                unsafe { (*owner.cast::<UStruct>()).children }
-            },
+            field: if owner.is_null() { owner } else { unsafe { (*owner.cast::<UStruct>()).children } },
         };
         unsafe {
             f.seek(s)?;
         }
         Ok(f)
     }
-    unsafe fn seek<O: PropertyValueOps + ?Sized>(
-        &mut self,
-        s: &O,
-    ) -> std::result::Result<(), O::Error> {
+    unsafe fn seek<O: PropertyValueOps + ?Sized>(&mut self, s: &O) -> std::result::Result<(), O::Error> {
         unsafe {
             while !self.owner.is_null() {
                 while !self.field.is_null() {
@@ -592,10 +523,7 @@ impl Fields {
         }
         Ok(())
     }
-    unsafe fn advance<O: PropertyValueOps + ?Sized>(
-        &mut self,
-        s: &O,
-    ) -> std::result::Result<(), O::Error> {
+    unsafe fn advance<O: PropertyValueOps + ?Sized>(&mut self, s: &O) -> std::result::Result<(), O::Error> {
         self.field = unsafe { (*self.field.cast::<UField>()).next };
         unsafe { self.seek(s) }
     }
@@ -667,11 +595,7 @@ pub unsafe fn run_with<O: PropertyValueOps>(
                 if dim.read() == 1 {
                     copy_scalar(kind, a, b);
                 } else {
-                    let size = if kind == ValueObject {
-                        std::mem::size_of::<Object>() as i32
-                    } else {
-                        4
-                    };
+                    let size = if kind == ValueObject { std::mem::size_of::<Object>() as i32 } else { 4 };
                     let mut i: i32 = 0;
                     while i < dim.read() {
                         let ofs = i.wrapping_mul(size);
@@ -725,35 +649,22 @@ pub unsafe fn run_with<O: PropertyValueOps>(
         }
         match op {
             ValueIdentical => Ok(i32::from(match kind {
-                ValueByte => {
-                    a.cast::<u8>().read()
-                        == if b.is_null() { 0 } else { b.cast::<u8>().read() }
-                }
+                ValueByte => a.cast::<u8>().read() == if b.is_null() { 0 } else { b.cast::<u8>().read() },
                 ValueGeneric => {
                     let size = (*p.cast::<UProperty>()).element_size.max(0) as usize;
                     let left = std::slice::from_raw_parts(a.cast::<u8>(), size);
-                    if b.is_null() { left.iter().all(|byte| *byte == 0) }
-                    else { left == std::slice::from_raw_parts(b.cast::<u8>(), size) }
+                    if b.is_null() {
+                        left.iter().all(|byte| *byte == 0)
+                    } else {
+                        left == std::slice::from_raw_parts(b.cast::<u8>(), size)
+                    }
                 }
-                ValueInt => {
-                    a.cast::<i32>().read()
-                        == if b.is_null() { 0 } else { b.cast::<i32>().read() }
-                }
+                ValueInt => a.cast::<i32>().read() == if b.is_null() { 0 } else { b.cast::<i32>().read() },
                 ValueFloat => {
-                    a.cast::<f32>().read()
-                        == if b.is_null() {
-                            0.0
-                        } else {
-                            b.cast::<f32>().read()
-                        }
+                    a.cast::<f32>().read() == if b.is_null() { 0.0 } else { b.cast::<f32>().read() }
                 }
                 ValueBool => {
-                    ((a.cast::<u32>().read()
-                        ^ if b.is_null() {
-                            0
-                        } else {
-                            b.cast::<u32>().read()
-                        })
+                    ((a.cast::<u32>().read() ^ if b.is_null() { 0 } else { b.cast::<u32>().read() })
                         & (*p.cast::<UBoolProperty>()).bit_mask)
                         == 0
                 }
@@ -768,21 +679,13 @@ pub unsafe fn run_with<O: PropertyValueOps>(
                         }
                 }
                 ValueName => {
-                    a.cast::<i32>().read()
-                        == if b.is_null() {
-                            s.none_name()
-                        } else {
-                            b.cast::<i32>().read()
-                        }
+                    a.cast::<i32>().read() == if b.is_null() { s.none_name() } else { b.cast::<i32>().read() }
                 }
                 ValueString => {
                     let x = string_data(a);
                     let empty = 0;
-                    let y = if b.is_null() {
-                        (&empty as *const i32).cast()
-                    } else {
-                        string_data(b).cast_const()
-                    };
+                    let y =
+                        if b.is_null() { (&empty as *const i32).cast() } else { string_data(b).cast_const() };
                     crate::ansi::stricmp(x.cast(), y.cast()) == 0
                 }
                 _ => unreachable!(),
@@ -792,9 +695,8 @@ pub unsafe fn run_with<O: PropertyValueOps>(
                     ValueGeneric => memory_copy(a, b, (*p.cast::<UProperty>()).element_size),
                     ValueBool => {
                         let mask = (*p.cast::<UBoolProperty>()).bit_mask;
-                        a.cast::<u32>().write(
-                            (a.cast::<u32>().read() & !mask) | (b.cast::<u32>().read() & mask),
-                        );
+                        a.cast::<u32>()
+                            .write((a.cast::<u32>().read() & !mask) | (b.cast::<u32>().read() & mask));
                     }
                     ValueString => string_assign(s, a, b)?,
                     _ => copy_scalar(kind, a, b),
@@ -827,19 +729,14 @@ pub unsafe fn run_with<O: PropertyValueOps>(
                     let mut value = u8::from(a.cast::<u32>().read() & mask != 0);
                     s.wire(
                         c,
-                        if op == ValueSerialize {
-                            ValueWireByte
-                        } else {
-                            ValueWireBits
-                        },
+                        if op == ValueSerialize { ValueWireByte } else { ValueWireBits },
                         (&mut value as *mut u8).cast(),
                         1,
                     )?;
                     // Re-read both mask and data after the potentially reentrant archive call.
                     let mask = (*p.cast::<UBoolProperty>()).bit_mask;
                     let old = a.cast::<u32>().read();
-                    a.cast::<u32>()
-                        .write(if value != 0 { old | mask } else { old & !mask });
+                    a.cast::<u32>().write(if value != 0 { old | mask } else { old & !mask });
                     return Ok(1);
                 }
                 let wire = match kind {
@@ -853,11 +750,7 @@ pub unsafe fn run_with<O: PropertyValueOps>(
                 };
                 if kind == ValueByte && op == ValueNetSerialize {
                     let count = enum_count(p);
-                    let bits = if count == -1 {
-                        8
-                    } else {
-                        crate::bits::ceil_log_two(count as u32) as u32
-                    };
+                    let bits = if count == -1 { 8 } else { crate::bits::ceil_log_two(count as u32) as u32 };
                     s.wire(c, ValueWireBits, a, bits)?;
                 } else {
                     s.wire(c, wire, a, 0)?;
@@ -910,11 +803,7 @@ unsafe fn array<O: PropertyValueOps + ?Sized>(
                         c,
                         ValueCallIdentical,
                         at(x, i.wrapping_mul(size)),
-                        if b.is_null() {
-                            b
-                        } else {
-                            at(y, i.wrapping_mul(size))
-                        },
+                        if b.is_null() { b } else { at(y, i.wrapping_mul(size)) },
                     )? == 0
                     {
                         return Ok(0);
@@ -924,12 +813,7 @@ unsafe fn array<O: PropertyValueOps + ?Sized>(
             ValueSerialize => {
                 let size = (*(*p.cast::<UArrayProperty>()).inner.cast::<UProperty>()).element_size;
                 let mut n = array_num(a);
-                s.wire(
-                    c,
-                    Hp2ValueWire::ValueWireIndex,
-                    (&mut n as *mut i32).cast(),
-                    0,
-                )?;
+                s.wire(c, Hp2ValueWire::ValueWireIndex, (&mut n as *mut i32).cast(), 0)?;
                 if s.integer(c, ValueLoading)? != 0 {
                     array_empty(s, a, size, 0)?;
                     array_add(s, a, size, n, false)?;
@@ -971,11 +855,7 @@ unsafe fn array<O: PropertyValueOps + ?Sized>(
                     }
                 } else {
                     array_add(s, a, size, array_num(b), false)?;
-                    memory_copy(
-                        array_data(a),
-                        array_data(b),
-                        array_num(b).wrapping_mul(size),
-                    );
+                    memory_copy(array_data(a), array_data(b), array_num(b).wrapping_mul(size));
                 }
             }
             ValueDestroy => {
@@ -984,8 +864,7 @@ unsafe fn array<O: PropertyValueOps + ?Sized>(
                     != 0
                 {
                     let data = array_data(a);
-                    let size =
-                        (*(*p.cast::<UArrayProperty>()).inner.cast::<UProperty>()).element_size;
+                    let size = (*(*p.cast::<UArrayProperty>()).inner.cast::<UProperty>()).element_size;
                     let mut i: i32 = 0;
                     while i < array_num(a) {
                         call(
@@ -1018,27 +897,12 @@ unsafe fn structure<O: PropertyValueOps + ?Sized>(
     use Hp2ValueOperation::*;
     unsafe {
         if op == ValueSerialize {
-            call(
-                s,
-                (*p.cast::<UStructProperty>()).r#struct,
-                c,
-                ValueCallPreload,
-                a,
-                b,
-            )?;
-            call(
-                s,
-                (*p.cast::<UStructProperty>()).r#struct,
-                c,
-                ValueCallBinary,
-                a,
-                b,
-            )?;
+            call(s, (*p.cast::<UStructProperty>()).r#struct, c, ValueCallPreload, a, b)?;
+            call(s, (*p.cast::<UStructProperty>()).r#struct, c, ValueCallBinary, a, b)?;
             return Ok(1);
         }
         if op == ValueDestroy {
-            let mut field =
-                (*(*p.cast::<UStructProperty>()).r#struct.cast::<UStruct>()).constructor_link;
+            let mut field = (*(*p.cast::<UStructProperty>()).r#struct.cast::<UStruct>()).constructor_link;
             while !field.is_null() {
                 let mut i: i32 = 0;
                 while i < (*p.cast::<UProperty>()).array_dim {
@@ -1072,11 +936,7 @@ unsafe fn structure<O: PropertyValueOps + ?Sized>(
                         s,
                         field,
                         c,
-                        if op == ValueIdentical {
-                            ValueCallIdentical
-                        } else {
-                            ValueCallNetSerialize
-                        },
+                        if op == ValueIdentical { ValueCallIdentical } else { ValueCallNetSerialize },
                         at(a, ofs),
                         optional_at(b, ofs),
                     )?;
@@ -1108,32 +968,17 @@ unsafe fn compressed<O: PropertyValueOps + ?Sized>(
                 let max = x.wrapping_abs().max(y.wrapping_abs()).max(z.wrapping_abs());
                 let mut bits =
                     (crate::bits::ceil_log_two(max.wrapping_add(1) as u32) as u32).clamp(1, 16) - 1;
-                s.wire(
-                    c,
-                    ValueWireBounded,
-                    (&mut bits as *mut u32).cast(),
-                    16,
-                )?;
+                s.wire(c, ValueWireBounded, (&mut bits as *mut u32).cast(), 16)?;
                 let bias = 1i32.wrapping_shl(bits.wrapping_add(1));
                 let bound = 1u32.wrapping_shl(bits.wrapping_add(2));
-                let mut values = [
-                    x.wrapping_add(bias) as u32,
-                    y.wrapping_add(bias) as u32,
-                    z.wrapping_add(bias) as u32,
-                ];
+                let mut values =
+                    [x.wrapping_add(bias) as u32, y.wrapping_add(bias) as u32, z.wrapping_add(bias) as u32];
                 for i in 0..3 {
-                    s.wire(
-                        c,
-                        ValueWireBounded,
-                        values.as_mut_ptr().add(i).cast(),
-                        bound,
-                    )?;
+                    s.wire(c, ValueWireBounded, values.as_mut_ptr().add(i).cast(), bound)?;
                 }
                 if s.integer(c, Hp2ValueInteger::ValueLoading)? != 0 {
                     for (i, value) in values.into_iter().enumerate() {
-                        a.cast::<f32>()
-                            .add(i)
-                            .write((value as i32).wrapping_sub(bias) as f32);
+                        a.cast::<f32>().add(i).write((value as i32).wrapping_sub(bias) as f32);
                     }
                 }
             }
@@ -1145,19 +990,9 @@ unsafe fn compressed<O: PropertyValueOps + ?Sized>(
                 ];
                 for i in 0..3 {
                     let mut present = u8::from(values[i] != 0);
-                    s.wire(
-                        c,
-                        ValueWireBits,
-                        (&mut present as *mut u8).cast(),
-                        1,
-                    )?;
+                    s.wire(c, ValueWireBits, (&mut present as *mut u8).cast(), 1)?;
                     if present != 0 {
-                        s.wire(
-                            c,
-                            ValueWireByte,
-                            values.as_mut_ptr().add(i).cast(),
-                            0,
-                        )?;
+                        s.wire(c, ValueWireByte, values.as_mut_ptr().add(i).cast(), 0)?;
                     }
                     // Absent components retain their initial compressed byte, even on load.
                 }
@@ -1173,12 +1008,7 @@ unsafe fn compressed<O: PropertyValueOps + ?Sized>(
                     *value = (a.cast::<f32>().add(i).read() as i32) as i16;
                 }
                 for i in 0..4 {
-                    s.wire(
-                        c,
-                        ValueWireShort,
-                        values.as_mut_ptr().add(i).cast(),
-                        0,
-                    )?;
+                    s.wire(c, ValueWireShort, values.as_mut_ptr().add(i).cast(), 0)?;
                 }
                 if s.integer(c, Hp2ValueInteger::ValueLoading)? != 0 {
                     for (i, value) in values.into_iter().enumerate() {

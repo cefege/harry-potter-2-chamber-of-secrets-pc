@@ -6,10 +6,8 @@ const LOAD_DISALLOW_FILES: u32 = 0x0040;
 const LOAD_NO_FAIL: u32 = 0x0001;
 
 fn prepare(args: &[&[u8]]) -> Result<(Vec<u32>, Vec<u32>), i32> {
-    let strings: Vec<CString> = args
-        .iter()
-        .map(|arg| CString::new(*arg).expect("test argument has no interior NUL"))
-        .collect();
+    let strings: Vec<CString> =
+        args.iter().map(|arg| CString::new(*arg).expect("test argument has no interior NUL")).collect();
     let pointers: Vec<*const c_char> = strings.iter().map(|arg| arg.as_ptr()).collect();
     unsafe {
         prepare_arguments(pointers.len() as i32, pointers.as_ptr(), &|argument| {
@@ -31,7 +29,10 @@ fn filters_data_directory_arguments_without_changing_parameter_order() {
     ])
     .expect("valid input");
     assert_eq!(command, "HelloWorld\0".encode_utf16().map(u32::from).collect::<Vec<_>>());
-    assert_eq!(parameters, "intparm=73 strparm=two words\0".encode_utf16().map(u32::from).collect::<Vec<_>>());
+    assert_eq!(
+        parameters,
+        "intparm=73 strparm=two words\0".encode_utf16().map(u32::from).collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -41,9 +42,7 @@ fn accepts_exact_maximum_terminated_command_line_and_rejects_one_unit_more() {
     let program = CString::new("ucc").expect("literal has no NUL");
     let command = CString::new("test").expect("literal has no NUL");
     let argv = [program.as_ptr(), command.as_ptr(), c_string.as_ptr()];
-    let accepted = unsafe {
-        prepare_arguments(argv.len() as i32, argv.as_ptr(), &|_| false)
-    };
+    let accepted = unsafe { prepare_arguments(argv.len() as i32, argv.as_ptr(), &|_| false) };
     assert!(accepted.is_ok(), "1023 UTF-32 units plus the terminator fit");
 
     let too_long = vec![b'x'; TEXT_CAPACITY];
@@ -120,19 +119,27 @@ impl PolicyHost {
 impl UccHost for PolicyHost {
     type Error = std::convert::Infallible;
 
-    fn app_init(&self, _command_line: &[u32]) -> Result<(), Self::Error> { Ok(()) }
-    fn set_language(&self, _language: &[u32]) -> Result<(), Self::Error> { Ok(()) }
+    fn app_init(&self, _command_line: &[u32]) -> Result<(), Self::Error> {
+        Ok(())
+    }
+    fn set_language(&self, _language: &[u32]) -> Result<(), Self::Error> {
+        Ok(())
+    }
     fn with_registry<T>(
         &self,
         body: impl FnOnce(*const TArrayRaw) -> Result<T, Self::Error>,
     ) -> Result<T, Self::Error> {
         body(std::ptr::null())
     }
-    fn check_failed(&self, _expr: &CStr, _line: i32) -> Result<(), Self::Error> { Ok(()) }
-    fn commandlet_class(&self) -> Result<*mut c_void, Self::Error> { Ok(self.class()) }
+    fn check_failed(&self, _expr: &CStr, _line: i32) -> Result<(), Self::Error> {
+        Ok(())
+    }
+    fn commandlet_class(&self) -> Result<*mut c_void, Self::Error> {
+        Ok(self.class())
+    }
     fn load_commandlet_class(&self, name: &[u32], flags: u32) -> Result<*mut c_void, Self::Error> {
-        let name: String = name.iter().take_while(|&&unit| unit != 0)
-            .filter_map(|&unit| char::from_u32(unit)).collect();
+        let name: String =
+            name.iter().take_while(|&&unit| unit != 0).filter_map(|&unit| char::from_u32(unit)).collect();
         self.loads.borrow_mut().push((name.clone(), flags));
         Ok(if name.eq_ignore_ascii_case(&self.class_name) || name == "Core.Commandlet" {
             self.class()
@@ -140,7 +147,9 @@ impl UccHost for PolicyHost {
             std::ptr::null_mut()
         })
     }
-    fn command_line(&self) -> Result<*const u32, Self::Error> { Ok(self.app_line.as_ptr()) }
+    fn command_line(&self) -> Result<*const u32, Self::Error> {
+        Ok(self.app_line.as_ptr())
+    }
     fn default_object(&self, _class: *mut c_void) -> Result<*mut c_void, Self::Error> {
         Ok(self.class())
     }
@@ -149,16 +158,15 @@ impl UccHost for PolicyHost {
         _class: *mut c_void,
         body: impl FnOnce(*const u32) -> Result<T, Self::Error>,
     ) -> Result<T, Self::Error> {
-        let name: Vec<u32> = "Core.TestCommandlet\0"
-            .encode_utf16()
-            .map(u32::from)
-            .collect();
+        let name: Vec<u32> = "Core.TestCommandlet\0".encode_utf16().map(u32::from).collect();
         body(name.as_ptr())
     }
     fn construct_commandlet(&self, _class: *mut c_void) -> Result<*mut c_void, Self::Error> {
         Ok((&*self.instance as *const UCommandlet).cast_mut().cast())
     }
-    fn init_execution(&self, _commandlet: *mut c_void) -> Result<(), Self::Error> { Ok(()) }
+    fn init_execution(&self, _commandlet: *mut c_void) -> Result<(), Self::Error> {
+        Ok(())
+    }
     fn parse_parms(&self, _commandlet: *mut c_void, _parms: *const u32) -> Result<(), Self::Error> {
         Ok(())
     }
@@ -166,10 +174,18 @@ impl UccHost for PolicyHost {
         self.executed.set(true);
         Ok(29)
     }
-    fn warn_log(&self, _text: &[u32]) -> Result<(), Self::Error> { Ok(()) }
-    fn warn_logf(&self, _text: &[u32]) -> Result<(), Self::Error> { Ok(()) }
-    fn gwarn_logf(&self, _text: &[u32]) -> Result<(), Self::Error> { Ok(()) }
-    fn debug_log(&self, _text: &[u32]) -> Result<(), Self::Error> { Ok(()) }
+    fn warn_log(&self, _text: &[u32]) -> Result<(), Self::Error> {
+        Ok(())
+    }
+    fn warn_logf(&self, _text: &[u32]) -> Result<(), Self::Error> {
+        Ok(())
+    }
+    fn gwarn_logf(&self, _text: &[u32]) -> Result<(), Self::Error> {
+        Ok(())
+    }
+    fn debug_log(&self, _text: &[u32]) -> Result<(), Self::Error> {
+        Ok(())
+    }
     fn pre_exit(&self) -> Result<(), Self::Error> {
         self.exited.set(true);
         Ok(())
@@ -183,7 +199,11 @@ impl UccHost for PolicyHost {
         Ok(())
     }
     fn set_commandlet_mode(
-        &self, client: bool, server: bool, editor: bool, lazy: bool,
+        &self,
+        client: bool,
+        server: bool,
+        editor: bool,
+        lazy: bool,
     ) -> Result<(), Self::Error> {
         self.mode.set((client, server, editor, lazy));
         Ok(())
@@ -192,10 +212,18 @@ impl UccHost for PolicyHost {
         self.log_routing.borrow_mut().push(enabled);
         Ok(())
     }
-    fn warning_count(&self) -> i32 { 0 }
-    fn load_quiet(&self) -> u32 { LOAD_QUIET }
-    fn load_disallow_files(&self) -> u32 { LOAD_DISALLOW_FILES }
-    fn load_no_fail(&self) -> u32 { LOAD_NO_FAIL }
+    fn warning_count(&self) -> i32 {
+        0
+    }
+    fn load_quiet(&self) -> u32 {
+        LOAD_QUIET
+    }
+    fn load_disallow_files(&self) -> u32 {
+        LOAD_DISALLOW_FILES
+    }
+    fn load_no_fail(&self) -> u32 {
+        LOAD_NO_FAIL
+    }
 }
 
 fn run_policy(host: &PolicyHost, arguments: &[&str]) -> Option<i32> {
@@ -215,8 +243,10 @@ fn make_load_flags_and_commandlet_settings_drive_execution() {
     assert_eq!(run_policy(&host, &["make"]), None);
     assert_eq!(
         host.loads.borrow().as_slice(),
-        [("make".to_owned(), LOAD_QUIET | LOAD_DISALLOW_FILES),
-            ("makeCommandlet".to_owned(), LOAD_QUIET | LOAD_DISALLOW_FILES)]
+        [
+            ("make".to_owned(), LOAD_QUIET | LOAD_DISALLOW_FILES),
+            ("makeCommandlet".to_owned(), LOAD_QUIET | LOAD_DISALLOW_FILES)
+        ]
     );
     assert_eq!(host.mode.get(), (false, true, false, true));
     assert_eq!(&*host.log_routing.borrow(), &[true, false]);

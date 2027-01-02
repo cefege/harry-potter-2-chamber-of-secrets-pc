@@ -1,12 +1,12 @@
 //! UObject registration, subsystem lifetime and property-broadcast policy.
 //! Engine-thread access is serialized. Native services retain typed storage,
 //! placement memory tags, virtual hooks and exception/diagnostic boundaries.
+use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::object_collections::Hp2ObjectCollectionKind as Collection;
 use crate::object_lifecycle::RF_NATIVE;
 use hp2_abi::engine::generated::UObject;
 use std::ffi::c_void;
 use std::ptr::{addr_of_mut, null_mut};
-use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 
 /// Performs canonical `UObject::StaticTick` checks using this Core runtime.
 ///
@@ -51,9 +51,7 @@ pub unsafe fn initialize_header(
     let storage = storage.cast::<UObject>();
     let (outer, name, flags) = match kind {
         Hp2ObjectHeaderKind::Allocated => (outer, name, flags),
-        Hp2ObjectHeaderKind::Native | Hp2ObjectHeaderKind::Static => {
-            (null_mut(), 0, flags | RF_NATIVE)
-        }
+        Hp2ObjectHeaderKind::Native | Hp2ObjectHeaderKind::Static => (null_mut(), 0, flags | RF_NATIVE),
         Hp2ObjectHeaderKind::ClassDefault => {
             // Match the SDK's header memset without rewriting its native vptr,
             // then establish the two nonzero fields without redundant stores.
@@ -210,8 +208,7 @@ pub struct Hp2ObjectBootstrapArgs {
 }
 #[repr(C)]
 pub struct Hp2ObjectBootstrapServices {
-    pub call:
-        unsafe extern "C" fn(*mut c_void, Hp2ObjectBootstrapLeaf, usize, usize, *mut usize) -> i32,
+    pub call: unsafe extern "C" fn(*mut c_void, Hp2ObjectBootstrapLeaf, usize, usize, *mut usize) -> i32,
     pub profile_row: unsafe extern "C" fn(*mut c_void, *const Hp2ObjectBootstrapProfileRow) -> i32,
 }
 #[repr(C)]
@@ -273,11 +270,7 @@ unsafe fn profile(flow: &Flow<'_>) -> Result<(), i32> {
         flow.call(L::LogProfileTitle, functions.len(), 0)?;
         flow.call(L::LogProfileColumns, 0, 0)?;
         flow.call(L::LogProfileSeparator, 0, 0)?;
-        flow.call(
-            L::SortProfile,
-            functions.as_mut_ptr() as usize,
-            functions.len(),
-        )?;
+        flow.call(L::SortProfile, functions.as_mut_ptr() as usize, functions.len())?;
         let mut total = 0.0f32;
         for &object in &functions {
             total += flow.call(L::FunctionCycles, object as usize, 0)? as i64 as f32;
@@ -357,10 +350,7 @@ pub unsafe fn run(
             }
             O::Exit => {
                 // Roots still own the transient package until purge.
-                for kind in [
-                    Collection::Hp2ObjectLoaded,
-                    Collection::Hp2ObjectRegistrants,
-                ] {
+                for kind in [Collection::Hp2ObjectLoaded, Collection::Hp2ObjectRegistrants] {
                     f.call(L::AssertCollectionEmpty, kind as usize, 0)?;
                 }
                 f.call(L::AssertNoAutoRegister, 0, 0)?;

@@ -115,13 +115,10 @@ pub struct Hp2ObjectConsoleRow {
 pub type Hp2ObjectConsoleVisitor = unsafe extern "C" fn(*mut c_void, usize, *mut c_void) -> i32;
 #[repr(C)]
 pub struct Hp2ObjectConsoleServices {
-    pub call:
-        unsafe extern "C" fn(*mut c_void, Hp2ObjectConsoleLeaf, usize, usize, *mut usize) -> i32,
-    pub archive:
-        unsafe extern "C" fn(*mut c_void, usize, i32, *mut c_void, Hp2ObjectConsoleVisitor) -> i32,
+    pub call: unsafe extern "C" fn(*mut c_void, Hp2ObjectConsoleLeaf, usize, usize, *mut usize) -> i32,
+    pub archive: unsafe extern "C" fn(*mut c_void, usize, i32, *mut c_void, Hp2ObjectConsoleVisitor) -> i32,
     pub command: unsafe extern "C" fn(*mut c_void, Hp2ObjectConsoleCommand, *mut i32) -> i32,
-    pub log:
-        unsafe extern "C" fn(*mut c_void, Hp2ObjectConsoleLog, *const Hp2ObjectConsoleRow) -> i32,
+    pub log: unsafe extern "C" fn(*mut c_void, Hp2ObjectConsoleLog, *const Hp2ObjectConsoleRow) -> i32,
 }
 #[derive(Clone, Copy)]
 struct Flow<'a> {
@@ -143,27 +140,14 @@ impl Flow<'_> {
     unsafe fn command(self, command: C) -> Result<bool, i32> {
         let mut out = 0;
         let status = unsafe { (self.services.command)(self.context, command, &mut out) };
-        if status == 0 {
-            Ok(out != 0)
-        } else {
-            Err(status)
-        }
+        if status == 0 { Ok(out != 0) } else { Err(status) }
     }
     unsafe fn log(self, event: E, row: Hp2ObjectConsoleRow) -> Result<(), i32> {
         let status = unsafe { (self.services.log)(self.context, event, &row) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
     unsafe fn object_log(self, event: E, object: usize, count: i32) -> Result<(), i32> {
-        unsafe {
-            self.log(
-                event,
-                Hp2ObjectConsoleRow {
-                    object,
-                    count,
-                    ..Default::default()
-                },
-            )
-        }
+        unsafe { self.log(event, Hp2ObjectConsoleRow { object, count, ..Default::default() }) }
     }
     unsafe fn each(self, mut body: impl FnMut(usize) -> Result<(), i32>) -> Result<(), i32> {
         let mut index = 0;
@@ -177,15 +161,9 @@ impl Flow<'_> {
         }
         Ok(())
     }
-    unsafe fn archive(
-        self,
-        object: usize,
-        mode: i32,
-        state: *mut Reference<'_>,
-    ) -> Result<(), i32> {
-        let status = unsafe {
-            (self.services.archive)(self.context, object, mode, state.cast(), self.visitor)
-        };
+    unsafe fn archive(self, object: usize, mode: i32, state: *mut Reference<'_>) -> Result<(), i32> {
+        let status =
+            unsafe { (self.services.archive)(self.context, object, mode, state.cast(), self.visitor) };
         if status == 0 { Ok(()) } else { Err(status) }
     }
 }
@@ -195,20 +173,9 @@ struct Route {
     previous: usize,
 }
 enum References {
-    Count {
-        target: usize,
-        count: i32,
-    },
-    Show {
-        parent: usize,
-        excluded: Vec<usize>,
-        shown: bool,
-    },
-    Trace {
-        routes: HashMap<usize, Route>,
-        depth: i32,
-        previous: usize,
-    },
+    Count { target: usize, count: i32 },
+    Show { parent: usize, excluded: Vec<usize>, shown: bool },
+    Trace { routes: HashMap<usize, Route>, depth: i32, previous: usize },
 }
 struct Reference<'a> {
     flow: Flow<'a>,
@@ -218,11 +185,7 @@ struct Reference<'a> {
 /// # Safety
 /// The opaque state is owned by the synchronous archive invocation. In particular,
 /// no reference into its map or enum may survive a native Serialize callback.
-pub unsafe fn reference(
-    state: *mut c_void,
-    object: usize,
-    archive: *mut c_void,
-) -> Result<(), i32> {
+pub unsafe fn reference(state: *mut c_void, object: usize, archive: *mut c_void) -> Result<(), i32> {
     let state = state.cast::<Reference<'_>>();
     let flow = unsafe { (*state).flow };
     unsafe {
@@ -234,19 +197,9 @@ pub unsafe fn reference(
                 return Ok(());
             }
             References::Show { .. } => {}
-            References::Trace {
-                routes,
-                depth,
-                previous,
-            } => {
+            References::Trace { routes, depth, previous } => {
                 if object != 0 && routes.get(&object).is_none_or(|r| *depth < r.depth) {
-                    routes.insert(
-                        object,
-                        Route {
-                            depth: *depth,
-                            previous: *previous,
-                        },
-                    );
+                    routes.insert(object, Route { depth: *depth, previous: *previous });
                 }
             }
         }
@@ -256,11 +209,9 @@ pub unsafe fn reference(
             }
             let outer = flow.call(L::Outer, object, 0)?;
             let (show, heading) = match &(*state).mode {
-                References::Show {
-                    parent,
-                    excluded,
-                    shown,
-                } => (outer != *parent && !excluded.contains(&outer), !*shown),
+                References::Show { parent, excluded, shown } => {
+                    (outer != *parent && !excluded.contains(&outer), !*shown)
+                }
                 _ => unreachable!(),
             };
             if show {
@@ -278,9 +229,7 @@ pub unsafe fn reference(
         if object != 0 && flow.call(L::Flags, object, 0)? & TAG != 0 {
             flow.call(L::ClearFlags, object, TAG)?;
             let saved = match &mut (*state).mode {
-                References::Trace {
-                    depth, previous, ..
-                } => {
+                References::Trace { depth, previous, .. } => {
                     let saved = *previous;
                     *previous = object;
                     *depth = depth.wrapping_add(1);
@@ -290,10 +239,7 @@ pub unsafe fn reference(
             };
             flow.call(L::Serialize, object, archive as usize)?;
             // No cleanup on failure: preserve the original partial traversal/tag state.
-            if let References::Trace {
-                depth, previous, ..
-            } = &mut (*state).mode
-            {
+            if let References::Trace { depth, previous, .. } = &mut (*state).mode {
                 *depth = depth.wrapping_sub(1);
                 *previous = saved;
             }
@@ -317,27 +263,19 @@ unsafe fn refs(f: Flow<'_>, target: usize) -> Result<(), i32> {
         f.object_log(E::Blank, 0, 0)?;
         f.object_log(E::Referencers, target, 0)?;
         f.each(|object| {
-            let mut state = Reference {
-                flow: f,
-                mode: References::Count { target, count: 0 },
-            };
+            let mut state = Reference { flow: f, mode: References::Count { target, count: 0 } };
             f.archive(object, 0, &mut state)?;
             if let References::Count { count, .. } = state.mode
-                && count != 0 {
-                    f.object_log(E::Referencer, object, 0)?;
-                }
+                && count != 0
+            {
+                f.object_log(E::Referencer, object, 0)?;
+            }
             Ok(())
         })?;
         f.object_log(E::Blank, 0, 0)?;
         f.object_log(E::Reachability, target, 0)?;
-        let mut state = Reference {
-            flow: f,
-            mode: References::Trace {
-                routes: HashMap::new(),
-                depth: 0,
-                previous: 0,
-            },
-        };
+        let mut state =
+            Reference { flow: f, mode: References::Trace { routes: HashMap::new(), depth: 0, previous: 0 } };
         f.each(|object| {
             f.call(L::SetFlags, object, TAG)?;
             Ok(())
@@ -347,9 +285,7 @@ unsafe fn refs(f: Flow<'_>, target: usize) -> Result<(), i32> {
             f.call(L::ClearFlags, object, TAG)?;
             Ok(())
         })?;
-        let References::Trace { routes, .. } = state.mode else {
-            unreachable!()
-        };
+        let References::Trace { routes, .. } = state.mode else { unreachable!() };
         let mut path = Vec::new();
         if routes.contains_key(&target) {
             let mut object = target;
@@ -384,28 +320,17 @@ unsafe fn list(f: Flow<'_>) -> Result<(), i32> {
         let mut total = Hp2ObjectConsoleRow::default();
         f.each(|object| {
             if !filtered
-                || (class != 0
-                    && crate::object_model::is_a(object as *const c_void, class as *const c_void))
+                || (class != 0 && crate::object_model::is_a(object as *const c_void, class as *const c_void))
                 || (package != 0 && f.call(L::Outer, object, 0)? == package)
                 || (inside != 0 && f.call(L::IsIn, object, inside)? != 0)
             {
-                let mut row = Hp2ObjectConsoleRow {
-                    object,
-                    count: 1,
-                    ..Default::default()
-                };
+                let mut row = Hp2ObjectConsoleRow { object, count: 1, ..Default::default() };
                 f.call(L::CountMem, object, &mut row as *mut _ as usize)?;
                 let class = f.call(L::ObjectClass, object, 0)?;
-                let index = groups
-                    .iter()
-                    .position(|r| r.object == class)
-                    .unwrap_or_else(|| {
-                        groups.push(Hp2ObjectConsoleRow {
-                            object: class,
-                            ..Default::default()
-                        });
-                        groups.len() - 1
-                    });
+                let index = groups.iter().position(|r| r.object == class).unwrap_or_else(|| {
+                    groups.push(Hp2ObjectConsoleRow { object: class, ..Default::default() });
+                    groups.len() - 1
+                });
                 if filtered {
                     objects.push(row);
                 }
@@ -492,11 +417,7 @@ pub unsafe fn compare_objects(
     b: &Hp2ObjectConsoleRow,
 ) -> Result<i32, i32> {
     let order = compare_max(a.max, b.max);
-    if order != 0 {
-        Ok(order)
-    } else {
-        unsafe { compare_names(services, context, a.object, b.object) }
-    }
+    if order != 0 { Ok(order) } else { unsafe { compare_names(services, context, a.object, b.object) } }
 }
 /// # Safety
 /// Callbacks must capture native exceptions. Context and services remain live
@@ -506,11 +427,7 @@ pub unsafe fn exec(
     services: &Hp2ObjectConsoleServices,
     visitor: Hp2ObjectConsoleVisitor,
 ) -> Result<i32, i32> {
-    let f = Flow {
-        context,
-        services,
-        visitor,
-    };
+    let f = Flow { context, services, visitor };
     unsafe {
         if f.command(C::Mem)? {
             f.call(L::DumpAllocs, 0, 0)?;
@@ -527,20 +444,12 @@ pub unsafe fn exec(
             let get = f.command(C::Get)?;
             if get || f.command(C::Set)? {
                 let token = f.call(L::Token, 0, 0)?;
-                let class = if token != 0 {
-                    f.call(L::FindClass, 0, 0)?
-                } else {
-                    0
-                };
+                let class = if token != 0 { f.call(L::FindClass, 0, 0)? } else { 0 };
                 if class == 0 {
                     f.object_log(E::ClassWarning, 0, 0)?;
                 } else {
                     let token = f.call(L::Token, 1, 0)?;
-                    let property = if token != 0 {
-                        f.call(L::FindProperty, class, 0)?
-                    } else {
-                        0
-                    };
+                    let property = if token != 0 { f.call(L::FindProperty, class, 0)? } else { 0 };
                     if property == 0 {
                         f.object_log(E::PropertyWarning, 0, 0)?;
                     } else if get {
@@ -593,14 +502,8 @@ pub unsafe fn exec(
                             }
                         }
                         f.object_log(E::Dependencies, parent, 0)?;
-                        let mut state = Reference {
-                            flow: f,
-                            mode: References::Show {
-                                parent,
-                                excluded,
-                                shown: false,
-                            },
-                        };
+                        let mut state =
+                            Reference { flow: f, mode: References::Show { parent, excluded, shown: false } };
                         f.each(|o| {
                             if f.call(L::Outer, o, 0)? == parent {
                                 if let References::Show { shown, .. } = &mut state.mode {
@@ -638,8 +541,7 @@ pub unsafe fn exec(
                         let mut name_size: i32 = 0;
                         let mut n = 0;
                         while n < f.call(L::NameLen, linker, 0)? {
-                            name_size =
-                                name_size.wrapping_add(f.call(L::NameSize, linker, n)? as i32);
+                            name_size = name_size.wrapping_add(f.call(L::NameSize, linker, n)? as i32);
                             n += 1;
                         }
                         f.call(L::LinkerRow, linker, name_size as usize)?;

@@ -64,7 +64,8 @@ pub unsafe fn bootstrap_diagnostic_rng_seed(rand_max: u32) {
             let effective = EFFECTIVE.load(Ordering::SeqCst);
             rng_private::srand(effective);
             crate::ansi_trace::publish_bootstrapped_diagnostic_seed(
-                REQUESTED.load(Ordering::SeqCst), effective,
+                REQUESTED.load(Ordering::SeqCst),
+                effective,
             );
         }
     }
@@ -74,10 +75,7 @@ pub unsafe fn bootstrap_diagnostic_rng_seed(rand_max: u32) {
 /// Reading this state does not draw or reseed the generator.
 pub fn diagnostic_rng_seed_state() -> Option<(u32, u32)> {
     if SEEDED.load(Ordering::SeqCst) {
-        Some((
-            REQUESTED.load(Ordering::SeqCst),
-            EFFECTIVE.load(Ordering::SeqCst),
-        ))
+        Some((REQUESTED.load(Ordering::SeqCst), EFFECTIVE.load(Ordering::SeqCst)))
     } else {
         None
     }

@@ -16,11 +16,7 @@ fn object(table: *mut ObjectStorage, name: i32) -> Box<Object> {
     let mut header = unsafe { std::mem::zeroed::<UObject>() };
     header.index = -1;
     header.name = name.to_ne_bytes();
-    Box::new(Object {
-        header,
-        storage: table,
-        visit_context: ptr::null_mut(),
-    })
+    Box::new(Object { header, storage: table, visit_context: ptr::null_mut() })
 }
 fn pointer(object: &mut Object) -> *mut c_void {
     (object as *mut Object).cast()
@@ -40,9 +36,7 @@ fn bucket(object: &Object) -> i32 {
 unsafe extern "C" fn check(kind: i32, condition: i32) -> i32 {
     if condition != 0 { 0 } else { 10 + kind }
 }
-const SERVICES: Hp2ObjectStorageServices = Hp2ObjectStorageServices {
-    check,
-};
+const SERVICES: Hp2ObjectStorageServices = Hp2ObjectStorageServices { check };
 
 unsafe fn add(table: *mut ObjectStorage, object: &mut Object, index: i32) {
     unsafe {
@@ -51,13 +45,7 @@ unsafe fn add(table: *mut ObjectStorage, object: &mut Object, index: i32) {
 }
 unsafe fn remove(table: *mut ObjectStorage, object: &mut Object) {
     unsafe {
-        storage::unhash(
-            table,
-            pointer(object),
-            bucket(object),
-            &SERVICES,
-        )
-        .unwrap();
+        storage::unhash(table, pointer(object), bucket(object), &SERVICES).unwrap();
         (*table).remove(object.header.index);
     }
 }
@@ -161,28 +149,19 @@ fn failed_checks_stop_before_later_mutations_and_keep_original_order() {
     unsafe {
         add(&mut table, &mut original, -1);
     }
-    assert_eq!(
-        unsafe { storage::unhash(&mut table, pointer(&mut absent), 8, &SERVICES) },
-        Err(11)
-    );
+    assert_eq!(unsafe { storage::unhash(&mut table, pointer(&mut absent), 8, &SERVICES) }, Err(11));
     assert_eq!(table.hash_head(8), pointer(&mut original));
     unsafe {
         remove(&mut table, &mut original);
     }
-    assert_eq!(
-        unsafe { storage::reserve_replacement(&mut table, 1, &SERVICES) },
-        Err(13)
-    );
+    assert_eq!(unsafe { storage::reserve_replacement(&mut table, 1, &SERVICES) }, Err(13));
     // Explicit insertion intentionally doesn't consume the free stack. A failed
     // subsequent free-slot check has already popped it, but hasn't assigned the
     // new object's index or installed it in either table.
     unsafe {
         add(&mut table, &mut original, 0);
     }
-    assert_eq!(
-        unsafe { storage::add(&mut table, pointer(&mut absent), -1, &SERVICES) },
-        Err(10)
-    );
+    assert_eq!(unsafe { storage::add(&mut table, pointer(&mut absent), -1, &SERVICES) }, Err(10));
     assert_eq!(absent.header.index, -1);
     assert_eq!(table.at(0), pointer(&mut original));
     assert!(table.hash_head(9).is_null());
@@ -194,17 +173,16 @@ fn failed_checks_stop_before_later_mutations_and_keep_original_order() {
 
 struct Scan {
     table: *mut ObjectStorage,
-    #[expect(clippy::vec_box, reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows")]
+    #[expect(
+        clippy::vec_box,
+        reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows"
+    )]
     created: Vec<Box<Object>>,
     seen: Vec<i32>,
     fail: bool,
     cursor: *mut i32,
 }
-unsafe extern "C" fn growing_predicate(
-    value: *mut c_void,
-    context: *mut c_void,
-    found: *mut i32,
-) -> i32 {
+unsafe extern "C" fn growing_predicate(value: *mut c_void, context: *mut c_void, found: *mut i32) -> i32 {
     unsafe {
         let scan = context.cast::<Scan>();
         let index = (*value.cast::<Object>()).header.index;
@@ -216,8 +194,7 @@ unsafe extern "C" fn growing_predicate(
             // Force growth/reallocation while the outer Rust scan is suspended.
             for name in 1..2050 {
                 let mut value = object((*scan).table, name);
-                if let Err(status) = storage::add((*scan).table, pointer(&mut value), -1, &SERVICES)
-                {
+                if let Err(status) = storage::add((*scan).table, pointer(&mut value), -1, &SERVICES) {
                     return status;
                 }
                 (*scan).created.push(value);
@@ -247,27 +224,13 @@ fn iterator_observes_reentrant_growth_without_borrowing_vector_across_predicate(
         cursor: &raw mut index,
     };
     assert_eq!(
-        unsafe {
-            storage::next_index(
-                &mut table,
-                &raw mut index,
-                (&raw mut scan).cast(),
-                growing_predicate,
-            )
-        },
+        unsafe { storage::next_index(&mut table, &raw mut index, (&raw mut scan).cast(), growing_predicate) },
         Ok(())
     );
     assert_eq!(index, 2049);
     assert_eq!(scan.seen, (0..2050).collect::<Vec<_>>());
     assert_eq!(
-        unsafe {
-            storage::next_index(
-                &mut table,
-                &raw mut index,
-                (&raw mut scan).cast(),
-                growing_predicate,
-            )
-        },
+        unsafe { storage::next_index(&mut table, &raw mut index, (&raw mut scan).cast(), growing_predicate) },
         Ok(())
     );
     assert_eq!(index, 2050);
@@ -281,22 +244,10 @@ fn iterator_error_preserves_reentrant_mutations_and_stops_scan() {
         add(&mut table, &mut first, -1);
     }
     let mut index = -1;
-    let mut scan = Scan {
-        table: &mut table,
-        created: Vec::new(),
-        seen: Vec::new(),
-        fail: true,
-        cursor: &raw mut index,
-    };
+    let mut scan =
+        Scan { table: &mut table, created: Vec::new(), seen: Vec::new(), fail: true, cursor: &raw mut index };
     assert_eq!(
-        unsafe {
-            storage::next_index(
-                &mut table,
-                &raw mut index,
-                (&raw mut scan).cast(),
-                growing_predicate,
-            )
-        },
+        unsafe { storage::next_index(&mut table, &raw mut index, (&raw mut scan).cast(), growing_predicate) },
         Err(71)
     );
     assert_eq!(index, 0);
@@ -349,10 +300,7 @@ fn next_index_is_a_walks_the_class_chain_and_skips_non_matches() {
         super_field: *mut c_void,
     }
     fn new_fake() -> Box<FakeClass> {
-        Box::new(FakeClass {
-            base: unsafe { std::mem::zeroed() },
-            super_field: ptr::null_mut(),
-        })
+        Box::new(FakeClass { base: unsafe { std::mem::zeroed() }, super_field: ptr::null_mut() })
     }
     fn class_ptr(class: &mut FakeClass) -> *mut c_void {
         (class as *mut FakeClass).cast()
@@ -382,22 +330,13 @@ fn next_index_is_a_walks_the_class_chain_and_skips_non_matches() {
     }
 
     let mut index = -1;
-    assert_eq!(
-        unsafe { storage::next_index_is_a(&mut table, &raw mut index, mid_ptr) },
-        Ok(())
-    );
+    assert_eq!(unsafe { storage::next_index_is_a(&mut table, &raw mut index, mid_ptr) }, Ok(()));
     assert_eq!(index, 0, "leaf_obj matches through the super_field chain");
 
-    assert_eq!(
-        unsafe { storage::next_index_is_a(&mut table, &raw mut index, mid_ptr) },
-        Ok(())
-    );
+    assert_eq!(unsafe { storage::next_index_is_a(&mut table, &raw mut index, mid_ptr) }, Ok(()));
     assert_eq!(index, 2, "other_obj at index 1 is skipped, mid_obj matches directly");
 
-    assert_eq!(
-        unsafe { storage::next_index_is_a(&mut table, &raw mut index, mid_ptr) },
-        Ok(())
-    );
+    assert_eq!(unsafe { storage::next_index_is_a(&mut table, &raw mut index, mid_ptr) }, Ok(()));
     assert_eq!(index, 3, "exhausted with no further match, stops at len");
 }
 
@@ -459,11 +398,7 @@ fn shutdown_visit_uses_live_bound_and_stops_on_first_error() {
             remove(&mut table, &mut hole);
             storage::reserve_replacement(&mut table, 1, &SERVICES).unwrap();
         }
-        let mut context = VisitContext {
-            seen: Vec::new(),
-            appended: object(&mut table, 2),
-            fail,
-        };
+        let mut context = VisitContext { seen: Vec::new(), appended: object(&mut table, 2), fail };
         let context_ptr = &mut context as *mut VisitContext;
         first.visit_context = context_ptr;
         context.appended.visit_context = context_ptr;

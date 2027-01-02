@@ -215,7 +215,9 @@ pub fn initialize_paths(s: &impl RuntimePathServices) -> core::result::Result<()
             let mut separator = s.call(PathLength, index, 0)? as i32 - 1;
             while separator >= 0 {
                 let ch = s.call(PathCharacter, index, separator)?;
-                if ch == 47 || ch == 92 || ch == 58 { break; }
+                if ch == 47 || ch == 92 || ch == 58 {
+                    break;
+                }
                 separator -= 1;
             }
             path_step(s, SetMapBase)?;
@@ -310,17 +312,12 @@ fn initialize(s: &Hp2RuntimeServices) -> Result<()> {
     if s.step(HasCdPath)? != 0 {
         s.step(LogCdPath)?;
     }
-    let channels = if s.step(Channels)? != 0 {
-        s.step(ChannelValue)?
-    } else {
-        32
-    };
+    let channels = if s.step(Channels)? != 0 { s.step(ChannelValue)? } else { 32 };
     s.call(StreamInit, channels as i32, 0)?;
     s.step(PlatformInit)?;
     initialize_paths(s)?;
     Ok(())
 }
-
 
 /// # Safety
 /// Native context and command storage must remain live through all callbacks.

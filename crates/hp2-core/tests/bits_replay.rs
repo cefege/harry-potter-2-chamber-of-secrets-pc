@@ -48,7 +48,6 @@ const NUM_WRITERS: usize = 4;
 const NUM_READERS: usize = 4;
 const NUM_MARKS: usize = 8;
 
-
 // ---------------------------------------------------------------- allocator
 
 unsafe extern "C" fn array_realloc(
@@ -69,7 +68,9 @@ unsafe extern "C" fn array_realloc(
             return 0;
         }
         let allocation = libc::realloc(data, bytes + PAD);
-        if allocation.is_null() { return 1; }
+        if allocation.is_null() {
+            return 1;
+        }
         if data.is_null() {
             ptr::write_bytes(allocation.cast::<u8>(), 0, bytes + PAD);
         }
@@ -78,16 +79,20 @@ unsafe extern "C" fn array_realloc(
     0
 }
 
-unsafe extern "C" fn checked_size(
-    _context: *mut c_void, bytes: usize, out: *mut i32,
-) -> i32 {
-    let Ok(bytes) = i32::try_from(bytes) else { return 1; };
-    unsafe { out.write(bytes); }
+unsafe extern "C" fn checked_size(_context: *mut c_void, bytes: usize, out: *mut i32) -> i32 {
+    let Ok(bytes) = i32::try_from(bytes) else {
+        return 1;
+    };
+    unsafe {
+        out.write(bytes);
+    }
     0
 }
 
 unsafe extern "C" fn array_free(_context: *mut c_void, data: *mut c_void) -> i32 {
-    unsafe { libc::free(data); }
+    unsafe {
+        libc::free(data);
+    }
     0
 }
 
@@ -101,7 +106,9 @@ fn arrays() -> Hp2ArrayServices {
 }
 
 fn arr_free(array: &mut TArrayRaw) {
-    unsafe { libc::free(array.data); }
+    unsafe {
+        libc::free(array.data);
+    }
     *array = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
 }
 
@@ -161,8 +168,7 @@ fn new_reader(src: Option<&[u8; 64]>, count_bits: i32) -> RSlot {
     r.ar_is_saving = 0;
     let src_ptr = src.map_or(ptr::null(), |s| s.as_ptr());
     // SAFETY: `r` is initialized and empty; the source covers the requested bits.
-    unsafe { bits::reader_init(&mut *r, src_ptr, count_bits, arrays()) }
-        .expect("reader allocation");
+    unsafe { bits::reader_init(&mut *r, src_ptr, count_bits, arrays()) }.expect("reader allocation");
     RSlot(r)
 }
 
@@ -211,10 +217,7 @@ unsafe extern "C" fn svc_check_fail(_expr: *const c_void, _line: i32) -> i32 {
 
 /// The fixture table: `DO_GUARD_SLOW=0`.
 fn services() -> Hp2BitsServices {
-    Hp2BitsServices {
-        do_guard_slow: 0,
-        check_fail: svc_check_fail,
-    }
+    Hp2BitsServices { do_guard_slow: 0, check_fail: svc_check_fail }
 }
 
 // ---------------------------------------------------------------- formatting
@@ -232,8 +235,7 @@ fn buf_hex(a: &TArrayRaw) -> String {
 }
 
 fn arg<T: FromStr>(t: &[&str], i: usize) -> T {
-    t[i].parse()
-        .unwrap_or_else(|_| panic!("field {i} of {t:?} is not a number"))
+    t[i].parse().unwrap_or_else(|_| panic!("field {i} of {t:?} is not a number"))
 }
 
 /// The 64-byte source the harness fills (`FillSrc`): the first bytes from the
@@ -273,17 +275,11 @@ impl Replay {
     }
 
     fn w(&mut self, s: usize) -> *mut FBitWriter {
-        self.writers[s]
-            .as_mut()
-            .expect("writer used before wnew")
-            .ptr()
+        self.writers[s].as_mut().expect("writer used before wnew").ptr()
     }
 
     fn rp(&mut self, s: usize) -> *mut FBitReader {
-        self.readers[s]
-            .as_mut()
-            .expect("reader used before rnew/rnull")
-            .ptr()
+        self.readers[s].as_mut().expect("reader used before rnew/rnull").ptr()
     }
 
     fn writer_state(&mut self, s: usize) -> String {
@@ -344,10 +340,7 @@ impl Replay {
                 let s: usize = arg(&t, 2);
                 let max: i32 = arg(&t, 3);
                 self.writers[s] = Some(new_writer(max));
-                (
-                    "result -".into(),
-                    vec![self.writer_state(s)],
-                )
+                ("result -".into(), vec![self.writer_state(s)])
             }
             "wbits" => {
                 let s: usize = arg(&t, 2);
@@ -388,19 +381,13 @@ impl Replay {
                 let b: u8 = arg(&t, 3);
                 // SAFETY: the writer is live.
                 unsafe { bits::writer_write_bit(self.w(s), b) };
-                (
-                    "result -".into(),
-                    vec![self.writer_state(s)],
-                )
+                ("result -".into(), vec![self.writer_state(s)])
             }
             "wsetoverflow" => {
                 let s: usize = arg(&t, 2);
                 // SAFETY: the writer is live.
                 unsafe { bits::writer_set_overflowed(self.w(s)) };
-                (
-                    "result -".into(),
-                    vec![self.writer_state(s)],
-                )
+                ("result -".into(), vec![self.writer_state(s)])
             }
             "mark" => {
                 let m: usize = arg(&t, 2);
@@ -408,15 +395,8 @@ impl Replay {
                 let p = self.w(s);
                 // SAFETY: the writer is live.
                 let (num, overflowed) = unsafe { ((*p).num, (*p).ar_is_error) };
-                self.marks[m] = Mark {
-                    num,
-                    overflowed,
-                    slot: s,
-                };
-                (
-                    "result -".into(),
-                    vec![self.writer_state(s)],
-                )
+                self.marks[m] = Mark { num, overflowed, slot: s };
+                ("result -".into(), vec![self.writer_state(s)])
             }
             "pop" => {
                 let m: usize = arg(&t, 2);
@@ -426,10 +406,7 @@ impl Replay {
                 // harness emits `pop` only for valid marks).
                 unsafe { bits::writer_mark_pop(p, mk.overflowed, mk.num, &svc) }
                     .expect("no live check with DO_GUARD_SLOW=0");
-                (
-                    "result -".into(),
-                    vec![self.writer_state(mk.slot)],
-                )
+                ("result -".into(), vec![self.writer_state(mk.slot)])
             }
             "rnew" => {
                 let s: usize = arg(&t, 2);
@@ -442,10 +419,7 @@ impl Replay {
                 let s: usize = arg(&t, 2);
                 let count: i32 = arg(&t, 3);
                 self.readers[s] = Some(new_reader(None, count));
-                (
-                    "result -".into(),
-                    vec![self.reader_state(s)],
-                )
+                ("result -".into(), vec![self.reader_state(s)])
             }
             "rsetdata" => {
                 let d: usize = arg(&t, 2);
@@ -457,10 +431,7 @@ impl Replay {
                 // or the same slot, as the harness allows.
                 unsafe { bits::reader_set_data(dp, sp, count, arrays()) }
                     .expect("reader replacement allocation");
-                (
-                    "result -".into(),
-                    vec![self.reader_state(d), self.reader_state(s)],
-                )
+                ("result -".into(), vec![self.reader_state(d), self.reader_state(s)])
             }
             "rbits" => {
                 let s: usize = arg(&t, 2);
@@ -469,10 +440,7 @@ impl Replay {
                 // SAFETY: the reader is live; `dest` covers `(count+7)>>3` bytes.
                 unsafe { bits::reader_serialize_bits(self.rp(s), dest.as_mut_ptr(), count) };
                 let n = ((count + 7) >> 3) as usize;
-                (
-                    format!("result out={}", hex(&dest[..n])),
-                    vec![self.reader_state(s)],
-                )
+                (format!("result out={}", hex(&dest[..n])), vec![self.reader_state(s)])
             }
             "rserial" => {
                 let s: usize = arg(&t, 2);
@@ -480,10 +448,7 @@ impl Replay {
                 let mut dest = [0x5Au8; 64];
                 // SAFETY: the reader is live; `dest` covers `bytes` bytes.
                 unsafe { bits::reader_serialize(self.rp(s), dest.as_mut_ptr(), bytes) };
-                (
-                    format!("result out={}", hex(&dest[..bytes as usize])),
-                    vec![self.reader_state(s)],
-                )
+                (format!("result out={}", hex(&dest[..bytes as usize])), vec![self.reader_state(s)])
             }
             "rint" => {
                 let s: usize = arg(&t, 2);
@@ -491,38 +456,26 @@ impl Replay {
                 let mut v = 0x1234_5678u32;
                 // SAFETY: the reader is live; `v` is writable.
                 unsafe { bits::reader_serialize_int(self.rp(s), &mut v, max) };
-                (
-                    format!("result value={v}"),
-                    vec![self.reader_state(s)],
-                )
+                (format!("result value={v}"), vec![self.reader_state(s)])
             }
             "rreadint" => {
                 let s: usize = arg(&t, 2);
                 let max: u32 = arg(&t, 3);
                 // SAFETY: the reader is live.
                 let ret = unsafe { bits::reader_read_int(self.rp(s), max) };
-                (
-                    format!("result ret={ret}"),
-                    vec![self.reader_state(s)],
-                )
+                (format!("result ret={ret}"), vec![self.reader_state(s)])
             }
             "rreadbit" => {
                 let s: usize = arg(&t, 2);
                 // SAFETY: the reader is live.
                 let ret = unsafe { bits::reader_read_bit(self.rp(s)) };
-                (
-                    format!("result ret={ret}"),
-                    vec![self.reader_state(s)],
-                )
+                (format!("result ret={ret}"), vec![self.reader_state(s)])
             }
             "rsetoverflow" => {
                 let s: usize = arg(&t, 2);
                 // SAFETY: the reader is live.
                 unsafe { bits::reader_set_overflowed(self.rp(s)) };
-                (
-                    "result -".into(),
-                    vec![self.reader_state(s)],
-                )
+                ("result -".into(), vec![self.reader_state(s)])
             }
             other => panic!("unknown op kind {other:?}"),
         };
@@ -533,7 +486,6 @@ impl Replay {
         out
     }
 }
-
 
 // ---------------------------------------------------------------- tests
 
@@ -550,10 +502,7 @@ fn bits_fixture_preserves_wire_results_and_archive_state() {
 }
 
 fn live_services() -> Hp2BitsServices {
-    Hp2BitsServices {
-        do_guard_slow: 1,
-        ..services()
-    }
+    Hp2BitsServices { do_guard_slow: 1, ..services() }
 }
 
 #[test]
@@ -562,21 +511,9 @@ fn ceil_log_two_matches_the_glogs_reference_at_boundaries() {
     assert_eq!(bits::ceil_log_two(1), 0);
     for exponent in 1..32 {
         let power = 1u32 << exponent;
-        assert_eq!(
-            bits::ceil_log_two(power),
-            ceil_log_two_ref(power),
-            "exact power 2^{exponent}"
-        );
-        assert_eq!(
-            bits::ceil_log_two(power - 1),
-            ceil_log_two_ref(power - 1),
-            "below power 2^{exponent}"
-        );
-        assert_eq!(
-            bits::ceil_log_two(power + 1),
-            ceil_log_two_ref(power + 1),
-            "above power 2^{exponent}"
-        );
+        assert_eq!(bits::ceil_log_two(power), ceil_log_two_ref(power), "exact power 2^{exponent}");
+        assert_eq!(bits::ceil_log_two(power - 1), ceil_log_two_ref(power - 1), "below power 2^{exponent}");
+        assert_eq!(bits::ceil_log_two(power + 1), ceil_log_two_ref(power + 1), "above power 2^{exponent}");
     }
     assert_eq!(bits::ceil_log_two(u32::MAX), ceil_log_two_ref(u32::MAX));
 }
@@ -618,10 +555,17 @@ fn live_mark_pop_rejects_num_past_writer_max() {
 }
 
 unsafe extern "C" fn fail_realloc<const NONZERO: bool>(
-    context: *mut c_void, data: *mut c_void, bytes: usize,
-    max: *const i32, width: i32, tag: *const c_void, out: *mut *mut c_void,
+    context: *mut c_void,
+    data: *mut c_void,
+    bytes: usize,
+    max: *const i32,
+    width: i32,
+    tag: *const c_void,
+    out: *mut *mut c_void,
 ) -> i32 {
-    if (bytes != 0) == NONZERO { return 1; }
+    if (bytes != 0) == NONZERO {
+        return 1;
+    }
     unsafe { array_realloc(context, data, bytes, max, width, tag, out) }
 }
 
@@ -630,7 +574,9 @@ fn source_at_three() -> RSlot {
     bytes[..2].copy_from_slice(&[0xad, 0x7e]);
     let mut reader = new_reader(Some(&bytes), 16);
     let mut discard = 0;
-    unsafe { bits::reader_serialize_bits(reader.ptr(), &mut discard, 3); }
+    unsafe {
+        bits::reader_serialize_bits(reader.ptr(), &mut discard, 3);
+    }
     reader
 }
 
@@ -640,12 +586,13 @@ fn reader_replacement_consumes_unaligned_bits_and_clears_tail() {
     let mut destination = new_reader(None, 8);
     destination.0.pos = 8;
     destination.0.ar_is_error = 1;
-    unsafe { bits::reader_set_data(destination.ptr(), source.ptr(), 9, arrays()) }
-        .expect("replacement");
+    unsafe { bits::reader_set_data(destination.ptr(), source.ptr(), 9, arrays()) }.expect("replacement");
     assert_eq!(source.0.pos, 12);
     assert_eq!((destination.0.num, destination.0.pos, destination.0.ar_is_error), (9, 0, 0));
     let mut output = [0xff; 2];
-    unsafe { bits::reader_serialize_bits(destination.ptr(), output.as_mut_ptr(), 9); }
+    unsafe {
+        bits::reader_serialize_bits(destination.ptr(), output.as_mut_ptr(), 9);
+    }
     assert_eq!(output, [0xd5, 1]);
     assert_eq!(destination.0.pos, 9);
 }
@@ -667,14 +614,10 @@ fn failed_reader_allocation_does_not_consume_source_and_can_recover() {
     let mut source = source_at_three();
     let mut destination = new_reader(None, 8);
     let failing = Hp2ArrayServices { realloc: fail_realloc::<true>, ..arrays() };
-    assert_eq!(
-        unsafe { bits::reader_set_data(destination.ptr(), source.ptr(), 9, failing) },
-        Err(Threw),
-    );
+    assert_eq!(unsafe { bits::reader_set_data(destination.ptr(), source.ptr(), 9, failing) }, Err(Threw),);
     assert_eq!(source.0.pos, 3);
     assert!(destination.0.buffer.data.is_null());
-    unsafe { bits::reader_set_data(destination.ptr(), source.ptr(), 9, arrays()) }
-        .expect("recovery");
+    unsafe { bits::reader_set_data(destination.ptr(), source.ptr(), 9, arrays()) }.expect("recovery");
     assert_eq!(source.0.pos, 12);
     assert_eq!(buf_hex(&destination.0.buffer), "d501");
 }
@@ -685,14 +628,10 @@ fn failed_reader_release_keeps_storage_and_does_not_consume_source() {
     let mut destination = new_reader(None, 8);
     let retained = destination.0.buffer.data;
     let failing = Hp2ArrayServices { realloc: fail_realloc::<false>, ..arrays() };
-    assert_eq!(
-        unsafe { bits::reader_set_data(destination.ptr(), source.ptr(), 9, failing) },
-        Err(Threw),
-    );
+    assert_eq!(unsafe { bits::reader_set_data(destination.ptr(), source.ptr(), 9, failing) }, Err(Threw),);
     assert_eq!(source.0.pos, 3);
     assert_eq!(destination.0.buffer.data, retained);
-    unsafe { bits::reader_set_data(destination.ptr(), source.ptr(), 9, arrays()) }
-        .expect("recovery");
+    unsafe { bits::reader_set_data(destination.ptr(), source.ptr(), 9, arrays()) }.expect("recovery");
     assert_eq!(source.0.pos, 12);
     assert_eq!(buf_hex(&destination.0.buffer), "d501");
 }
@@ -723,11 +662,15 @@ fn packed_bunch_archives_preserve_bit_payloads_and_overflow_boundaries() {
         assert_eq!(ptr::addr_of!((*reader).pos).read_unaligned(), 13);
         assert_eq!(ptr::addr_of!((*reader).ar_is_error).read_unaligned(), 0);
         for array in [ptr::addr_of_mut!((*writer).buffer), ptr::addr_of_mut!((*reader).buffer)] {
-            hp2_core::array_storage::release(hp2_core::array_storage::Hp2ArraySlots {
-                data: ptr::addr_of_mut!((*array).data),
-                num: ptr::addr_of_mut!((*array).num),
-                max: ptr::addr_of_mut!((*array).max),
-            }, arrays()).unwrap();
+            hp2_core::array_storage::release(
+                hp2_core::array_storage::Hp2ArraySlots {
+                    data: ptr::addr_of_mut!((*array).data),
+                    num: ptr::addr_of_mut!((*array).num),
+                    max: ptr::addr_of_mut!((*array).max),
+                },
+                arrays(),
+            )
+            .unwrap();
         }
     }
 }

@@ -20,13 +20,10 @@ use crate::mem::wide_z;
 
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
-static PROCESS_TRACE: LazyLock<Mutex<TraceState>> =
-    LazyLock::new(|| Mutex::new(TraceState::default()));
+static PROCESS_TRACE: LazyLock<Mutex<TraceState>> = LazyLock::new(|| Mutex::new(TraceState::default()));
 
 fn process_trace() -> MutexGuard<'static, TraceState> {
-    PROCESS_TRACE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    PROCESS_TRACE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Runs a trace operation against the process-wide trace state.
@@ -76,8 +73,9 @@ pub fn set_process_startup_map(token: &[u32], url: &[u32]) -> crate::core_access
         let mut wide = input.iter().copied().take_while(|&unit| unit != 0).collect::<Vec<_>>();
         wide.push(0);
         let capacity = wide.len().saturating_mul(4).saturating_add(1);
-        let capacity_i32 = i32::try_from(capacity)
-            .map_err(|_| crate::core_access::RuntimeError::new("Startup map URL exceeds ANSI conversion capacity"))?;
+        let capacity_i32 = i32::try_from(capacity).map_err(|_| {
+            crate::core_access::RuntimeError::new("Startup map URL exceeds ANSI conversion capacity")
+        })?;
         let mut output = vec![0u8; capacity];
         let converted = unsafe {
             crate::ansi::to_utf8_in_place(output.as_mut_ptr().cast(), wide.as_ptr().cast(), capacity_i32)
@@ -92,7 +90,9 @@ pub fn set_process_startup_map(token: &[u32], url: &[u32]) -> crate::core_access
     let token = ansi(token)?;
     let url = ansi(url)?;
     with_process_state(|state| {
-        if !state.startup_phase_enabled || state.flushed { return; }
+        if !state.startup_phase_enabled || state.flushed {
+            return;
+        }
         state.startup_map_token = map_token(Some(&token));
         state.startup_map_url = copy_str(Some(&url), MAP_URL_CAPACITY, b"");
         state.startup_lifecycle_boundary = copy_str(Some(b"map_loaded"), MAP_URL_CAPACITY, b"map_loaded");
@@ -106,7 +106,6 @@ pub fn set_process_startup_map(token: &[u32], url: &[u32]) -> crate::core_access
 pub fn set_process_startup_lifecycle_boundary(boundary: &[u8]) {
     with_process_state(|state| set_startup_lifecycle_boundary(state, Some(boundary)));
 }
-
 
 /// Advances the canonical RNG and records its draw without an FFI service table.
 pub fn direct_rand_value(st: &mut TraceState) -> i32 {
@@ -501,10 +500,7 @@ fn copy_str(src: Option<&[u8]>, capacity: usize, default: &[u8]) -> Vec<u8> {
 /// Oracle `appSetRandTraceMapToken`: text after the last `/` or `\`, up to the first `.`, clamped.
 fn map_token(src: Option<&[u8]>) -> Vec<u8> {
     let s = src.unwrap_or(b"");
-    let start = s
-        .iter()
-        .rposition(|&c| c == b'/' || c == b'\\')
-        .map_or(0, |i| i + 1);
+    let start = s.iter().rposition(|&c| c == b'/' || c == b'\\').map_or(0, |i| i + 1);
     let rest = &s[start..];
     let len = rest.iter().position(|&c| c == b'.').unwrap_or(rest.len());
     rest[..len.min(MAP_CAPACITY - 1)].to_vec()
@@ -647,7 +643,9 @@ fn extended_flags(verification: Option<&[u8]>, extension: Option<&[u8]>) -> bool
 
 fn effective_limit(value: Option<&[u8]>, extended: bool) -> usize {
     let max = if extended { EXTENDED_MAX_LIMIT } else { MAX_LIMIT };
-    let Some(value) = value else { return DEFAULT_LIMIT; };
+    let Some(value) = value else {
+        return DEFAULT_LIMIT;
+    };
     if !value.iter().all(u8::is_ascii_digit) {
         return DEFAULT_LIMIT;
     }
@@ -680,7 +678,9 @@ fn append_tick_boundary(st: &mut TraceState) {
         }
         return;
     }
-    let Some(phase) = copy_phase(st) else { return; };
+    let Some(phase) = copy_phase(st) else {
+        return;
+    };
     let i = st.tick_boundary_count;
     st.tick_boundary_count += 1;
     st.tick_boundaries[i] = TickBoundary { index: st.tick_index, phase };
@@ -697,9 +697,7 @@ fn reset_tick_state(st: &mut TraceState) {
 pub fn initialize(st: &mut TraceState) {
     st.phase = b"startup".to_vec();
     st.startup_lifecycle_boundary = b"map_loaded".to_vec();
-    st.startup_phases = (0..MAX_STARTUP_PHASES)
-        .map(|_| PhaseEvent::default())
-        .collect();
+    st.startup_phases = (0..MAX_STARTUP_PHASES).map(|_| PhaseEvent::default()).collect();
 
     let startup = env_nonempty(c"HP2_STARTUP_RNG_PHASE_TRACE");
     let global_tick = env_nonempty(c"HP2_GLOBAL_TICK_TRACE");
@@ -713,8 +711,7 @@ pub fn initialize(st: &mut TraceState) {
     }
     // Fire's InitTables oracle needs the real global appRand interval but intentionally
     // does not request a separate RNG artifact.
-    st.ordinal_enabled =
-        global_tick.is_some() || fire_texture.is_some() || st.startup_phase_enabled;
+    st.ordinal_enabled = global_tick.is_some() || fire_texture.is_some() || st.startup_phase_enabled;
     if let Some(path) = env_nonempty(c"HP2_RNG_TRACE")
         && path.len() < PATH_MAX
     {
@@ -748,11 +745,7 @@ pub fn initialize(st: &mut TraceState) {
 fn find_native_context() -> *mut Context {
     let top = CONTEXT.get();
     // SAFETY: context nodes are live while they are on the thread-local chain.
-    if !top.is_null() && unsafe { !(*top).native.is_null() } {
-        top
-    } else {
-        null_mut()
-    }
+    if !top.is_null() && unsafe { !(*top).native.is_null() } { top } else { null_mut() }
 }
 
 /// Oracle `appFindRandTraceRootContext`: the outermost non-native node.
@@ -782,11 +775,7 @@ fn capture_consumer(
         let ctx = unsafe { &*native };
         sample.has_consumer = true;
         sample.actor = dup_path(svc, st, ctx.object)?;
-        let class = if ctx.object.is_null() {
-            null()
-        } else {
-            svc.class_of(ctx.object)
-        };
+        let class = if ctx.object.is_null() { null() } else { svc.class_of(ctx.object) };
         sample.class = dup_path(svc, st, class)?;
         sample.function = dup_path(svc, st, ctx.function)?;
         sample.native = dup_cstr(st, ctx.native);
@@ -808,17 +797,10 @@ fn capture_consumer(
         let ctx = unsafe { &*root };
         sample.has_outer_consumer = true;
         sample.outer_actor = dup_path(svc, st, ctx.object)?;
-        let class = if ctx.object.is_null() {
-            null()
-        } else {
-            svc.class_of(ctx.object)
-        };
+        let class = if ctx.object.is_null() { null() } else { svc.class_of(ctx.object) };
         sample.outer_class = dup_path(svc, st, class)?;
         sample.outer_function = dup_path(svc, st, ctx.function)?;
-        if sample.outer_actor.is_none()
-            || sample.outer_class.is_none()
-            || sample.outer_function.is_none()
-        {
+        if sample.outer_actor.is_none() || sample.outer_class.is_none() || sample.outer_function.is_none() {
             release_sample(st, sample);
             return Ok(false);
         }
@@ -855,10 +837,7 @@ fn capture_direct_consumer(st: &mut TraceState, sample: &mut Sample) -> bool {
         sample.outer_actor = dup(st, context.direct_outer_actor.as_deref());
         sample.outer_class = dup(st, context.direct_outer_class.as_deref());
         sample.outer_function = dup(st, context.direct_outer_function.as_deref());
-        if sample.outer_actor.is_none()
-            || sample.outer_class.is_none()
-            || sample.outer_function.is_none()
-        {
+        if sample.outer_actor.is_none() || sample.outer_class.is_none() || sample.outer_function.is_none() {
             release_sample(st, sample);
             return false;
         }
@@ -891,14 +870,10 @@ fn record_sample<E>(
         st.truncated = true;
         return Ok(());
     }
-    let Some(phase) = copy_phase(st) else { return Ok(()); };
-    let mut sample = Sample {
-        ordinal,
-        value,
-        tick_index: st.tick_index,
-        phase,
-        ..Sample::default()
+    let Some(phase) = copy_phase(st) else {
+        return Ok(());
     };
+    let mut sample = Sample { ordinal, value, tick_index: st.tick_index, phase, ..Sample::default() };
     if !capture(st, &mut sample)? {
         release_sample(st, &mut sample);
         st.truncated = true;
@@ -952,19 +927,11 @@ fn is_actor_prebegin_play(svc: &Hp2AnsiTraceServices, function: *const c_void) -
 
 /// Oracle `Cast<UFunction>`: the node if it is a UFunction, else null.
 fn cast_fn(svc: &Hp2AnsiTraceServices, node: *mut c_void) -> *const c_void {
-    if svc.is_kind(node, 0) {
-        node as *const c_void
-    } else {
-        null()
-    }
+    if svc.is_kind(node, 0) { node as *const c_void } else { null() }
 }
 
 fn class_or_null(svc: &Hp2AnsiTraceServices, obj: *const c_void) -> *const c_void {
-    if obj.is_null() {
-        null()
-    } else {
-        svc.class_of(obj)
-    }
+    if obj.is_null() { null() } else { svc.class_of(obj) }
 }
 
 /// Oracle `FindField<UBoolProperty>` read. Null objects yield false.
@@ -1016,11 +983,7 @@ fn find_game_info_relevant_actor(
     function: *const c_void,
     frame: *const c_void,
 ) -> *mut c_void {
-    let prop = if function.is_null() {
-        null_mut()
-    } else {
-        svc.children_of(function)
-    };
+    let prop = if function.is_null() { null_mut() } else { svc.children_of(function) };
     if prop.is_null() || !name_is(svc, prop, "Other") || !svc.is_kind(prop, 2) {
         return null_mut();
     }
@@ -1036,11 +999,7 @@ fn branch_name(ev: &RelevanceEvent) -> &'static [u8] {
     if ev.has_is_relevant_result && !ev.is_relevant_result {
         return b"mutator_is_relevant_rejected";
     }
-    if ev.has_is_relevant_result
-        && ev.is_relevant_result
-        && ev.has_super_relevant
-        && ev.super_relevant == 1
-    {
+    if ev.has_is_relevant_result && ev.is_relevant_result && ev.has_super_relevant && ev.super_relevant == 1 {
         return b"mutator_super_relevant";
     }
     match ev.return_source_line {
@@ -1064,7 +1023,10 @@ fn begin_actor_prebegin_trace(
     function: *const c_void,
 ) -> Result<Option<usize>, Threw> {
     let relevant = is_actor_prebegin_play(svc, function);
-    if relevant && st.extended && !ensure_trace_slot(&mut st.prebegin_events, st.prebegin_event_count, st.limit) {
+    if relevant
+        && st.extended
+        && !ensure_trace_slot(&mut st.prebegin_events, st.prebegin_event_count, st.limit)
+    {
         st.truncated = true;
         st.storage_available = false;
         return Ok(None);
@@ -1089,8 +1051,7 @@ fn begin_actor_prebegin_trace(
     let net_mode = read_byte(svc, level, "NetMode");
     event.has_net_mode = net_mode.is_some();
     event.net_mode = net_mode.unwrap_or(0);
-    event.relevance_will_dispatch =
-        !event.game_relevant && event.has_net_mode && event.net_mode != 3;
+    event.relevance_will_dispatch = !event.game_relevant && event.has_net_mode && event.net_mode != 3;
     event.actor = dup_path(svc, st, obj)?;
     event.function = dup_path(svc, st, function)?;
     event.level_game = dup_path(svc, st, level_game)?;
@@ -1134,7 +1095,10 @@ fn begin_game_info_is_relevant_trace(
     frame: *const c_void,
 ) -> Result<Option<usize>, Threw> {
     let relevant = is_game_info_is_relevant(svc, function);
-    if relevant && st.extended && !ensure_trace_slot(&mut st.function_events, st.function_event_count, st.limit) {
+    if relevant
+        && st.extended
+        && !ensure_trace_slot(&mut st.function_events, st.function_event_count, st.limit)
+    {
         st.truncated = true;
         st.storage_available = false;
         return Ok(None);
@@ -1147,22 +1111,15 @@ fn begin_game_info_is_relevant_trace(
     }
     let call_id = st.function_call_count;
     st.function_call_count += 1;
-    let mut event = FunctionEvent {
-        call_id,
-        entry_ordinal: st.call_count,
-        ..FunctionEvent::default()
-    };
+    let mut event = FunctionEvent { call_id, entry_ordinal: st.call_count, ..FunctionEvent::default() };
     event.function = dup_path(svc, st, function)?;
     event.receiver = dup_path(svc, st, obj)?;
     let actor = find_game_info_relevant_actor(svc, function, frame);
     event.actor = dup_path(svc, st, actor)?;
     let root = find_root_context();
     // SAFETY: a non-null root node is live on the thread-local chain.
-    let (root_object, root_function) = if root.is_null() {
-        (null(), null())
-    } else {
-        unsafe { ((*root).object, (*root).function) }
-    };
+    let (root_object, root_function) =
+        if root.is_null() { (null(), null()) } else { unsafe { ((*root).object, (*root).function) } };
     event.root_actor = dup_path(svc, st, root_object)?;
     event.root_class = dup_path(svc, st, class_or_null(svc, root_object))?;
     event.root_function = dup_path(svc, st, root_function)?;
@@ -1191,7 +1148,10 @@ fn begin_game_info_relevance_trace(
     frame: *const c_void,
 ) -> Result<Option<usize>, Threw> {
     let relevant = is_game_info_is_relevant(svc, function);
-    if relevant && st.extended && !ensure_trace_slot(&mut st.relevance_events, st.relevance_event_count, st.limit) {
+    if relevant
+        && st.extended
+        && !ensure_trace_slot(&mut st.relevance_events, st.relevance_event_count, st.limit)
+    {
         st.truncated = true;
         st.storage_available = false;
         return Ok(None);
@@ -1239,11 +1199,7 @@ fn check_relevance_depth(svc: &Hp2AnsiTraceServices, depth: i32) -> Result<(), T
     if depth > 0 {
         return Ok(());
     }
-    if svc.check_failed(c"RecordedEvent->DirectCallDepth>0".as_ptr(), 1744) {
-        Err(Threw)
-    } else {
-        Ok(())
-    }
+    if svc.check_failed(c"RecordedEvent->DirectCallDepth>0".as_ptr(), 1744) { Err(Threw) } else { Ok(()) }
 }
 
 // ---- record and tick ----
@@ -1307,11 +1263,7 @@ pub fn rand_range_int(
     max: i32,
 ) -> Result<i32, Threw> {
     let range = max.wrapping_sub(min);
-    let r = if range > 0 {
-        rand_value(svc, st)? % range
-    } else {
-        0
-    };
+    let r = if range > 0 { rand_value(svc, st)? % range } else { 0 };
     Ok(r.wrapping_add(min))
 }
 
@@ -1485,13 +1437,7 @@ pub fn direct_native_scope_begin(
     if !st.enabled || st.flushed {
         return null_mut();
     }
-    let context = push_context(
-        object,
-        function,
-        native.as_ptr(),
-        native_slot,
-        callsite_offset,
-    );
+    let context = push_context(object, function, native.as_ptr(), native_slot, callsite_offset);
     // SAFETY: the new node is current and freed by its matching scope guard.
     unsafe {
         (*context).direct_native_actor = Some(actor);
@@ -1503,11 +1449,7 @@ pub fn direct_native_scope_begin(
 }
 
 /// Oracle `FAppRandTraceOuterScope` constructor. Returns the pushed node or null.
-pub fn outer_scope_begin(
-    st: &TraceState,
-    object: *const c_void,
-    function: *const c_void,
-) -> *mut Context {
+pub fn outer_scope_begin(st: &TraceState, object: *const c_void, function: *const c_void) -> *mut Context {
     if !st.enabled || st.flushed {
         return null_mut();
     }
@@ -1602,12 +1544,10 @@ pub unsafe fn prebegin_scope_begin(
     if !st.enabled || st.flushed || !is_actor_prebegin_play(svc, function) {
         return Ok(null_mut());
     }
-    Ok(
-        match begin_actor_prebegin_trace(svc, st, object, function)? {
-            Some(event) => Box::into_raw(Box::new(PreBeginScope { event })),
-            None => null_mut(),
-        },
-    )
+    Ok(match begin_actor_prebegin_trace(svc, st, object, function)? {
+        Some(event) => Box::into_raw(Box::new(PreBeginScope { event })),
+        None => null_mut(),
+    })
 }
 
 /// Oracle `FAppRandTracePreBeginScope` destructor.
@@ -1669,20 +1609,14 @@ pub unsafe fn prebegin_relevance_scope_begin(
     event.relevance_dispatched = true;
     event.has_relevance_ordinals = true;
     event.relevance_entry_ordinal = entry_ordinal;
-    Box::into_raw(Box::new(PreBeginRelevanceScope {
-        event: active,
-        result,
-    }))
+    Box::into_raw(Box::new(PreBeginRelevanceScope { event: active, result }))
 }
 
 /// Oracle `FAppRandTracePreBeginRelevanceScope` destructor.
 ///
 /// # Safety
 /// `handle` is null or a handle from [`prebegin_relevance_scope_begin`], ended once.
-pub unsafe fn prebegin_relevance_scope_end(
-    st: &mut TraceState,
-    handle: *mut PreBeginRelevanceScope,
-) {
+pub unsafe fn prebegin_relevance_scope_end(st: &mut TraceState, handle: *mut PreBeginRelevanceScope) {
     if handle.is_null() {
         return;
     }
@@ -1694,8 +1628,7 @@ pub unsafe fn prebegin_relevance_scope_end(
     let exit_ordinal = st.call_count;
     let result = scope.result;
     // SAFETY: a non-null result points at the engine's bool return slot.
-    let relevance_result =
-        !result.is_null() && unsafe { read_unaligned(result as *const u32) } != 0;
+    let relevance_result = !result.is_null() && unsafe { read_unaligned(result as *const u32) } != 0;
     let event = &mut st.prebegin_events[scope.event];
     event.relevance_exit_ordinal = exit_ordinal;
     event.relevance_app_rand_consumed = exit_ordinal != event.relevance_entry_ordinal;
@@ -1745,10 +1678,7 @@ pub unsafe fn function_scope_begin(
     if event.is_none() && prebegin_event.is_none() {
         return Ok(null_mut());
     }
-    Ok(Box::into_raw(Box::new(FunctionScope {
-        event,
-        prebegin_event,
-    })))
+    Ok(Box::into_raw(Box::new(FunctionScope { event, prebegin_event })))
 }
 
 /// Oracle `FAppRandTraceFunctionScope` destructor.
@@ -1789,12 +1719,10 @@ pub unsafe fn relevance_scope_begin(
     if !st.enabled || st.flushed || !is_game_info_is_relevant(svc, function) {
         return Ok(null_mut());
     }
-    Ok(
-        match begin_game_info_relevance_trace(svc, st, object, function, stack)? {
-            Some(event) => Box::into_raw(Box::new(RelevanceScope { event })),
-            None => null_mut(),
-        },
-    )
+    Ok(match begin_game_info_relevance_trace(svc, st, object, function, stack)? {
+        Some(event) => Box::into_raw(Box::new(RelevanceScope { event })),
+        None => null_mut(),
+    })
 }
 
 /// Oracle `FAppRandTraceRelevanceScope` destructor.
@@ -1841,29 +1769,19 @@ pub unsafe fn relevance_call_scope_begin(
         capture_kind = 2;
         // Oracle passes the raw Cast<UFunction>(CallerStack.Node) through unguarded;
         // a null node is dereferenced by the services row exactly as the original does.
-        let property = svc.field(
-            cast_fn(svc, svc.node_of(caller)),
-            wide_z("bSuperRelevant").as_ptr(),
-            3,
-        );
+        let property = svc.field(cast_fn(svc, svc.node_of(caller)), wide_z("bSuperRelevant").as_ptr(), 3);
         if !property.is_null() {
             // SAFETY: `locals_of(caller)` is the live frame locals base returned by the
             // services row; `offset_of(property)` is the engine property offset, so the
             // result addresses the `bSuperRelevant` byte inside the frame. Oracle reads it
             // through the same pointer arithmetic.
-            super_relevant =
-                unsafe { svc.locals_of(caller).add(svc.offset_of(property)) } as *const u8;
+            super_relevant = unsafe { svc.locals_of(caller).add(svc.offset_of(property)) } as *const u8;
         }
     } else if depth == 0 && !function.is_null() && name_is(svc, function, "AlwaysKeep") {
         capture_kind = 1;
     }
     st.relevance_events[active].direct_call_depth += 1;
-    Box::into_raw(Box::new(RelevanceCallScope {
-        event: active,
-        result,
-        super_relevant,
-        capture_kind,
-    }))
+    Box::into_raw(Box::new(RelevanceCallScope { event: active, result, super_relevant, capture_kind }))
 }
 
 /// Oracle `FAppRandTraceRelevanceCallScope` destructor.
@@ -1914,8 +1832,7 @@ pub unsafe fn record_relevance_return_debug_info(
     stack: *const c_void,
     line_number: i32,
 ) {
-    if !st.enabled || st.flushed || !is_game_info_is_relevant(svc, cast_fn(svc, svc.node_of(stack)))
-    {
+    if !st.enabled || st.flushed || !is_game_info_is_relevant(svc, cast_fn(svc, svc.node_of(stack))) {
         return;
     }
     if let Some(index) = RELEVANCE_EVENT.get() {
@@ -1933,8 +1850,7 @@ pub unsafe fn record_relevance_return(
     stack: *const c_void,
     result: *const c_void,
 ) {
-    if !st.enabled || st.flushed || !is_game_info_is_relevant(svc, cast_fn(svc, svc.node_of(stack)))
-    {
+    if !st.enabled || st.flushed || !is_game_info_is_relevant(svc, cast_fn(svc, svc.node_of(stack))) {
         return;
     }
     let Some(index) = RELEVANCE_EVENT.get() else {
@@ -1968,9 +1884,7 @@ pub fn phase_scope_begin(st: &mut TraceState, phase: Option<&[u8]>) -> *mut Phas
             if entry.phase == b"fire_init_tables" {
                 has_fire_init = true;
             }
-            if entry.phase == b"pre_render_fglobalrandoms"
-                && entry.load_ordinal == st.startup_load_ordinal
-            {
+            if entry.phase == b"pre_render_fglobalrandoms" && entry.load_ordinal == st.startup_load_ordinal {
                 return null_mut();
             }
         }
@@ -1984,11 +1898,7 @@ pub fn phase_scope_begin(st: &mut TraceState, phase: Option<&[u8]>) -> *mut Phas
         phase: copy_str(phase, PHASE_CAPACITY, b"startup"),
         map_token: copy_str(Some(&st.startup_map_token), MAP_CAPACITY, b""),
         map_url: copy_str(Some(&st.startup_map_url), MAP_URL_CAPACITY, b""),
-        lifecycle_boundary: copy_str(
-            Some(&st.startup_lifecycle_boundary),
-            MAP_URL_CAPACITY,
-            b"map_loaded",
-        ),
+        lifecycle_boundary: copy_str(Some(&st.startup_lifecycle_boundary), MAP_URL_CAPACITY, b"map_loaded"),
         load_ordinal: st.startup_load_ordinal,
         ordinal_before: st.call_count,
         ordinal_after: 0,
@@ -2018,12 +1928,8 @@ mod direct_trace_tests {
 
     #[test]
     fn direct_rng_sample_retains_native_and_outer_consumer_identity() {
-        let mut state = TraceState {
-            enabled: true,
-            limit: 1,
-            samples: vec![Sample::default()],
-            ..TraceState::default()
-        };
+        let mut state =
+            TraceState { enabled: true, limit: 1, samples: vec![Sample::default()], ..TraceState::default() };
         let outer = direct_outer_scope_begin(
             &state,
             std::ptr::null(),
@@ -2082,9 +1988,10 @@ mod rng_trace_metadata_tests {
     /// spelling every code page shares, so the fixture path must be ASCII.
     #[cfg(windows)]
     fn narrow_path(path: &Path) -> Vec<u8> {
-        let text = path.to_str().filter(|text| text.is_ascii()).unwrap_or_else(|| {
-            panic!("the narrow CRT trace path must be ASCII: {}", path.display())
-        });
+        let text = path
+            .to_str()
+            .filter(|text| text.is_ascii())
+            .unwrap_or_else(|| panic!("the narrow CRT trace path must be ASCII: {}", path.display()));
         text.as_bytes().to_vec()
     }
 
@@ -2108,10 +2015,7 @@ mod rng_trace_metadata_tests {
     }
 
     fn unique_path(label: &str) -> PathBuf {
-        std::env::temp_dir().join(format!(
-            "hp2-rng-trace-metadata-{}-{label}.json",
-            std::process::id()
-        ))
+        std::env::temp_dir().join(format!("hp2-rng-trace-metadata-{}-{label}.json", std::process::id()))
     }
 
     fn read_trace(path: &Path) -> Vec<u8> {
@@ -2131,14 +2035,8 @@ mod rng_trace_metadata_tests {
         let trace = read_trace(&path);
         let _ = std::fs::remove_file(&path);
         let trace = String::from_utf8_lossy(&trace);
-        let expected = format!(
-            "\"seed\":1,\"requested_seed\":{},\"start_reason\":\"diagnostic\"",
-            RAND_MAX
-        );
-        assert!(
-            trace.contains(&expected),
-            "diagnostic effective/requested metadata missing: {trace}"
-        );
+        let expected = format!("\"seed\":1,\"requested_seed\":{},\"start_reason\":\"diagnostic\"", RAND_MAX);
+        assert!(trace.contains(&expected), "diagnostic effective/requested metadata missing: {trace}");
     }
 
     #[test]
@@ -2157,14 +2055,8 @@ mod rng_trace_metadata_tests {
         let trace = read_trace(&path);
         let _ = std::fs::remove_file(&path);
         let trace = String::from_utf8_lossy(&trace);
-        assert!(
-            trace.contains("\"seed\":1,\"start_reason\":\"replay\""),
-            "replay metadata missing: {trace}"
-        );
-        assert!(
-            !trace.contains("\"requested_seed\""),
-            "replay retained diagnostic requested seed: {trace}"
-        );
+        assert!(trace.contains("\"seed\":1,\"start_reason\":\"replay\""), "replay metadata missing: {trace}");
+        assert!(!trace.contains("\"requested_seed\""), "replay retained diagnostic requested seed: {trace}");
     }
 }
 
@@ -2203,13 +2095,17 @@ mod extended_trace_tests {
     #[test]
     fn extended_context_and_ordinal_exhaustion_fail_closed() {
         let mut st = TraceState {
-            extended: true, storage_available: true, limit: 4,
-            context_bytes: EXTENDED_CONTEXT_BYTES, ..TraceState::default()
+            extended: true,
+            storage_available: true,
+            limit: 4,
+            context_bytes: EXTENDED_CONTEXT_BYTES,
+            ..TraceState::default()
         };
         record_sample(&mut st, 1, |st, sample| {
             sample.actor = dup(st, Some(b"x"));
             Ok::<_, std::convert::Infallible>(sample.actor.is_some())
-        }).unwrap();
+        })
+        .unwrap();
         assert!(st.truncated);
         assert_eq!((st.count, st.call_count), (0, 1));
         st.truncated = false;

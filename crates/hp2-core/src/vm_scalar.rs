@@ -178,11 +178,7 @@ pub unsafe fn integer_assign(op: u32, a: *mut i32, b: i32, f: f32, result: *mut 
             164 | 166 => a.read().wrapping_sub(1),
             _ => unreachable!("invalid integer assignment native"),
         };
-        let value = if op == 165 || op == 166 {
-            a.read()
-        } else {
-            new
-        };
+        let value = if op == 165 || op == 166 { a.read() } else { new };
         a.write(new);
         result.write(value);
     }

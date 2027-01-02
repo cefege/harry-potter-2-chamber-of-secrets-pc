@@ -20,7 +20,9 @@ unsafe fn publish_count(array: *mut TArrayRaw, count: i32) {
 }
 
 fn bytes_for(count: i32, width: usize) -> RuntimeResult<usize> {
-    if count < 0 { return Err(RuntimeError::new("Invalid TArray count")); }
+    if count < 0 {
+        return Err(RuntimeError::new("Invalid TArray count"));
+    }
     (count as usize).checked_mul(width).ok_or_else(|| RuntimeError::new("TArray allocation overflow"))
 }
 
@@ -43,11 +45,20 @@ pub(crate) unsafe fn destroy_array_with(
         for i in (0..value.num as usize).rev() {
             let slot = unsafe { value.data.cast::<u8>().add(i * width) };
             if let Err(error) = unsafe { destroy(slot) }
-                && first.is_none() { first = Some(error); }
+                && first.is_none()
+            {
+                first = Some(error);
+            }
         }
     }
-    unsafe { libc::free(value.data); set_raw(array, TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }); }
-    match first { Some(error) => Err(error), None => Ok(()) }
+    unsafe {
+        libc::free(value.data);
+        set_raw(array, TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
+    }
+    match first {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 
 /// Appends one raw element with the publication semantics of `FArray::Add`.
@@ -55,10 +66,7 @@ pub(crate) unsafe fn destroy_array_with(
 /// # Safety
 /// `array` is a live TArray. The caller must initialize the new element before
 /// any fallible operation, callback, or destruction can observe its live count.
-pub(crate) unsafe fn append_array_uninitialized(
-    array: *mut TArrayRaw,
-    width: usize,
-) -> RuntimeResult<i32> {
+pub(crate) unsafe fn append_array_uninitialized(array: *mut TArrayRaw, width: usize) -> RuntimeResult<i32> {
     if array.is_null() || width == 0 {
         return Err(RuntimeError::new("Invalid TArray append"));
     }
@@ -69,16 +77,23 @@ pub(crate) unsafe fn append_array_uninitialized(
     let index = value.num;
     let new_count = index.checked_add(1).ok_or_else(|| RuntimeError::new("TArray count overflow"))?;
     if new_count > value.max {
-        let capacity = value.max.max(4).checked_mul(2).ok_or_else(|| RuntimeError::new("TArray capacity overflow"))?;
+        let capacity =
+            value.max.max(4).checked_mul(2).ok_or_else(|| RuntimeError::new("TArray capacity overflow"))?;
         let allocation_size = bytes_for(capacity, width)?;
         let allocation = unsafe { libc::realloc(value.data, allocation_size) };
-        if allocation.is_null() { return Err(RuntimeError::new("Out of memory")); }
+        if allocation.is_null() {
+            return Err(RuntimeError::new("Out of memory"));
+        }
         let mut updated = value;
         updated.data = allocation.cast();
         updated.max = capacity;
-        unsafe { set_raw(array, updated); }
+        unsafe {
+            set_raw(array, updated);
+        }
     }
-    unsafe { publish_count(array, new_count); }
+    unsafe {
+        publish_count(array, new_count);
+    }
     Ok(index)
 }
 /// Empties an initialized array through its element destructor.
@@ -90,7 +105,9 @@ pub(crate) unsafe fn empty_array_with(
     width: usize,
     mut destroy: impl FnMut(*mut u8) -> RuntimeResult<()>,
 ) -> RuntimeResult<()> {
-    if array.is_null() { return Err(RuntimeError::new("Null TArray")); }
+    if array.is_null() {
+        return Err(RuntimeError::new("Null TArray"));
+    }
     let value = unsafe { raw(array) };
     if value.num < 0 || (value.num > 0 && value.data.is_null()) {
         return Err(RuntimeError::new("Invalid TArray storage"));
@@ -99,11 +116,23 @@ pub(crate) unsafe fn empty_array_with(
     for index in (0..value.num as usize).rev() {
         let element = unsafe { value.data.cast::<u8>().add(index * width) };
         if let Err(error) = destroy(element)
-            && first.is_none() { first = Some(error); }
+            && first.is_none()
+        {
+            first = Some(error);
+        }
     }
-    if !value.data.is_null() { unsafe { libc::free(value.data); } }
-    unsafe { set_raw(array, TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }); }
-    match first { Some(error) => Err(error), None => Ok(()) }
+    if !value.data.is_null() {
+        unsafe {
+            libc::free(value.data);
+        }
+    }
+    unsafe {
+        set_raw(array, TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
+    }
+    match first {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 
 /// Appends UTF-8 text as one directly allocated UTF-32 FString array element.
@@ -115,22 +144,36 @@ pub(crate) unsafe fn append_string_utf8(array: *mut TArrayRaw, text: &str) -> Ru
         return Err(RuntimeError::new("Invalid FString array storage"));
     }
     let next = old.num.checked_add(1).ok_or_else(|| RuntimeError::new("FString array count overflow"))?;
-    let char_count = i32::try_from(text.chars().count()).map_err(|_| RuntimeError::new("FString is too long"))?;
+    let char_count =
+        i32::try_from(text.chars().count()).map_err(|_| RuntimeError::new("FString is too long"))?;
     let char_bytes = bytes_for(char_count, std::mem::size_of::<u32>())?;
-    let chars = if char_bytes == 0 { ptr::null_mut() } else {
+    let chars = if char_bytes == 0 {
+        ptr::null_mut()
+    } else {
         let p = unsafe { libc::malloc(char_bytes) }.cast::<u32>();
-        if p.is_null() { return Err(RuntimeError::new("Out of memory")); }
-        for (index, scalar) in text.chars().enumerate() { unsafe { p.add(index).write(scalar as u32); } }
+        if p.is_null() {
+            return Err(RuntimeError::new("Out of memory"));
+        }
+        for (index, scalar) in text.chars().enumerate() {
+            unsafe {
+                p.add(index).write(scalar as u32);
+            }
+        }
         p
     };
     let reserve = unsafe {
         crate::array_storage::reserve_owned(
-            ptr::addr_of_mut!((*array).data), ptr::addr_of_mut!((*array).num),
-            ptr::addr_of_mut!((*array).max), next, std::mem::size_of::<TArrayRaw>() as i32,
+            ptr::addr_of_mut!((*array).data),
+            ptr::addr_of_mut!((*array).num),
+            ptr::addr_of_mut!((*array).max),
+            next,
+            std::mem::size_of::<TArrayRaw>() as i32,
         )
     };
     if reserve.is_err() {
-        unsafe { libc::free(chars.cast::<c_void>()); }
+        unsafe {
+            libc::free(chars.cast::<c_void>());
+        }
         return Err(RuntimeError::new("Unable to grow FString array"));
     }
     let grown = unsafe { ptr::addr_of!((*array).data).read_unaligned().cast::<TArrayRaw>() };
@@ -159,7 +202,9 @@ pub(crate) unsafe fn serialize_owned_fstring(
         let mut text = Vec::new();
         archive.serialize_fstring(&mut text)?;
         text.push(0);
-        unsafe { access.assign_fstring(array, &text)?; }
+        unsafe {
+            access.assign_fstring(array, &text)?;
+        }
     } else if archive.is_saving() {
         if value.num == 0 {
             let mut count = 0;
@@ -207,7 +252,9 @@ pub(crate) unsafe fn serialize_owned_fstring_array(
     if archive.is_loading() {
         let previous = old.data.cast::<TArrayRaw>();
         for index in (0..old.num as usize).rev() {
-            unsafe { destroy_owned_fstring(previous.add(index))?; }
+            unsafe {
+                destroy_owned_fstring(previous.add(index))?;
+            }
         }
         let slots = unsafe { array_slots(array) };
         unsafe { crate::array_storage::release(slots, crate::array_storage::system_allocator()) }
@@ -224,12 +271,16 @@ pub(crate) unsafe fn serialize_owned_fstring_array(
                 )
             };
             if result.is_err() {
-                unsafe { set_raw(array, TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }); }
+                unsafe {
+                    set_raw(array, TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
+                }
                 return Err(RuntimeError::new("Unable to allocate FString array"));
             }
             let fresh = unsafe { raw(array) }.data.cast::<TArrayRaw>();
             for index in 0..count as usize {
-                unsafe { fresh.add(index).write_unaligned(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }); }
+                unsafe {
+                    fresh.add(index).write_unaligned(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
+                }
             }
         }
     }
@@ -239,7 +290,9 @@ pub(crate) unsafe fn serialize_owned_fstring_array(
         if data.is_null() {
             return Err(RuntimeError::new("Null FString array storage"));
         }
-        unsafe { serialize_owned_fstring(access, archive, data.add(index))?; }
+        unsafe {
+            serialize_owned_fstring(access, archive, data.add(index))?;
+        }
     }
     Ok(())
 }
@@ -257,15 +310,23 @@ pub(crate) unsafe fn destroy_owned_fstring_array(array: *mut TArrayRaw) -> Runti
     let mut first_error = None;
     for index in (0..value.num as usize).rev() {
         if let Err(error) = unsafe { destroy_owned_fstring(items.add(index)) }
-            && first_error.is_none() { first_error = Some(error); }
+            && first_error.is_none()
+        {
+            first_error = Some(error);
+        }
     }
-    if let Err(error) = unsafe {
-        crate::array_storage::release(array_slots(array), crate::array_storage::system_allocator())
-    } {
-        if first_error.is_none() { first_error = Some(RuntimeError::new("Unable to release FString array")); }
+    if let Err(error) =
+        unsafe { crate::array_storage::release(array_slots(array), crate::array_storage::system_allocator()) }
+    {
+        if first_error.is_none() {
+            first_error = Some(RuntimeError::new("Unable to release FString array"));
+        }
         let _ = error;
     }
-    match first_error { Some(error) => Err(error), None => Ok(()) }
+    match first_error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 
 unsafe fn array_slots(array: *mut TArrayRaw) -> crate::array_storage::Hp2ArraySlots {
@@ -279,24 +340,47 @@ unsafe fn array_slots(array: *mut TArrayRaw) -> crate::array_storage::Hp2ArraySl
 /// Serializes the mapped FName entries in a Core-owned name array.
 /// # Safety
 /// `array` is a live `TArray<FName>` and every live slot is initialized.
-pub(crate) unsafe fn serialize_names(archive: &ObjectArchive<'_>, array: *mut TArrayRaw) -> RuntimeResult<()> {
+pub(crate) unsafe fn serialize_names(
+    archive: &ObjectArchive<'_>,
+    array: *mut TArrayRaw,
+) -> RuntimeResult<()> {
     let old = unsafe { raw(array) };
     let mut count = old.num;
     archive.serialize_compact_index(&mut count)?;
-    if count < 0 { return Err(RuntimeError::new("Invalid enum name count")); }
+    if count < 0 {
+        return Err(RuntimeError::new("Invalid enum name count"));
+    }
     let data = if archive.is_loading() {
         let size = bytes_for(count, std::mem::size_of::<FName>())?;
         let p = if size == 0 { ptr::null_mut() } else { unsafe { libc::calloc(1, size) } };
-        if size != 0 && p.is_null() { return Err(RuntimeError::new("Out of memory")); }
-        if !old.data.is_null() { unsafe { libc::free(old.data); } }
-        unsafe { set_raw(array, TArrayRaw { data: p, num: 0, max: count }); }
+        if size != 0 && p.is_null() {
+            return Err(RuntimeError::new("Out of memory"));
+        }
+        if !old.data.is_null() {
+            unsafe {
+                libc::free(old.data);
+            }
+        }
+        unsafe {
+            set_raw(array, TArrayRaw { data: p, num: 0, max: count });
+        }
         p.cast::<FName>()
-    } else { old.data.cast::<FName>() };
-    if count > 0 && data.is_null() { return Err(RuntimeError::new("Null enum names")); }
+    } else {
+        old.data.cast::<FName>()
+    };
+    if count > 0 && data.is_null() {
+        return Err(RuntimeError::new("Null enum names"));
+    }
     for index in 0..count as usize {
         let slot = unsafe { data.add(index) };
-        if archive.is_loading() { unsafe { publish_count(array, index as i32 + 1); } }
-        unsafe { archive.serialize_name_slot(ptr::addr_of_mut!((*slot).index))?; }
+        if archive.is_loading() {
+            unsafe {
+                publish_count(array, index as i32 + 1);
+            }
+        }
+        unsafe {
+            archive.serialize_name_slot(ptr::addr_of_mut!((*slot).index))?;
+        }
     }
     Ok(())
 }
@@ -323,10 +407,15 @@ pub(crate) unsafe fn object_to_index(
     map: *mut crate::core_records::PackageMapRecord,
     object: *mut hp2_abi::engine::generated::UObject,
 ) -> RuntimeResult<i32> {
-    if map.is_null() || object.is_null() { return Ok(-1); }
-    let linker = unsafe { ptr::addr_of!((*object)._linker).read().cast::<hp2_abi::engine::generated::UObject>() };
+    if map.is_null() || object.is_null() {
+        return Ok(-1);
+    }
+    let linker =
+        unsafe { ptr::addr_of!((*object)._linker).read().cast::<hp2_abi::engine::generated::UObject>() };
     let local_index = unsafe { ptr::addr_of!((*object)._linker_index).read() };
-    if linker.is_null() || local_index == -1 { return Ok(-1); }
+    if linker.is_null() || local_index == -1 {
+        return Ok(-1);
+    }
     let linker_map = unsafe { ptr::addr_of!((*map).linker_map).read_unaligned() };
     let pairs = unsafe { ptr::addr_of!(linker_map.pairs).read_unaligned() };
     if pairs.num < 0 || (pairs.num > 0 && pairs.data.is_null()) {
@@ -338,14 +427,19 @@ pub(crate) unsafe fn object_to_index(
         (unsafe { ptr::addr_of!((*pair).key).read_unaligned() } == linker)
             .then(|| unsafe { ptr::addr_of!((*pair).value).read_unaligned() })
     });
-    let Some(package_index) = package_index else { return Ok(-1); };
+    let Some(package_index) = package_index else {
+        return Ok(-1);
+    };
     let list = unsafe { ptr::addr_of!((*map).list).read_unaligned() };
     if package_index < 0 || package_index >= list.num || list.data.is_null() {
         return Err(RuntimeError::new("PackageMap linker index is outside List"));
     }
-    let info = unsafe { list.data.cast::<hp2_abi::engine::generated::FPackageInfo>().add(package_index as usize) };
+    let info =
+        unsafe { list.data.cast::<hp2_abi::engine::generated::FPackageInfo>().add(package_index as usize) };
     let object_count = unsafe { ptr::addr_of!((*info).object_count).read_unaligned() };
-    if local_index >= object_count { return Ok(-1); }
+    if local_index >= object_count {
+        return Ok(-1);
+    }
     let object_base = unsafe { ptr::addr_of!((*info).object_base).read_unaligned() };
     Ok(object_base.wrapping_add(local_index))
 }
@@ -370,20 +464,41 @@ unsafe fn serialize_package_list(archive: &ObjectArchive<'_>, list: *mut TArrayR
     let old = unsafe { raw(list) };
     let mut count = old.num;
     archive.serialize_compact_index(&mut count)?;
-    if count < 0 { return Err(RuntimeError::new("Invalid PackageMap List count")); }
+    if count < 0 {
+        return Err(RuntimeError::new("Invalid PackageMap List count"));
+    }
     let entries = if archive.is_loading() {
-        if old.num < 0 || (old.num > 0 && old.data.is_null()) { return Err(RuntimeError::new("Invalid PackageMap List storage")); }
+        if old.num < 0 || (old.num > 0 && old.data.is_null()) {
+            return Err(RuntimeError::new("Invalid PackageMap List storage"));
+        }
         let bytes = bytes_for(count, std::mem::size_of::<hp2_abi::engine::generated::FPackageInfo>())?;
         let data = if bytes == 0 { ptr::null_mut() } else { unsafe { libc::calloc(1, bytes) } };
-        if bytes != 0 && data.is_null() { return Err(RuntimeError::new("Out of memory")); }
+        if bytes != 0 && data.is_null() {
+            return Err(RuntimeError::new("Out of memory"));
+        }
         let previous = old.data.cast::<hp2_abi::engine::generated::FPackageInfo>();
-        for index in 0..old.num as usize { unsafe { release_fstring(ptr::addr_of_mut!((*previous.add(index)).url)); } }
-        unsafe { libc::free(old.data); set_raw(list, TArrayRaw { data, num: 0, max: count }); }
+        for index in 0..old.num as usize {
+            unsafe {
+                release_fstring(ptr::addr_of_mut!((*previous.add(index)).url));
+            }
+        }
+        unsafe {
+            libc::free(old.data);
+            set_raw(list, TArrayRaw { data, num: 0, max: count });
+        }
         data.cast::<hp2_abi::engine::generated::FPackageInfo>()
-    } else { old.data.cast::<hp2_abi::engine::generated::FPackageInfo>() };
-    if count > 0 && entries.is_null() { return Err(RuntimeError::new("Null PackageMap List")); }
+    } else {
+        old.data.cast::<hp2_abi::engine::generated::FPackageInfo>()
+    };
+    if count > 0 && entries.is_null() {
+        return Err(RuntimeError::new("Null PackageMap List"));
+    }
     for index in 0..count as usize {
-        if archive.is_loading() { unsafe { publish_count(list, index as i32 + 1); } }
+        if archive.is_loading() {
+            unsafe {
+                publish_count(list, index as i32 + 1);
+            }
+        }
         let entry = unsafe { entries.add(index) };
         unsafe {
             archive.serialize_object_slot(ptr::addr_of_mut!((*entry).parent).cast())?;
@@ -395,17 +510,30 @@ unsafe fn serialize_package_list(archive: &ObjectArchive<'_>, list: *mut TArrayR
 
 unsafe fn release_fstring(array: *mut TArrayRaw) {
     let value = unsafe { raw(array) };
-    unsafe { libc::free(value.data); set_raw(array, TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }); }
+    unsafe {
+        libc::free(value.data);
+        set_raw(array, TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
+    }
 }
 
-unsafe fn serialize_pointer_int_map(archive: &ObjectArchive<'_>, map: *mut crate::core_records::MapStorageRaw) -> RuntimeResult<()> {
+unsafe fn serialize_pointer_int_map(
+    archive: &ObjectArchive<'_>,
+    map: *mut crate::core_records::MapStorageRaw,
+) -> RuntimeResult<()> {
     let pairs = unsafe { ptr::addr_of_mut!((*map).pairs) };
-    let (data, count) = unsafe { serialize_pair_count(archive, pairs, std::mem::size_of::<ObjectIntPair>())? };
+    let (data, count) =
+        unsafe { serialize_pair_count(archive, pairs, std::mem::size_of::<ObjectIntPair>())? };
     let data = data.cast::<ObjectIntPair>();
-    if count > 0 && data.is_null() { return Err(RuntimeError::new("Null LinkerMap pairs")); }
+    if count > 0 && data.is_null() {
+        return Err(RuntimeError::new("Null LinkerMap pairs"));
+    }
     for index in 0..count as usize {
         let pair = unsafe { data.add(index) };
-        if archive.is_loading() { unsafe { publish_count(pairs, index as i32 + 1); } }
+        if archive.is_loading() {
+            unsafe {
+                publish_count(pairs, index as i32 + 1);
+            }
+        }
         unsafe {
             archive.serialize_object_slot(ptr::addr_of_mut!((*pair).key).cast())?;
             let mut value = ptr::addr_of!((*pair).value).read_unaligned();
@@ -413,22 +541,42 @@ unsafe fn serialize_pointer_int_map(archive: &ObjectArchive<'_>, map: *mut crate
             ptr::addr_of_mut!((*pair).value).write_unaligned(value);
         }
     }
-    if archive.is_loading() { unsafe { rehash_map(map, data.cast(), count, std::mem::size_of::<ObjectIntPair>())?; } }
+    if archive.is_loading() {
+        unsafe {
+            rehash_map(map, data.cast(), count, std::mem::size_of::<ObjectIntPair>())?;
+        }
+    }
     Ok(())
 }
 
-unsafe fn serialize_pointer_cache_map(archive: &ObjectArchive<'_>, map: *mut crate::core_records::MapStorageRaw) -> RuntimeResult<()> {
+unsafe fn serialize_pointer_cache_map(
+    archive: &ObjectArchive<'_>,
+    map: *mut crate::core_records::MapStorageRaw,
+) -> RuntimeResult<()> {
     let pairs = unsafe { ptr::addr_of_mut!((*map).pairs) };
-    let (data, count) = unsafe { serialize_pair_count(archive, pairs, std::mem::size_of::<ObjectCachePair>())? };
+    let (data, count) =
+        unsafe { serialize_pair_count(archive, pairs, std::mem::size_of::<ObjectCachePair>())? };
     let data = data.cast::<ObjectCachePair>();
-    if count > 0 && data.is_null() { return Err(RuntimeError::new("Null ClassFieldIndices pairs")); }
+    if count > 0 && data.is_null() {
+        return Err(RuntimeError::new("Null ClassFieldIndices pairs"));
+    }
     for index in 0..count as usize {
         let pair = unsafe { data.add(index) };
-        if archive.is_loading() { unsafe { publish_count(pairs, index as i32 + 1); } }
+        if archive.is_loading() {
+            unsafe {
+                publish_count(pairs, index as i32 + 1);
+            }
+        }
         // FClassNetCache* has an intentionally empty native archive operator.
-        unsafe { archive.serialize_object_slot(ptr::addr_of_mut!((*pair).key).cast())?; }
+        unsafe {
+            archive.serialize_object_slot(ptr::addr_of_mut!((*pair).key).cast())?;
+        }
     }
-    if archive.is_loading() { unsafe { rehash_map(map, data.cast(), count, std::mem::size_of::<ObjectCachePair>())?; } }
+    if archive.is_loading() {
+        unsafe {
+            rehash_map(map, data.cast(), count, std::mem::size_of::<ObjectCachePair>())?;
+        }
+    }
     Ok(())
 }
 
@@ -440,15 +588,24 @@ unsafe fn serialize_pair_count(
     let old = unsafe { raw(pairs) };
     let mut count = old.num;
     archive.serialize_compact_index(&mut count)?;
-    if count < 0 { return Err(RuntimeError::new("Invalid TMap pair count")); }
+    if count < 0 {
+        return Err(RuntimeError::new("Invalid TMap pair count"));
+    }
     if archive.is_loading() {
         let bytes = bytes_for(count, width)?;
         let data = if bytes == 0 { ptr::null_mut() } else { unsafe { libc::calloc(1, bytes) } };
-        if bytes != 0 && data.is_null() { return Err(RuntimeError::new("Out of memory")); }
-        unsafe { libc::free(old.data); set_raw(pairs, TArrayRaw { data, num: 0, max: count }); }
+        if bytes != 0 && data.is_null() {
+            return Err(RuntimeError::new("Out of memory"));
+        }
+        unsafe {
+            libc::free(old.data);
+            set_raw(pairs, TArrayRaw { data, num: 0, max: count });
+        }
         Ok((data, count))
     } else {
-        if count > 0 && old.data.is_null() { return Err(RuntimeError::new("Null TMap pairs")); }
+        if count > 0 && old.data.is_null() {
+            return Err(RuntimeError::new("Null TMap pairs"));
+        }
         Ok((old.data, count))
     }
 }
@@ -516,7 +673,9 @@ pub(crate) unsafe fn append_package_linker(
 pub(crate) unsafe fn empty_package_linker_map(
     map: *mut crate::core_records::PackageMapRecord,
 ) -> RuntimeResult<()> {
-    if map.is_null() { return Err(RuntimeError::new("Null package map")); }
+    if map.is_null() {
+        return Err(RuntimeError::new("Null package map"));
+    }
     let storage = unsafe { ptr::addr_of_mut!((*map).linker_map) };
     let pairs = unsafe { ptr::addr_of_mut!((*storage).pairs) };
     let header = unsafe { pairs.read_unaligned() };
@@ -528,7 +687,6 @@ pub(crate) unsafe fn empty_package_linker_map(
         rehash_map(storage, header.data.cast(), 0, std::mem::size_of::<ObjectIntPair>())
     }
 }
-
 
 unsafe fn rehash_map(
     map: *mut crate::core_records::MapStorageRaw,
@@ -544,26 +702,37 @@ unsafe fn rehash_map(
     let old_hash = unsafe { hash_slot.read_unaligned() };
     let fresh = unsafe {
         crate::map_storage::rehash_with(
-            old_hash, hash_count,
+            old_hash,
+            hash_count,
             |slots| {
                 let bytes = bytes_for(slots, std::mem::size_of::<i32>())?;
                 let result = { libc::malloc(bytes) }.cast::<i32>();
                 if result.is_null() { Err(RuntimeError::new("Out of memory")) } else { Ok(result) }
             },
-            |old| { { libc::free(old.cast()); } Ok(()) },
+            |old| {
+                {
+                    libc::free(old.cast());
+                }
+                Ok(())
+            },
             || Ok(count),
             |index| {
                 let pair = { pairs.add(index as usize * pair_width) };
-                let key = { ptr::read_unaligned(pair.add(8).cast::<*mut hp2_abi::engine::generated::UObject>()) };
+                let key =
+                    { ptr::read_unaligned(pair.add(8).cast::<*mut hp2_abi::engine::generated::UObject>()) };
                 Ok(if key.is_null() { 0 } else { ptr::addr_of!((*key).index).read_unaligned() })
             },
             |index, next| {
                 let pair = { pairs.add(index as usize * pair_width) };
-                { pair.cast::<i32>().write_unaligned(next); }
+                {
+                    pair.cast::<i32>().write_unaligned(next);
+                }
                 Ok(())
             },
         )?
     };
-    unsafe { hash_slot.write_unaligned(fresh); }
+    unsafe {
+        hash_slot.write_unaligned(fresh);
+    }
     Ok(())
 }

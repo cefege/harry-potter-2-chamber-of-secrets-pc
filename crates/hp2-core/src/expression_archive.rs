@@ -104,19 +104,28 @@ fn status(code: i32) -> Result {
 
 pub(crate) trait ExpressionOps {
     type Error;
-    unsafe fn transfer(&self, code: *mut i32, kind: Hp2ExprOperand) -> std::result::Result<bool, Self::Error>;
+    unsafe fn transfer(&self, code: *mut i32, kind: Hp2ExprOperand)
+    -> std::result::Result<bool, Self::Error>;
     unsafe fn read_script(&self, offset: i32, width: i32) -> std::result::Result<u32, Self::Error>;
     fn version(&self) -> i32;
     fn tell(&self) -> std::result::Result<i32, Self::Error>;
     fn seek(&self, position: i32) -> std::result::Result<(), Self::Error>;
     fn teleporter(&self) -> std::result::Result<bool, Self::Error>;
-    fn scope<F: FnMut() -> std::result::Result<u8, Self::Error>>(&self, body: F) -> std::result::Result<u8, Self::Error>;
-    fn expression_entry(&self, _offset: i32, _token: u8) -> std::result::Result<(), Self::Error> { Ok(()) }
+    fn scope<F: FnMut() -> std::result::Result<u8, Self::Error>>(
+        &self,
+        body: F,
+    ) -> std::result::Result<u8, Self::Error>;
+    fn expression_entry(&self, _offset: i32, _token: u8) -> std::result::Result<(), Self::Error> {
+        Ok(())
+    }
     /// Only the optional token/version probe may use initialized storage after
     /// the logical script end; ordinary expression operands remain bounded.
     fn debug_lookahead<F: FnOnce() -> std::result::Result<i32, Self::Error>>(
-        &self, body: F,
-    ) -> std::result::Result<i32, Self::Error> { body() }
+        &self,
+        body: F,
+    ) -> std::result::Result<i32, Self::Error> {
+        body()
+    }
     fn check_alignment(&self, code: i32) -> std::result::Result<(), Self::Error>;
     fn bad_token(&self, token: u8) -> std::result::Result<(), Self::Error>;
 }
@@ -139,13 +148,17 @@ impl ExpressionOps for LegacyExpressionOps<'_> {
         status(unsafe { (self.services.read_script)(self.object, offset, width, &mut value) })?;
         Ok(value)
     }
-    fn version(&self) -> i32 { unsafe { (self.services.version)(self.archive) } }
+    fn version(&self) -> i32 {
+        unsafe { (self.services.version)(self.archive) }
+    }
     fn tell(&self) -> Result<i32> {
         let mut value = 0;
         status(unsafe { (self.services.tell)(self.archive, &mut value) })?;
         Ok(value)
     }
-    fn seek(&self, position: i32) -> Result { status(unsafe { (self.services.seek)(self.archive, position) }) }
+    fn seek(&self, position: i32) -> Result {
+        status(unsafe { (self.services.seek)(self.archive, position) })
+    }
     fn teleporter(&self) -> Result<bool> {
         let mut name = std::ptr::null();
         let mut width = 0;
@@ -153,8 +166,11 @@ impl ExpressionOps for LegacyExpressionOps<'_> {
         // Consume native GetFullName storage before another native callback.
         let equal = |expected: &[u8]| unsafe {
             expected.iter().copied().chain(std::iter::once(0)).enumerate().all(|(i, byte)| {
-                let value = if width == 2 { name.cast::<u16>().add(i).read_unaligned() as u32 }
-                    else { name.cast::<u32>().add(i).read_unaligned() };
+                let value = if width == 2 {
+                    name.cast::<u16>().add(i).read_unaligned() as u32
+                } else {
+                    name.cast::<u32>().add(i).read_unaligned()
+                };
                 value == u32::from(byte)
             })
         };
@@ -163,7 +179,12 @@ impl ExpressionOps for LegacyExpressionOps<'_> {
     fn scope<F: FnMut() -> Result<u8>>(&self, mut body: F) -> Result<u8> {
         unsafe extern "C" fn invoke<F: FnMut() -> Result<u8>>(user: Object, token: *mut u8) -> i32 {
             match unsafe { (&mut *user.cast::<F>())() } {
-                Ok(value) => { unsafe { token.write(value); } 0 }
+                Ok(value) => {
+                    unsafe {
+                        token.write(value);
+                    }
+                    0
+                }
                 Err(error) => error,
             }
         }
@@ -171,8 +192,12 @@ impl ExpressionOps for LegacyExpressionOps<'_> {
         status(unsafe { (self.services.scope)(invoke::<F>, (&mut body as *mut F).cast(), &mut token) })?;
         Ok(token)
     }
-    fn check_alignment(&self, code: i32) -> Result { status(unsafe { (self.services.check_alignment)(code) }) }
-    fn bad_token(&self, token: u8) -> Result { status(unsafe { (self.services.bad_token)(token) }) }
+    fn check_alignment(&self, code: i32) -> Result {
+        status(unsafe { (self.services.check_alignment)(code) })
+    }
+    fn bad_token(&self, token: u8) -> Result {
+        status(unsafe { (self.services.bad_token)(token) })
+    }
 }
 
 struct Walk<'a, O: ExpressionOps> {
@@ -223,7 +248,9 @@ impl<O: ExpressionOps> Walk<'_, O> {
         })?;
         if version == 100 {
             // This is a real expression, not speculative storage access.
-            unsafe { self.expression()?; }
+            unsafe {
+                self.expression()?;
+            }
         }
         Ok(())
     }
@@ -231,7 +258,9 @@ impl<O: ExpressionOps> Walk<'_, O> {
     unsafe fn expression(&self) -> std::result::Result<u8, O::Error> {
         self.ops.scope(|| {
             let mut token = 0;
-            unsafe { self.expression_body(&mut token)?; }
+            unsafe {
+                self.expression_body(&mut token)?;
+            }
             Ok(token)
         })
     }
@@ -281,8 +310,8 @@ impl<O: ExpressionOps> Walk<'_, O> {
                     BOOL_VARIABLE if self.runtime_operands => {
                         self.expression()?;
                     }
-                    BOOL_VARIABLE | NOTHING | END_FUNCTION_PARMS | INT_ZERO | INT_ONE | TRUE
-                    | FALSE | NO_OBJECT | SELF | ITERATOR_POP | STOP | ITERATOR_NEXT => {}
+                    BOOL_VARIABLE | NOTHING | END_FUNCTION_PARMS | INT_ZERO | INT_ONE | TRUE | FALSE
+                    | NO_OBJECT | SELF | ITERATOR_POP | STOP | ITERATOR_NEXT => {}
                     EAT_STRING | RETURN | GOTO_LABEL | DYN_ARRAY_COUNT => {
                         self.expression()?;
                     }
@@ -404,7 +433,10 @@ pub unsafe fn serialize(
 
 /// # Safety
 /// Cursor and operand storage remain live through recursive owner operations.
-pub(crate) unsafe fn serialize_with<O: ExpressionOps>(code: *mut i32, ops: &O) -> std::result::Result<u8, O::Error> {
+pub(crate) unsafe fn serialize_with<O: ExpressionOps>(
+    code: *mut i32,
+    ops: &O,
+) -> std::result::Result<u8, O::Error> {
     unsafe { Walk { code, ops, runtime_operands: false }.expression() }
 }
 
@@ -413,7 +445,10 @@ pub(crate) unsafe fn serialize_with<O: ExpressionOps>(code: *mut i32, ops: &O) -
 ///
 /// # Safety
 /// The adapter bounds live script operands and owns the local writable cursor.
-pub(crate) unsafe fn scan_runtime_with<O: ExpressionOps>(code: *mut i32, ops: &O) -> std::result::Result<u8, O::Error> {
+pub(crate) unsafe fn scan_runtime_with<O: ExpressionOps>(
+    code: *mut i32,
+    ops: &O,
+) -> std::result::Result<u8, O::Error> {
     unsafe { Walk { code, ops, runtime_operands: true }.expression() }
 }
 
@@ -434,11 +469,17 @@ mod tests {
         unsafe fn transfer(&self, code: *mut i32, kind: Hp2ExprOperand) -> Result<bool, Self::Error> {
             use Hp2ExprOperand::*;
             let start = unsafe { code.read() } as usize;
-            let width = match kind { ExprByte => 1, ExprWord => 2, _ => 4 };
+            let width = match kind {
+                ExprByte => 1,
+                ExprWord => 2,
+                _ => 4,
+            };
             let bytes = self.bytes.get(start..start + width).ok_or("bounds")?;
             self.transfers.borrow_mut().push(kind);
             let end = (start + width) as i32;
-            unsafe { code.write(end); }
+            unsafe {
+                code.write(end);
+            }
             self.position.set(end);
             Ok(kind == ExprName && bytes == [0, 0, 0, 0])
         }
@@ -449,18 +490,34 @@ mod tests {
             value[..bytes.len()].copy_from_slice(bytes);
             Ok(u32::from_ne_bytes(value))
         }
-        fn version(&self) -> i32 { i32::MAX }
-        fn tell(&self) -> Result<i32, Self::Error> { Ok(self.position.get()) }
-        fn seek(&self, position: i32) -> Result<(), Self::Error> { self.position.set(position); Ok(()) }
-        fn teleporter(&self) -> Result<bool, Self::Error> { Ok(true) }
-        fn scope<F: FnMut() -> Result<u8, Self::Error>>(&self, mut body: F) -> Result<u8, Self::Error> { body() }
-        fn debug_lookahead<F: FnOnce() -> Result<i32, Self::Error>>(&self, body: F) -> Result<i32, Self::Error> {
+        fn version(&self) -> i32 {
+            i32::MAX
+        }
+        fn tell(&self) -> Result<i32, Self::Error> {
+            Ok(self.position.get())
+        }
+        fn seek(&self, position: i32) -> Result<(), Self::Error> {
+            self.position.set(position);
+            Ok(())
+        }
+        fn teleporter(&self) -> Result<bool, Self::Error> {
+            Ok(true)
+        }
+        fn scope<F: FnMut() -> Result<u8, Self::Error>>(&self, mut body: F) -> Result<u8, Self::Error> {
+            body()
+        }
+        fn debug_lookahead<F: FnOnce() -> Result<i32, Self::Error>>(
+            &self,
+            body: F,
+        ) -> Result<i32, Self::Error> {
             if self.position.get() as usize == self.bytes.len() { Ok(-1) } else { body() }
         }
         fn check_alignment(&self, code: i32) -> Result<(), Self::Error> {
             if code & 3 == 0 { Ok(()) } else { Err("alignment") }
         }
-        fn bad_token(&self, _: u8) -> Result<(), Self::Error> { Err("token") }
+        fn bad_token(&self, _: u8) -> Result<(), Self::Error> {
+            Err("token")
+        }
     }
 
     fn scan(bytes: &[u8]) -> (Result<u8, &'static str>, i32, Vec<Hp2ExprOperand>) {
@@ -475,17 +532,47 @@ mod tests {
         use Hp2ExprOperand::*;
         for context in [CONTEXT, CLASS_CONTEXT] {
             let bytes = [
-                context, EXTENDED_NATIVE, 0x82, BOOL_VARIABLE, INSTANCE_VARIABLE, 1, 2, 3, 4,
-                END_FUNCTION_PARMS, 7, 0, 8, OBJECT_CONST, 5, 6, 7, 8, TRUE,
+                context,
+                EXTENDED_NATIVE,
+                0x82,
+                BOOL_VARIABLE,
+                INSTANCE_VARIABLE,
+                1,
+                2,
+                3,
+                4,
+                END_FUNCTION_PARMS,
+                7,
+                0,
+                8,
+                OBJECT_CONST,
+                5,
+                6,
+                7,
+                8,
+                TRUE,
             ];
             let (result, end, transfers) = scan(&bytes);
             assert_eq!(result, Ok(context));
             assert_eq!(end, 18);
             assert_eq!(bytes[end as usize], TRUE);
-            assert_eq!(transfers, [
-                ExprByte, ExprByte, ExprByte, ExprByte, ExprByte, ExprProperty, ExprByte,
-                ExprByte, ExprWord, ExprByte, ExprByte, ExprObject,
-            ]);
+            assert_eq!(
+                transfers,
+                [
+                    ExprByte,
+                    ExprByte,
+                    ExprByte,
+                    ExprByte,
+                    ExprByte,
+                    ExprProperty,
+                    ExprByte,
+                    ExprByte,
+                    ExprWord,
+                    ExprByte,
+                    ExprByte,
+                    ExprObject,
+                ]
+            );
             for len in 0..18 {
                 assert_eq!(scan(&bytes[..len]).0, Err("bounds"), "context {context:#x}, length {len}");
             }
@@ -495,8 +582,30 @@ mod tests {
     #[test]
     fn runtime_native_debug_boundary_and_truncation() {
         let bytes = [
-            130, BOOL_VARIABLE, LOCAL_VARIABLE, 1, 2, 3, 4, END_FUNCTION_PARMS,
-            DEBUG_INFO, 100, 0, 0, 0, 7, 0, 0, 0, 9, 0, 0, 0, b'x', 0, FALSE,
+            130,
+            BOOL_VARIABLE,
+            LOCAL_VARIABLE,
+            1,
+            2,
+            3,
+            4,
+            END_FUNCTION_PARMS,
+            DEBUG_INFO,
+            100,
+            0,
+            0,
+            0,
+            7,
+            0,
+            0,
+            0,
+            9,
+            0,
+            0,
+            0,
+            b'x',
+            0,
+            FALSE,
         ];
         let (result, end, _) = scan(&bytes);
         assert_eq!(result, Ok(130));

@@ -6,9 +6,7 @@ use crate::{
     class_lifecycle,
     vm_registry::Hp2VmNativeHandler,
 };
-use hp2_abi::engine::generated::{
-    TArrayRaw, UClass, UField, UFunction, UObject, UProperty, UState, UStruct,
-};
+use hp2_abi::engine::generated::{TArrayRaw, UClass, UField, UFunction, UObject, UProperty, UState, UStruct};
 use std::{ffi::c_void, ptr};
 
 type Object = *mut c_void;
@@ -133,7 +131,12 @@ pub unsafe trait MetadataOps {
     /// # Safety
     /// `object` must be a live metadata object of `kind` (or a subclass) and `archive` a live
     /// `FArchive`.
-    unsafe fn super_serialize(&self, object: Object, archive: Object, kind: Hp2MetadataKind) -> Result<(), Self::Error>;
+    unsafe fn super_serialize(
+        &self,
+        object: Object,
+        archive: Object,
+        kind: Hp2MetadataKind,
+    ) -> Result<(), Self::Error>;
     /// Direct owners may serialize the source-ordered base payload chain in one
     /// state-machine frame; mixed-runtime adapters retain superclass callbacks.
     fn flatten_superclasses(&self) -> bool {
@@ -144,7 +147,12 @@ pub unsafe trait MetadataOps {
     /// # Safety
     /// `archive` must be a live `FArchive` and `field` must point to a writable value of the
     /// type `value` names; `field` may be invalidated by reentry after the call.
-    unsafe fn serialize_value(&self, archive: Object, value: Hp2MetadataArchiveValue, field: Object) -> Result<(), Self::Error>;
+    unsafe fn serialize_value(
+        &self,
+        archive: Object,
+        value: Hp2MetadataArchiveValue,
+        field: Object,
+    ) -> Result<(), Self::Error>;
     /// Object-reference variant kept separate so direct GC recursion does not
     /// retain the full scalar/array serializer frame.
     ///
@@ -169,7 +177,12 @@ pub unsafe trait MetadataOps {
     /// # Safety
     /// `object` must be a live `UStruct` whose script array holds the expression at `*code`,
     /// `archive` a live `FArchive`, and `code` a writable cursor.
-    unsafe fn serialize_expr(&self, object: Object, archive: Object, code: *mut i32) -> Result<(), Self::Error>;
+    unsafe fn serialize_expr(
+        &self,
+        object: Object,
+        archive: Object,
+        code: *mut i32,
+    ) -> Result<(), Self::Error>;
     /// Reports a script size mismatch after expression serialization.
     ///
     /// # Safety
@@ -247,7 +260,10 @@ pub unsafe trait MetadataOps {
     ///
     /// # Safety
     /// `property` must be a live child field of the function being loaded.
-    unsafe fn function_parameter(&self, property: Object) -> Result<Option<FunctionParameterInfo>, Self::Error>;
+    unsafe fn function_parameter(
+        &self,
+        property: Object,
+    ) -> Result<Option<FunctionParameterInfo>, Self::Error>;
 }
 /// Stable metadata copied from one reflected function parameter before reentry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -345,11 +361,21 @@ unsafe impl MetadataOps for LegacyMetadataOps {
         Ok(unsafe { (self.0.integer)(object, selector) })
     }
 
-    unsafe fn super_serialize(&self, object: Object, archive: Object, kind: Hp2MetadataKind) -> Result<(), i32> {
+    unsafe fn super_serialize(
+        &self,
+        object: Object,
+        archive: Object,
+        kind: Hp2MetadataKind,
+    ) -> Result<(), i32> {
         status(unsafe { (self.0.super_serialize)(object, archive, kind) })
     }
 
-    unsafe fn serialize_value(&self, archive: Object, value: Hp2MetadataArchiveValue, field: Object) -> Result<(), i32> {
+    unsafe fn serialize_value(
+        &self,
+        archive: Object,
+        value: Hp2MetadataArchiveValue,
+        field: Object,
+    ) -> Result<(), i32> {
         status(unsafe { (self.0.serialize_value)(archive, value, field) })
     }
 
@@ -443,7 +469,6 @@ unsafe impl MetadataOps for LegacyMetadataOps {
     }
 }
 
-
 /// Loading-layout scope shared only by calls using this storage instance.
 pub struct MetadataStorage {
     pub loading_layout: Object,
@@ -451,9 +476,7 @@ pub struct MetadataStorage {
 
 impl MetadataStorage {
     pub const fn new() -> Self {
-        Self {
-            loading_layout: ptr::null_mut(),
-        }
+        Self { loading_layout: ptr::null_mut() }
     }
 }
 
@@ -586,16 +609,11 @@ unsafe impl ClassRegistrationOps for LegacyClassRegistrationOps {
     }
 }
 
-
 fn status(code: i32) -> Result {
     if code == 0 { Ok(()) } else { Err(code) }
 }
 
-unsafe fn pointer(
-    s: &Hp2ClassMetadataServices,
-    object: Object,
-    field: Hp2MetadataPointer,
-) -> Result<Object> {
+unsafe fn pointer(s: &Hp2ClassMetadataServices, object: Object, field: Hp2MetadataPointer) -> Result<Object> {
     let mut value = std::ptr::null_mut();
     status(unsafe { (s.pointer)(object, field, &mut value) })?;
     Ok(value)
@@ -634,7 +652,11 @@ unsafe fn serialize_struct_payload<O: MetadataOps>(
     use Hp2MetadataInteger::*;
     unsafe {
         let structure = object.cast::<UStruct>();
-        ops.serialize_reference(ar, MetadataTextBufferReference, ptr::addr_of_mut!((*structure).script_text).cast())?;
+        ops.serialize_reference(
+            ar,
+            MetadataTextBufferReference,
+            ptr::addr_of_mut!((*structure).script_text).cast(),
+        )?;
         ops.serialize_reference(ar, MetadataFieldReference, ptr::addr_of_mut!((*structure).children).cast())?;
         ops.serialize_value(ar, MetadataName, ptr::addr_of_mut!((*structure).friendly_name).cast())?;
         ops.check(object, MetadataFriendlyNameValid)?;
@@ -658,17 +680,13 @@ unsafe fn serialize_struct_payload<O: MetadataOps>(
             let registered_align = ptr::addr_of!((*structure).properties_align).read_unaligned();
             ops.link(object, ar, 1)?;
             if native_layout {
-                let size = ptr::addr_of!((*structure).properties_size)
-                    .read_unaligned()
-                    .max(registered_size);
+                let size = ptr::addr_of!((*structure).properties_size).read_unaligned().max(registered_size);
                 ptr::addr_of_mut!((*structure).properties_size).write_unaligned(size);
-                let align = ptr::addr_of!((*structure).properties_align)
-                    .read_unaligned()
-                    .max(registered_align);
+                let align =
+                    ptr::addr_of!((*structure).properties_align).read_unaligned().max(registered_align);
                 ptr::addr_of_mut!((*structure).properties_align).write_unaligned(align);
-                ptr::addr_of_mut!((*structure).properties_size).write_unaligned(
-                    size.wrapping_add(align.wrapping_sub(1)) & !align.wrapping_sub(1),
-                );
+                ptr::addr_of_mut!((*structure).properties_size)
+                    .write_unaligned(size.wrapping_add(align.wrapping_sub(1)) & !align.wrapping_sub(1));
             }
         }
     }
@@ -714,7 +732,11 @@ unsafe fn serialize_class_payload<O: MetadataOps>(
         ops.serialize_value(ar, MetadataDependencyArray, ptr::addr_of_mut!((*class).dependencies).cast())?;
         ops.serialize_value(ar, MetadataNameArray, ptr::addr_of_mut!((*class).package_imports).cast())?;
         if ops.integer(ar, MetadataArchiveVersion)? >= 62 {
-            ops.serialize_reference(ar, MetadataClassReference, ptr::addr_of_mut!((*class).class_within).cast())?;
+            ops.serialize_reference(
+                ar,
+                MetadataClassReference,
+                ptr::addr_of_mut!((*class).class_within).cast(),
+            )?;
             ops.serialize_value(ar, MetadataName, ptr::addr_of_mut!((*class).class_config_name).cast())?;
         } else {
             ops.system_config(object)?;
@@ -788,8 +810,7 @@ unsafe fn serialize_function_payload<O: MetadataOps>(
                 ptr::addr_of_mut!((*function).parms_size)
                     .write_unaligned(info.offset.wrapping_add(size) as u16);
                 if info.flags & METADATA_CPF_RETURN != 0 {
-                    ptr::addr_of_mut!((*function).return_value_offset)
-                        .write_unaligned(info.offset as u16);
+                    ptr::addr_of_mut!((*function).return_value_offset).write_unaligned(info.offset as u16);
                 }
                 property = info.next;
             }
@@ -891,12 +912,7 @@ pub unsafe fn serialize(
 
 /// # Safety
 /// State fields remain live across native superclass linking and hash writes.
-pub unsafe fn state_link(
-    object: Object,
-    ar: Object,
-    props: i32,
-    s: &Hp2ClassMetadataServices,
-) -> Result {
+pub unsafe fn state_link(object: Object, ar: Object, props: i32, s: &Hp2ClassMetadataServices) -> Result {
     use Hp2MetadataInteger::*;
     use Hp2MetadataPointer::*;
     let services = *s;
@@ -932,12 +948,10 @@ pub unsafe fn state_link(
             if ptr::addr_of!((*field.cast::<UObject>()).outer).read_unaligned() != object {
                 return Ok(());
             }
-            let index =
-                i32::from_ne_bytes(ptr::addr_of!((*field.cast::<UObject>()).name).read_unaligned())
-                    & (METADATA_HASH_COUNT - 1);
+            let index = i32::from_ne_bytes(ptr::addr_of!((*field.cast::<UObject>()).name).read_unaligned())
+                & (METADATA_HASH_COUNT - 1);
             let bucket = hash.add(index as usize);
-            ptr::addr_of_mut!((*field.cast::<UField>()).hash_next)
-                .write_unaligned(bucket.read_unaligned());
+            ptr::addr_of_mut!((*field.cast::<UField>()).hash_next).write_unaligned(bucket.read_unaligned());
             bucket.write_unaligned(field);
             field = ptr::addr_of!((*field.cast::<UField>()).next).read_unaligned();
         }
@@ -960,20 +974,13 @@ pub unsafe fn function_bind(object: Object, s: &Hp2ClassMetadataServices) -> Res
             status((s.check)(object, MetadataNativeFunctionPresent))?;
             let index = ptr::addr_of!((*function).i_native).read_unaligned();
             handler.write_unaligned(
-                s.native_handlers
-                    .cast::<Option<Hp2VmNativeHandler>>()
-                    .add(index as usize)
-                    .read_unaligned(),
+                s.native_handlers.cast::<Option<Hp2VmNativeHandler>>().add(index as usize).read_unaligned(),
             );
         } else {
             let mut address = std::ptr::null_mut();
             status((s.lookup_dynamic)(object, &mut address))?;
             if !address.is_null() {
-                handler.write_unaligned(
-                    address
-                        .cast::<Option<Hp2VmNativeHandler>>()
-                        .read_unaligned(),
-                );
+                handler.write_unaligned(address.cast::<Option<Hp2VmNativeHandler>>().read_unaligned());
             }
         }
         Ok(())

@@ -47,20 +47,10 @@ fn validate_slots(slots: LazyArraySlots) -> RuntimeResult<()> {
 /// Every slot points into one writable, live compiler-probed lazy-array record,
 /// and its array has no owned allocation or registered lazy source yet. Call
 /// this from the owning type's real Rust constructor path, never on a live value.
-pub unsafe fn lazy_array_initialize(
-    _access: CoreAccess<'_>,
-    slots: LazyArraySlots,
-) -> RuntimeResult<()> {
+pub unsafe fn lazy_array_initialize(_access: CoreAccess<'_>, slots: LazyArraySlots) -> RuntimeResult<()> {
     validate_slots(slots)?;
     unsafe {
-        ptr::write_unaligned(
-            slots.array,
-            TArrayRaw {
-                data: ptr::null_mut(),
-                num: 0,
-                max: 0,
-            },
-        );
+        ptr::write_unaligned(slots.array, TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
         ptr::write_unaligned(slots.saved_archive, ptr::null_mut());
         ptr::write_unaligned(slots.saved_position, 0);
     }
@@ -101,11 +91,7 @@ pub unsafe fn lazy_array_serialize(
         error: None,
         policy_handle: ptr::null_mut(),
     };
-    run_policy(
-        &mut context,
-        crate::array_archive::action::LAZY_SERIALIZE,
-        0,
-    )
+    run_policy(&mut context, crate::array_archive::action::LAZY_SERIALIZE, 0)
 }
 
 /// Explicitly attaches this record to the real linker owning `owner`.
@@ -140,8 +126,7 @@ pub unsafe fn lazy_array_load(access: CoreAccess<'_>, slots: LazyArraySlots) -> 
     if unsafe { ptr::read_unaligned(slots.saved_position) } <= 0 {
         return Ok(());
     }
-    let binding =
-        unsafe { crate::core_loader::lazy_array_binding(access, slots)? }.ok_or_else(no_binding)?;
+    let binding = unsafe { crate::core_loader::lazy_array_binding(access, slots)? }.ok_or_else(no_binding)?;
     let mut context = PolicyContext {
         access,
         owner: ptr::null_mut(),
@@ -197,10 +182,7 @@ pub unsafe fn lazy_array_unload(
 /// # Safety
 /// `slots` point into a live canonical lazy-array record; no saved-slot borrow
 /// may survive the call.
-pub unsafe fn lazy_array_detach(
-    access: CoreAccess<'_>,
-    slots: LazyArraySlots,
-) -> RuntimeResult<()> {
+pub unsafe fn lazy_array_detach(access: CoreAccess<'_>, slots: LazyArraySlots) -> RuntimeResult<()> {
     validate_slots(slots)?;
     let mut context = PolicyContext {
         access,
@@ -223,10 +205,7 @@ pub unsafe fn lazy_array_detach(
 ///
 /// # Safety
 /// Same requirements as [`lazy_array_detach`].
-pub unsafe fn lazy_array_destroy(
-    access: CoreAccess<'_>,
-    slots: LazyArraySlots,
-) -> RuntimeResult<()> {
+pub unsafe fn lazy_array_destroy(access: CoreAccess<'_>, slots: LazyArraySlots) -> RuntimeResult<()> {
     unsafe { lazy_array_detach(access, slots) }
 }
 
@@ -235,9 +214,7 @@ unsafe fn no_body(
     _array: *mut c_void,
     _archive: &ObjectArchive<'_>,
 ) -> RuntimeResult<()> {
-    Err(RuntimeError::new(
-        "Detached lazy array has no serialization body",
-    ))
+    Err(RuntimeError::new("Detached lazy array has no serialization body"))
 }
 
 struct PolicyContext<'access, 'archive, 'data> {
@@ -273,15 +250,9 @@ unsafe extern "C" fn policy_callback(
     unsafe { (shell.dispatch)(shell.data, archive, operation, argument, value) }
 }
 
-fn run_policy(
-    context: &mut PolicyContext<'_, '_, '_>,
-    action: i32,
-    argument: i32,
-) -> RuntimeResult<()> {
-    let mut shell = CallbackShell {
-        data: (context as *mut PolicyContext<'_, '_, '_>).cast(),
-        dispatch: dispatch_policy,
-    };
+fn run_policy(context: &mut PolicyContext<'_, '_, '_>, action: i32, argument: i32) -> RuntimeResult<()> {
+    let mut shell =
+        CallbackShell { data: (context as *mut PolicyContext<'_, '_, '_>).cast(), dispatch: dispatch_policy };
     let pointer = (&mut shell as *mut CallbackShell).cast::<c_void>();
     context.policy_handle = pointer;
     let mut width = context.element_width;
@@ -292,15 +263,11 @@ fn run_policy(
     };
     // This opaque token is private to the synchronous shared-policy call; it is
     // never written into FLazyLoader::SavedAr or used as an FArchive pointer.
-    let result = unsafe {
-        crate::array_archive::run(pointer, pointer, policy_callback, action, argument, value)
-    };
+    let result =
+        unsafe { crate::array_archive::run(pointer, pointer, policy_callback, action, argument, value) };
     match result {
         Ok(()) => Ok(()),
-        Err(_) => Err(context
-            .error
-            .take()
-            .unwrap_or_else(|| RuntimeError::new("Lazy-array policy failed"))),
+        Err(_) => Err(context.error.take().unwrap_or_else(|| RuntimeError::new("Lazy-array policy failed"))),
     }
 }
 
@@ -320,9 +287,7 @@ unsafe fn dispatch_policy(
     let saved_archive = unsafe { ptr::read_unaligned(context.slots.saved_archive) };
     if archive_handle != context.policy_handle && archive_handle != saved_archive {
         if context.error.is_none() {
-            context.error = Some(RuntimeError::new(
-                "Lazy policy used an unrelated archive handle",
-            ));
+            context.error = Some(RuntimeError::new("Lazy policy used an unrelated archive handle"));
         }
         return 1;
     }
@@ -349,36 +314,20 @@ fn dispatch(
             value,
             i32::from(context.archive.is_some_and(|a| a.is_loading()) || context.source_archive),
         ),
-        aa::SAVING => write_i32(
-            value,
-            i32::from(context.archive.is_some_and(|a| a.is_saving())),
-        ),
-        aa::TRANS => write_i32(
-            value,
-            i32::from(context.archive.is_some_and(|a| a.is_trans())),
-        ),
+        aa::SAVING => write_i32(value, i32::from(context.archive.is_some_and(|a| a.is_saving()))),
+        aa::TRANS => write_i32(value, i32::from(context.archive.is_some_and(|a| a.is_trans()))),
         aa::VERSION => {
             if context.source_archive {
-                write_i32(
-                    value,
-                    i32::from(context.binding.ok_or_else(no_binding)?.version),
-                )
+                write_i32(value, i32::from(context.binding.ok_or_else(no_binding)?.version))
             } else {
-                write_i32(
-                    value,
-                    i32::from(context.archive.ok_or_else(no_archive)?.flags().version),
-                )
+                write_i32(value, i32::from(context.archive.ok_or_else(no_archive)?.flags().version))
             }
         }
         aa::TELL => {
             let position = if context.source_archive {
                 let binding = context.binding.ok_or_else(no_binding)?;
                 unsafe {
-                    crate::core_loader::lazy_archive_position(
-                        context.access,
-                        binding.linker,
-                        binding.row,
-                    )?
+                    crate::core_loader::lazy_archive_position(context.access, binding.linker, binding.row)?
                 }
             } else {
                 let archive = context.archive.ok_or_else(no_archive)?;
@@ -412,16 +361,18 @@ fn dispatch(
                 let position = argument as usize;
                 archive.seek_file(position)?;
                 if let Some(binding) = context.binding
-                    && !archive.is_trans() && archive.linker_identity() == Some(binding.linker) {
-                        unsafe {
-                            crate::core_loader::set_lazy_archive_position(
-                                context.access,
-                                binding.linker,
-                                binding.row,
-                                position,
-                            )?;
-                        }
+                    && !archive.is_trans()
+                    && archive.linker_identity() == Some(binding.linker)
+                {
+                    unsafe {
+                        crate::core_loader::set_lazy_archive_position(
+                            context.access,
+                            binding.linker,
+                            binding.row,
+                            position,
+                        )?;
                     }
+                }
                 Ok(())
             }
         }
@@ -460,8 +411,8 @@ fn dispatch(
                 return Err(RuntimeError::new("Missing checked lazy-array size"));
             }
             let mut size = unsafe { ptr::read_unaligned(value.cast::<aa::CheckedSize>()) };
-            size.result = i32::try_from(size.size)
-                .map_err(|_| RuntimeError::new("Lazy-array size exceeds INT"))?;
+            size.result =
+                i32::try_from(size.size).map_err(|_| RuntimeError::new("Lazy-array size exceeds INT"))?;
             unsafe {
                 ptr::write_unaligned(value.cast::<aa::CheckedSize>(), size);
             }
@@ -507,18 +458,12 @@ fn dispatch(
                 unsafe { crate::core_loader::lazy_array_binding(context.access, context.slots)? };
             Ok(())
         }
-        aa::DETACH => unsafe {
-            crate::core_loader::detach_lazy_array(context.access, context.slots)
-        },
+        aa::DETACH => unsafe { crate::core_loader::detach_lazy_array(context.access, context.slots) },
         aa::BASE_SERIALIZE => {
             if context.source_archive {
                 let binding = context.binding.ok_or_else(no_binding)?;
                 let position = unsafe {
-                    crate::core_loader::lazy_archive_position(
-                        context.access,
-                        binding.linker,
-                        binding.row,
-                    )?
+                    crate::core_loader::lazy_archive_position(context.access, binding.linker, binding.row)?
                 };
                 unsafe {
                     crate::core_loader::serialize_lazy_array_source(
@@ -541,9 +486,8 @@ fn dispatch(
             if saved_position <= 0 {
                 return Ok(());
             }
-            let binding =
-                unsafe { crate::core_loader::lazy_array_binding(context.access, context.slots)? }
-                    .ok_or_else(no_binding)?;
+            let binding = unsafe { crate::core_loader::lazy_array_binding(context.access, context.slots)? }
+                .ok_or_else(no_binding)?;
             let mut nested = PolicyContext {
                 access: context.access,
                 owner: ptr::null_mut(),

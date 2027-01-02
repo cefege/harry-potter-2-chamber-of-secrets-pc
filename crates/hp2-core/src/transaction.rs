@@ -17,10 +17,27 @@ static STRING_TAG: [Tchar; 8] = [70, 83, 116, 114, 105, 110, 103, 0];
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hp2TransactionLeaf {
-    CaptureRecord, RestoreRecord, GcRecord, InitObject, NeedsPostLoad,
-    PostLoad, ObjectModel, EditorAvailable, ModelNodeCount, BuildBounds,
-    SerializeText, SerializeObject, SerializeInt, SerializeCount,
-    CreateShell, DestroyShell, ApplyShell, SerializeShell, SetUndo, Log, Finish,
+    CaptureRecord,
+    RestoreRecord,
+    GcRecord,
+    InitObject,
+    NeedsPostLoad,
+    PostLoad,
+    ObjectModel,
+    EditorAvailable,
+    ModelNodeCount,
+    BuildBounds,
+    SerializeText,
+    SerializeObject,
+    SerializeInt,
+    SerializeCount,
+    CreateShell,
+    DestroyShell,
+    ApplyShell,
+    SerializeShell,
+    SetUndo,
+    Log,
+    Finish,
 }
 
 /// Separate scalar and pointer results retain provenance across SDK callbacks.
@@ -35,8 +52,13 @@ pub struct Hp2TransactionResult {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Hp2TransactionServices {
-    pub call: unsafe extern "C" fn(*mut c_void, Hp2TransactionLeaf,
-        *mut c_void, *mut c_void, *mut Hp2TransactionResult) -> i32,
+    pub call: unsafe extern "C" fn(
+        *mut c_void,
+        Hp2TransactionLeaf,
+        *mut c_void,
+        *mut c_void,
+        *mut Hp2TransactionResult,
+    ) -> i32,
 }
 
 /// Nonowning metadata view of a stable Rust record.
@@ -59,11 +81,24 @@ pub struct Hp2TransRecordView {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hp2TransRecordLeaf {
-    ValidateContents, ValidateRange, Destructor, Serializer, ArrayRemove,
-    ArrayInsertZeroed, ObjectSerialize, SelectWriterFlip, SelectReaderData,
-    PseudoBegin, PseudoSerializeReader, PseudoSerializeAr,
-    PseudoEnd, ArrayTempBegin, ArrayElementZero, ArraySerializerReader,
-    ArraySerializerAr, ArrayDestructorTemp,
+    ValidateContents,
+    ValidateRange,
+    Destructor,
+    Serializer,
+    ArrayRemove,
+    ArrayInsertZeroed,
+    ObjectSerialize,
+    SelectWriterFlip,
+    SelectReaderData,
+    PseudoBegin,
+    PseudoSerializeReader,
+    PseudoSerializeAr,
+    PseudoEnd,
+    ArrayTempBegin,
+    ArrayElementZero,
+    ArraySerializerReader,
+    ArraySerializerAr,
+    ArrayDestructorTemp,
 }
 
 /// Active native archive callbacks; native exceptions never unwind into Rust.
@@ -76,28 +111,45 @@ fn status(code: i32) -> Result<(), i32> {
     if code == 0 { Ok(()) } else { Err(code) }
 }
 
-unsafe fn call(context: *mut c_void, services: Hp2TransactionServices,
-    leaf: Hp2TransactionLeaf, a: *mut c_void, b: *mut c_void) -> Result<Hp2TransactionResult, i32> {
+unsafe fn call(
+    context: *mut c_void,
+    services: Hp2TransactionServices,
+    leaf: Hp2TransactionLeaf,
+    a: *mut c_void,
+    b: *mut c_void,
+) -> Result<Hp2TransactionResult, i32> {
     let mut out = Hp2TransactionResult::default();
     // SAFETY: caller keeps the context and callback alive; callback catches unwinds.
-    unsafe { status((services.call)(context, leaf, a, b, &mut out))?; }
+    unsafe {
+        status((services.call)(context, leaf, a, b, &mut out))?;
+    }
     Ok(out)
 }
 
-struct Buffer { raw: TArrayRaw, allocator: arrays::Hp2ArrayServices }
+struct Buffer {
+    raw: TArrayRaw,
+    allocator: arrays::Hp2ArrayServices,
+}
 impl Buffer {
     fn new(allocator: arrays::Hp2ArrayServices) -> Self {
         Self { raw: TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }, allocator }
     }
     fn slots(&mut self) -> Hp2ArraySlots {
-        Hp2ArraySlots { data: &raw mut self.raw.data, num: &raw mut self.raw.num,
-            max: &raw mut self.raw.max }
+        Hp2ArraySlots { data: &raw mut self.raw.data, num: &raw mut self.raw.num, max: &raw mut self.raw.max }
     }
     unsafe fn text(input: *const Tchar, allocator: arrays::Hp2ArrayServices) -> Result<Self, i32> {
         let mut result = Self::new(allocator);
         // SAFETY: input is terminated and live; canonical string policy owns allocation.
-        unsafe { crate::string_storage::assign_with_allocator(result.slots(), None,
-            input, true, allocator, STRING_TAG.as_ptr().cast())?; }
+        unsafe {
+            crate::string_storage::assign_with_allocator(
+                result.slots(),
+                None,
+                input,
+                true,
+                allocator,
+                STRING_TAG.as_ptr().cast(),
+            )?;
+        }
         Ok(result)
     }
     fn text_ptr(&self) -> *const Tchar {
@@ -123,12 +175,18 @@ unsafe fn release_buffer(buffer: *mut Buffer) -> Result<(), i32> {
     if result.is_err() {
         // A final free may have consumed the allocation before reporting an
         // error. Never retry it from Drop and replace the first native failure.
-        unsafe { (*buffer).raw = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }; }
+        unsafe {
+            (*buffer).raw = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
+        }
     }
     result
 }
 
-struct Record { view: Hp2TransRecordView, bytes: Buffer, restored: bool }
+struct Record {
+    view: Hp2TransRecordView,
+    bytes: Buffer,
+    restored: bool,
+}
 
 // Keep ownership without reborrowing the whole Box pointee: archive callbacks
 // retain raw pointers into its snapshot while records are appended or visited.
@@ -136,7 +194,9 @@ struct OwnedRecord(*mut Record);
 impl Drop for OwnedRecord {
     fn drop(&mut self) {
         // SAFETY: this owner uniquely owns the allocation; callbacks have ended.
-        unsafe { drop(Box::from_raw(self.0)); }
+        unsafe {
+            drop(Box::from_raw(self.0));
+        }
     }
 }
 /// Transaction storage. Access only through the engine-thread serialized API.
@@ -149,36 +209,58 @@ pub struct Transaction {
 
 /// # Safety
 /// `title` is terminated TCHAR input; allocator leaves stay live through destruction.
-pub unsafe fn create(title: *const Tchar, flip: bool, allocator: arrays::Hp2ArrayServices) -> Result<*mut Transaction, i32> {
-    Ok(Box::into_raw(Box::new(Transaction { records: Vec::new(),
-        title: unsafe { Buffer::text(title, allocator)? }, flip, inc: -1 })))
+pub unsafe fn create(
+    title: *const Tchar,
+    flip: bool,
+    allocator: arrays::Hp2ArrayServices,
+) -> Result<*mut Transaction, i32> {
+    Ok(Box::into_raw(Box::new(Transaction {
+        records: Vec::new(),
+        title: unsafe { Buffer::text(title, allocator)? },
+        flip,
+        inc: -1,
+    })))
 }
 
 /// # Safety
 /// `state` was returned by create and has no active callbacks or other owner.
 pub unsafe fn destroy(state: *mut Transaction) -> Result<(), i32> {
-    if state.is_null() { return Ok(()); }
+    if state.is_null() {
+        return Ok(());
+    }
     let mut first = Ok(());
     let count = unsafe { (*state).records.len() };
     for index in 0..count {
         let record = unsafe { record_at(state, index) };
         let next = unsafe { release_buffer(&raw mut (*record).bytes) };
-        if first.is_ok() { first = next; }
+        if first.is_ok() {
+            first = next;
+        }
     }
     let next = unsafe { release_buffer(&raw mut (*state).title) };
-    if first.is_ok() { first = next; }
+    if first.is_ok() {
+        first = next;
+    }
     // SAFETY: all resource releases have been attempted exactly once.
-    unsafe { drop(Box::from_raw(state)); }
+    unsafe {
+        drop(Box::from_raw(state));
+    }
     first
 }
 
 /// # Safety
 /// State, input and callback are live. Reentry may append but not destroy state.
-pub unsafe fn save(state: *mut Transaction, context: *mut c_void,
-    svc: Hp2TransactionServices, mut view: Hp2TransRecordView) -> Result<(), i32> {
+pub unsafe fn save(
+    state: *mut Transaction,
+    context: *mut c_void,
+    svc: Hp2TransactionServices,
+    mut view: Hp2TransRecordView,
+) -> Result<(), i32> {
     view.data = ptr::null_mut();
     let record = OwnedRecord(Box::into_raw(Box::new(Record {
-        view, bytes: Buffer::new(unsafe { (*state).title.allocator }), restored: false,
+        view,
+        bytes: Buffer::new(unsafe { (*state).title.allocator }),
+        restored: false,
     })));
     let view_ptr = unsafe {
         (*record.0).view.data = (&raw mut (*record.0).bytes).cast();
@@ -186,8 +268,12 @@ pub unsafe fn save(state: *mut Transaction, context: *mut c_void,
     };
     // Publish before capture: recursive SaveObject/Preload sees a stable record,
     // and a failed capture leaves only its initialized prefix owned and destructible.
-    unsafe { (*state).records.push(record); }
-    unsafe { call(context, svc, Hp2TransactionLeaf::CaptureRecord, view_ptr.cast(), ptr::null_mut())?; }
+    unsafe {
+        (*state).records.push(record);
+    }
+    unsafe {
+        call(context, svc, Hp2TransactionLeaf::CaptureRecord, view_ptr.cast(), ptr::null_mut())?;
+    }
     Ok(())
 }
 
@@ -196,33 +282,55 @@ unsafe fn record_at(state: *mut Transaction, index: usize) -> *mut Record {
     unsafe { (&(*state).records)[index].0 }
 }
 
-unsafe fn restore(state: *mut Transaction, index: usize, context: *mut c_void,
-    svc: Hp2TransactionServices) -> Result<(), i32> {
+unsafe fn restore(
+    state: *mut Transaction,
+    index: usize,
+    context: *mut c_void,
+    svc: Hp2TransactionServices,
+) -> Result<(), i32> {
     let record = unsafe { record_at(state, index) };
-    if unsafe { (*record).restored } { return Ok(()); }
-    unsafe { (*record).restored = true; }
+    if unsafe { (*record).restored } {
+        return Ok(());
+    }
+    unsafe {
+        (*record).restored = true;
+    }
     let mut flip = Buffer::new(unsafe { (*state).title.allocator });
     let do_flip = unsafe { (*state).flip };
-    unsafe { call(context, svc, Hp2TransactionLeaf::RestoreRecord,
-        (&raw mut (*record).view).cast(),
-        if do_flip { (&raw mut flip).cast() } else { ptr::null_mut() })?; }
+    unsafe {
+        call(
+            context,
+            svc,
+            Hp2TransactionLeaf::RestoreRecord,
+            (&raw mut (*record).view).cast(),
+            if do_flip { (&raw mut flip).cast() } else { ptr::null_mut() },
+        )?;
+    }
     if do_flip {
         // No reference survives a callback; exchange allocations, never byte-copy.
-        unsafe { ptr::swap(&raw mut (*record).bytes, &raw mut flip);
-            (*record).view.oper = -(*record).view.oper; }
+        unsafe {
+            ptr::swap(&raw mut (*record).bytes, &raw mut flip);
+            (*record).view.oper = -(*record).view.oper;
+        }
     }
     unsafe { release_buffer(&raw mut flip) }
 }
 
 /// # Safety
 /// State and callbacks stay live, including through synchronous preload reentry.
-pub unsafe fn preload(state: *mut Transaction, context: *mut c_void,
-    svc: Hp2TransactionServices, object: *mut c_void) -> Result<(), i32> {
+pub unsafe fn preload(
+    state: *mut Transaction,
+    context: *mut c_void,
+    svc: Hp2TransactionServices,
+    object: *mut c_void,
+) -> Result<(), i32> {
     let mut index = 0;
     while index < unsafe { (*state).records.len() } {
         let record = unsafe { record_at(state, index) };
         if unsafe { (*record).view.object == object } {
-            unsafe { restore(state, index, context, svc)?; }
+            unsafe {
+                restore(state, index, context, svc)?;
+            }
         }
         index += 1;
     }
@@ -231,8 +339,11 @@ pub unsafe fn preload(state: *mut Transaction, context: *mut c_void,
 
 /// # Safety
 /// Same reentry contract as preload. No caller may destroy active state.
-pub unsafe fn apply(state: *mut Transaction, context: *mut c_void,
-    svc: Hp2TransactionServices) -> Result<(), i32> {
+pub unsafe fn apply(
+    state: *mut Transaction,
+    context: *mut c_void,
+    svc: Hp2TransactionServices,
+) -> Result<(), i32> {
     use Hp2TransactionLeaf::*;
     let inc = unsafe { (*state).inc };
     let count = unsafe { (*state).records.len() } as i32;
@@ -240,26 +351,44 @@ pub unsafe fn apply(state: *mut Transaction, context: *mut c_void,
     let mut i = start;
     while i != end {
         let record = unsafe { record_at(state, i as usize) };
-        unsafe { (*record).restored = false;
-            call(context, svc, InitObject, (*record).view.object, ptr::null_mut())?; }
+        unsafe {
+            (*record).restored = false;
+            call(context, svc, InitObject, (*record).view.object, ptr::null_mut())?;
+        }
         i += inc;
     }
     let mut i = start;
-    while i != end { unsafe { restore(state, i as usize, context, svc)?; } i += inc; }
+    while i != end {
+        unsafe {
+            restore(state, i as usize, context, svc)?;
+        }
+        i += inc;
+    }
     let mut i = start;
     while i != end {
         let object = unsafe { (*record_at(state, i as usize)).view.object };
         if unsafe { call(context, svc, NeedsPostLoad, object, ptr::null_mut())? }.integer != 0 {
-            unsafe { call(context, svc, PostLoad, object, ptr::null_mut())?; }
+            unsafe {
+                call(context, svc, PostLoad, object, ptr::null_mut())?;
+            }
             let model = unsafe { call(context, svc, ObjectModel, object, ptr::null_mut())? }.pointer;
-            if !model.is_null() && unsafe { call(context, svc, EditorAvailable, ptr::null_mut(), ptr::null_mut())? }.integer != 0
-                && unsafe { call(context, svc, ModelNodeCount, model, ptr::null_mut())? }.integer != 0 {
-                unsafe { call(context, svc, BuildBounds, model, ptr::null_mut())?; }
+            if !model.is_null()
+                && unsafe { call(context, svc, EditorAvailable, ptr::null_mut(), ptr::null_mut())? }.integer
+                    != 0
+                && unsafe { call(context, svc, ModelNodeCount, model, ptr::null_mut())? }.integer != 0
+            {
+                unsafe {
+                    call(context, svc, BuildBounds, model, ptr::null_mut())?;
+                }
             }
         }
         i += inc;
     }
-    if unsafe { (*state).flip } { unsafe { (*state).inc = -inc; } }
+    if unsafe { (*state).flip } {
+        unsafe {
+            (*state).inc = -inc;
+        }
+    }
     Ok(())
 }
 
@@ -272,42 +401,83 @@ unsafe fn data_size(state: *mut Transaction) -> usize {
 
 /// # Safety
 /// State and archive callbacks stay live. The transaction archive is nonpersistent.
-pub unsafe fn serialize(state: *mut Transaction, context: *mut c_void,
-    svc: Hp2TransactionServices) -> Result<(), i32> {
+pub unsafe fn serialize(
+    state: *mut Transaction,
+    context: *mut c_void,
+    svc: Hp2TransactionServices,
+) -> Result<(), i32> {
     let mut count = unsafe { (*state).records.len() as i32 };
-    unsafe { call(context, svc, Hp2TransactionLeaf::SerializeCount,
-        (&raw mut count).cast(), ptr::null_mut())?; }
+    unsafe {
+        call(context, svc, Hp2TransactionLeaf::SerializeCount, (&raw mut count).cast(), ptr::null_mut())?;
+    }
     // Native FObjectRecord's archive never persisted snapshots or metadata, so
     // loading a differently sized transaction was not a supported operation.
-    if count != unsafe { (*state).records.len() as i32 } { return Err(1); }
+    if count != unsafe { (*state).records.len() as i32 } {
+        return Err(1);
+    }
     for i in 0..count as usize {
         let record = unsafe { record_at(state, i) };
-        unsafe { call(context, svc, Hp2TransactionLeaf::SerializeObject,
-            (&raw mut (*record).view.object).cast(), ptr::null_mut())?;
-            call(context, svc, Hp2TransactionLeaf::GcRecord,
-                (&raw mut (*record).view).cast(), ptr::null_mut())?; }
+        unsafe {
+            call(
+                context,
+                svc,
+                Hp2TransactionLeaf::SerializeObject,
+                (&raw mut (*record).view.object).cast(),
+                ptr::null_mut(),
+            )?;
+            call(
+                context,
+                svc,
+                Hp2TransactionLeaf::GcRecord,
+                (&raw mut (*record).view).cast(),
+                ptr::null_mut(),
+            )?;
+        }
     }
-    unsafe { call(context, svc, Hp2TransactionLeaf::SerializeText,
-        (&raw mut (*state).title.raw).cast(), ptr::null_mut())?; }
+    unsafe {
+        call(
+            context,
+            svc,
+            Hp2TransactionLeaf::SerializeText,
+            (&raw mut (*state).title.raw).cast(),
+            ptr::null_mut(),
+        )?;
+    }
     Ok(())
 }
 
 /// # Safety
 /// Buffer is a live Rust snapshot, data is valid for num initialized bytes. The
 /// writer input does not overlap the snapshot; offset is a live archive cursor.
-pub unsafe fn bytes(buffer: *mut c_void, offset: *mut i32, data: *mut c_void,
-    num: i32, loading: bool) -> Result<(), i32> {
+pub unsafe fn bytes(
+    buffer: *mut c_void,
+    offset: *mut i32,
+    data: *mut c_void,
+    num: i32,
+    loading: bool,
+) -> Result<(), i32> {
     let buffer = buffer.cast::<Buffer>();
     let start = unsafe { *offset };
-    if num < 0 || start < 0 { return Err(1); }
+    if num < 0 || start < 0 {
+        return Err(1);
+    }
     if loading {
         let end = start.checked_add(num).ok_or(1)?;
-        if end > unsafe { (*buffer).raw.num } { return Err(1); }
-        if num != 0 {
-            unsafe { ptr::copy_nonoverlapping((*buffer).raw.data.cast::<u8>().add(start as usize),
-                data.cast::<u8>(), num as usize); }
+        if end > unsafe { (*buffer).raw.num } {
+            return Err(1);
         }
-        unsafe { *offset = end; }
+        if num != 0 {
+            unsafe {
+                ptr::copy_nonoverlapping(
+                    (*buffer).raw.data.cast::<u8>().add(start as usize),
+                    data.cast::<u8>(),
+                    num as usize,
+                );
+            }
+        }
+        unsafe {
+            *offset = end;
+        }
     } else {
         // Reserve first without publishing uninitialized bytes, then commit the
         // initialized prefix. Re-resolve storage after allocator callbacks.
@@ -316,47 +486,87 @@ pub unsafe fn bytes(buffer: *mut c_void, offset: *mut i32, data: *mut c_void,
         let svc = unsafe { (*buffer).allocator };
         if end > unsafe { (*buffer).raw.max } {
             let old_max = unsafe { (*buffer).raw.max };
-            unsafe { (*buffer).raw.max = end.saturating_add((i64::from(end) * 3 / 8) as i32).saturating_add(32); }
-            if let Err(error) = unsafe { arrays::realloc((*buffer).slots(), 1, ARRAY_TAG.as_ptr().cast(), svc) } {
-                unsafe { (*buffer).raw.max = old_max; }
+            unsafe {
+                (*buffer).raw.max = end.saturating_add((i64::from(end) * 3 / 8) as i32).saturating_add(32);
+            }
+            if let Err(error) =
+                unsafe { arrays::realloc((*buffer).slots(), 1, ARRAY_TAG.as_ptr().cast(), svc) }
+            {
+                unsafe {
+                    (*buffer).raw.max = old_max;
+                }
                 return Err(error);
             }
         }
         if num != 0 {
-            unsafe { ptr::copy_nonoverlapping(data.cast::<u8>(),
-                (*buffer).raw.data.cast::<u8>().add(old as usize), num as usize); }
+            unsafe {
+                ptr::copy_nonoverlapping(
+                    data.cast::<u8>(),
+                    (*buffer).raw.data.cast::<u8>().add(old as usize),
+                    num as usize,
+                );
+            }
         }
-        unsafe { (*buffer).raw.num = end; *offset = end; }
+        unsafe {
+            (*buffer).raw.num = end;
+            *offset = end;
+        }
     }
     Ok(())
 }
 
-unsafe fn record_call(context: *mut c_void, svc: &Hp2TransRecordServices,
-    leaf: Hp2TransRecordLeaf, a: usize, b: usize) -> Result<(), i32> {
+unsafe fn record_call(
+    context: *mut c_void,
+    svc: &Hp2TransRecordServices,
+    leaf: Hp2TransRecordLeaf,
+    a: usize,
+    b: usize,
+) -> Result<(), i32> {
     let mut result = 0;
     unsafe { status((svc.call)(context, leaf, a, b, &mut result)) }
 }
-unsafe fn contents(context: *mut c_void, svc: &Hp2TransRecordServices,
-    view: Hp2TransRecordView, loading: bool, oper: i32) -> Result<(), i32> {
+unsafe fn contents(
+    context: *mut c_void,
+    svc: &Hp2TransRecordServices,
+    view: Hp2TransRecordView,
+    loading: bool,
+    oper: i32,
+) -> Result<(), i32> {
     use Hp2TransRecordLeaf::*;
-    unsafe { record_call(context, svc, ValidateContents, loading as usize, oper as usize)?; }
+    unsafe {
+        record_call(context, svc, ValidateContents, loading as usize, oper as usize)?;
+    }
     if view.array.is_null() {
-        unsafe { record_call(context, svc, ObjectSerialize, 0, 0)?; }
+        unsafe {
+            record_call(context, svc, ObjectSerialize, 0, 0)?;
+        }
     } else if oper == 1 {
         if loading {
-            unsafe { record_call(context, svc, ValidateRange, 0, 0)?; }
-            for i in view.index..view.index + view.count {
-                unsafe { record_call(context, svc, Destructor, i as usize, 0)?; }
+            unsafe {
+                record_call(context, svc, ValidateRange, 0, 0)?;
             }
-            unsafe { record_call(context, svc, ArrayRemove, view.index as usize, view.count as usize)?; }
+            for i in view.index..view.index + view.count {
+                unsafe {
+                    record_call(context, svc, Destructor, i as usize, 0)?;
+                }
+            }
+            unsafe {
+                record_call(context, svc, ArrayRemove, view.index as usize, view.count as usize)?;
+            }
         }
     } else {
         if oper == -1 && loading {
-            unsafe { record_call(context, svc, ArrayInsertZeroed, view.index as usize, view.count as usize)?; }
+            unsafe {
+                record_call(context, svc, ArrayInsertZeroed, view.index as usize, view.count as usize)?;
+            }
         }
-        unsafe { record_call(context, svc, ValidateRange, 0, 0)?; }
+        unsafe {
+            record_call(context, svc, ValidateRange, 0, 0)?;
+        }
         for i in view.index..view.index + view.count {
-            unsafe { record_call(context, svc, Serializer, i as usize, 0)?; }
+            unsafe {
+                record_call(context, svc, Serializer, i as usize, 0)?;
+            }
         }
     }
     Ok(())
@@ -365,31 +575,52 @@ unsafe fn contents(context: *mut c_void, svc: &Hp2TransRecordServices,
 /// Runs one scoped native archive visit: capture (0), restore (1), GC (2).
 /// # Safety
 /// View is a copied initialized record; callbacks own only typed SDK temporaries.
-pub unsafe fn visit(context: *mut c_void, svc: &Hp2TransRecordServices,
-    view: Hp2TransRecordView, mode: i32, flip: bool) -> Result<(), i32> {
+pub unsafe fn visit(
+    context: *mut c_void,
+    svc: &Hp2TransRecordServices,
+    view: Hp2TransRecordView,
+    mode: i32,
+    flip: bool,
+) -> Result<(), i32> {
     use Hp2TransRecordLeaf::*;
-    if mode == 0 { return unsafe { contents(context, svc, view, false, view.oper) }; }
+    if mode == 0 {
+        return unsafe { contents(context, svc, view, false, view.oper) };
+    }
     if mode == 1 {
         if flip {
-            unsafe { record_call(context, svc, SelectWriterFlip, 0, 0)?;
-                contents(context, svc, view, false, -view.oper)?; }
+            unsafe {
+                record_call(context, svc, SelectWriterFlip, 0, 0)?;
+                contents(context, svc, view, false, -view.oper)?;
+            }
         }
-        unsafe { record_call(context, svc, SelectReaderData, 0, 0)?;
-            contents(context, svc, view, true, view.oper)?; }
+        unsafe {
+            record_call(context, svc, SelectReaderData, 0, 0)?;
+            contents(context, svc, view, true, view.oper)?;
+        }
         return Ok(());
     }
     if view.array.is_null() {
-        unsafe { record_call(context, svc, PseudoBegin, 0, 0)?; }
-        let primary = unsafe { record_call(context, svc, PseudoSerializeReader, 0, 0)
-            .and_then(|()| record_call(context, svc, PseudoSerializeAr, 0, 0)) };
+        unsafe {
+            record_call(context, svc, PseudoBegin, 0, 0)?;
+        }
+        let primary = unsafe {
+            record_call(context, svc, PseudoSerializeReader, 0, 0)
+                .and_then(|()| record_call(context, svc, PseudoSerializeAr, 0, 0))
+        };
         let cleanup = unsafe { record_call(context, svc, PseudoEnd, 0, 0) };
         primary.and(cleanup)?;
     } else if unsafe { (*view.data.cast::<Buffer>()).raw.num } != 0 {
-        unsafe { record_call(context, svc, ArrayTempBegin, 0, 0)?; }
+        unsafe {
+            record_call(context, svc, ArrayTempBegin, 0, 0)?;
+        }
         for i in view.index..view.index + view.count {
-            unsafe { record_call(context, svc, ArrayElementZero, 0, 0)?; }
-            let primary = unsafe { record_call(context, svc, ArraySerializerReader, i as usize, 0)
-                .and_then(|()| record_call(context, svc, ArraySerializerAr, i as usize, 0)) };
+            unsafe {
+                record_call(context, svc, ArrayElementZero, 0, 0)?;
+            }
+            let primary = unsafe {
+                record_call(context, svc, ArraySerializerReader, i as usize, 0)
+                    .and_then(|()| record_call(context, svc, ArraySerializerAr, i as usize, 0))
+            };
             let cleanup = unsafe { record_call(context, svc, ArrayDestructorTemp, 0, 0) };
             primary.and(cleanup)?;
         }
@@ -397,38 +628,67 @@ pub unsafe fn visit(context: *mut c_void, svc: &Hp2TransRecordServices,
     Ok(())
 }
 
-struct Entry { state: *mut Transaction, shell: *mut c_void }
+struct Entry {
+    state: *mut Transaction,
+    shell: *mut c_void,
+}
 /// Rust-owned undo history, SDK shell lifetimes, reset text and cursor state.
 pub struct History {
-    entries: Vec<Entry>, reset: Buffer, undo: i32, active: i32,
-    overflow: i32, max_memory: usize,
+    entries: Vec<Entry>,
+    reset: Buffer,
+    undo: i32,
+    active: i32,
+    overflow: i32,
+    max_memory: usize,
 }
 /// # Safety
 /// Allocator leaves stay live through destruction; max_memory is a native SIZE_T.
 pub unsafe fn history_create(max_memory: usize, allocator: arrays::Hp2ArrayServices) -> *mut History {
-    Box::into_raw(Box::new(History { entries: Vec::new(), reset: Buffer::new(allocator),
-        undo: 0, active: 0, overflow: 0, max_memory }))
+    Box::into_raw(Box::new(History {
+        entries: Vec::new(),
+        reset: Buffer::new(allocator),
+        undo: 0,
+        active: 0,
+        overflow: 0,
+        max_memory,
+    }))
 }
-unsafe fn remove(state: *mut History, index: usize, context: *mut c_void,
-    svc: Hp2TransactionServices) -> Result<(), i32> {
+unsafe fn remove(
+    state: *mut History,
+    index: usize,
+    context: *mut c_void,
+    svc: Hp2TransactionServices,
+) -> Result<(), i32> {
     let entry = unsafe { (*state).entries.remove(index) };
-    let result = unsafe { call(context, svc, Hp2TransactionLeaf::DestroyShell, entry.shell, ptr::null_mut()) };
+    let result =
+        unsafe { call(context, svc, Hp2TransactionLeaf::DestroyShell, entry.shell, ptr::null_mut()) };
     let cleanup = unsafe { destroy(entry.state) };
     result.map(|_| ()).and(cleanup)
 }
 /// # Safety
 /// History is uniquely owned and has no active SDK callbacks.
-pub unsafe fn history_destroy(state: *mut History, context: *mut c_void,
-    svc: Hp2TransactionServices) -> Result<(), i32> {
-    if state.is_null() { return Ok(()); }
+pub unsafe fn history_destroy(
+    state: *mut History,
+    context: *mut c_void,
+    svc: Hp2TransactionServices,
+) -> Result<(), i32> {
+    if state.is_null() {
+        return Ok(());
+    }
     let mut first = Ok(());
     while unsafe { !(*state).entries.is_empty() } {
         let next = unsafe { remove(state, 0, context, svc) };
-        if first.is_ok() { first = next; }
+        if first.is_ok() {
+            first = next;
+        }
     }
     let cleanup = unsafe { release_buffer(&raw mut (*state).reset) };
-    if first.is_ok() { first = cleanup; }
-    unsafe { drop(Box::from_raw(state)); }
+    if first.is_ok() {
+        first = cleanup;
+    }
+    unsafe {
+        drop(Box::from_raw(state));
+    }
     first
 }
 unsafe fn total(state: *mut History) -> usize {
@@ -449,85 +709,160 @@ pub unsafe fn history_reset_reason(state: *const History) -> *const TArrayRaw {
 /// # Safety
 /// Live state and synchronous exception-contained callbacks. Name is terminated
 /// input for reset/begin. No callback may destroy the active history.
-pub unsafe fn history_command(state: *mut History, context: *mut c_void,
-    svc: Hp2TransactionServices, command: i32, name: *const Tchar) -> Result<usize, i32> {
+pub unsafe fn history_command(
+    state: *mut History,
+    context: *mut c_void,
+    svc: Hp2TransactionServices,
+    command: i32,
+    name: *const Tchar,
+) -> Result<usize, i32> {
     use Hp2TransactionLeaf::*;
     match command {
         0 => {
             while unsafe { !(*state).entries.is_empty() } {
-                unsafe { remove(state, 0, context, svc)?; }
+                unsafe {
+                    remove(state, 0, context, svc)?;
+                }
             }
-            unsafe { (*state).undo = 0; }
+            unsafe {
+                (*state).undo = 0;
+            }
             let reason = unsafe { Buffer::text(name, (*state).reset.allocator)? };
-            unsafe { (*state).reset = reason; (*state).active = 0; (*state).overflow = 0; }
+            unsafe {
+                (*state).reset = reason;
+                (*state).active = 0;
+                (*state).overflow = 0;
+            }
         }
         1 => {
             let active = unsafe { (*state).active };
-            unsafe { (*state).active += 1; }
+            unsafe {
+                (*state).active += 1;
+            }
             if active == 0 {
                 while unsafe { (*state).undo != 0 } {
                     let index = unsafe { (*state).entries.len() - (*state).undo as usize };
-                    unsafe { remove(state, index, context, svc)?; (*state).undo -= 1; }
+                    unsafe {
+                        remove(state, index, context, svc)?;
+                        (*state).undo -= 1;
+                    }
                 }
                 while unsafe { total(state) > (*state).max_memory } {
-                    unsafe { remove(state, 0, context, svc)?; }
+                    unsafe {
+                        remove(state, 0, context, svc)?;
+                    }
                 }
                 let transaction = unsafe { create(name, true, (*state).reset.allocator)? };
-                let shell = match unsafe { call(context, svc, CreateShell, transaction.cast(), ptr::null_mut()) } {
-                    Ok(result) => result.pointer,
-                    Err(error) => { let _ = unsafe { destroy(transaction) }; return Err(error); }
-                };
-                unsafe { (*state).entries.push(Entry { state: transaction, shell });
-                    call(context, svc, SetUndo, shell, ptr::null_mut())?; (*state).overflow = 0; }
+                let shell =
+                    match unsafe { call(context, svc, CreateShell, transaction.cast(), ptr::null_mut()) } {
+                        Ok(result) => result.pointer,
+                        Err(error) => {
+                            let _ = unsafe { destroy(transaction) };
+                            return Err(error);
+                        }
+                    };
+                unsafe {
+                    (*state).entries.push(Entry { state: transaction, shell });
+                    call(context, svc, SetUndo, shell, ptr::null_mut())?;
+                    (*state).overflow = 0;
+                }
             }
         }
         2 => {
-            unsafe { (*state).active -= 1; }
-            if unsafe { (*state).active == 0 } { unsafe { call(context, svc, SetUndo, ptr::null_mut(), ptr::null_mut())?; } }
+            unsafe {
+                (*state).active -= 1;
+            }
+            if unsafe { (*state).active == 0 } {
+                unsafe {
+                    call(context, svc, SetUndo, ptr::null_mut(), ptr::null_mut())?;
+                }
+            }
         }
         3 => {
             if unsafe { (*state).active == 0 && (*state).undo == 0 && !(*state).entries.is_empty() } {
-                unsafe { (*state).active += 1; }
+                unsafe {
+                    (*state).active += 1;
+                }
                 let shell = unsafe { (*state).entries.last().expect("nonempty history").shell };
-                unsafe { call(context, svc, SetUndo, shell, ptr::null_mut())?; }
+                unsafe {
+                    call(context, svc, SetUndo, shell, ptr::null_mut())?;
+                }
             }
         }
-        4 => return Ok(unsafe { if (*state).active != 0 { 1 }
-            else if (*state).entries.len() == (*state).undo as usize { 2 } else { 0 } }),
-        5 => return Ok(unsafe { if (*state).active != 0 { 1 } else if (*state).undo == 0 { 2 } else { 0 } }),
+        4 => {
+            return Ok(unsafe {
+                if (*state).active != 0 {
+                    1
+                } else if (*state).entries.len() == (*state).undo as usize {
+                    2
+                } else {
+                    0
+                }
+            });
+        }
+        5 => {
+            return Ok(unsafe {
+                if (*state).active != 0 {
+                    1
+                } else if (*state).undo == 0 {
+                    2
+                } else {
+                    0
+                }
+            });
+        }
         6 | 7 => {
             let redo = command == 7;
             if unsafe { history_command(state, context, svc, if redo { 5 } else { 4 }, ptr::null())? } != 0 {
                 return Ok(0);
             }
             let index = unsafe {
-                if !redo { (*state).undo += 1; }
+                if !redo {
+                    (*state).undo += 1;
+                }
                 let index = (*state).entries.len() - (*state).undo as usize;
-                if redo { (*state).undo -= 1; }
+                if redo {
+                    (*state).undo -= 1;
+                }
                 index
             };
             let transaction = unsafe { (&(*state).entries)[index].state };
             let shell = unsafe { (&(*state).entries)[index].shell };
             // Native shell supplies its own preload identity while applying.
             let redo_flag = i32::from(redo);
-            unsafe { call(context, svc, Log, (*transaction).title.text_ptr().cast_mut().cast(),
-                    (&raw const redo_flag).cast_mut().cast())?;
+            unsafe {
+                call(
+                    context,
+                    svc,
+                    Log,
+                    (*transaction).title.text_ptr().cast_mut().cast(),
+                    (&raw const redo_flag).cast_mut().cast(),
+                )?;
                 call(context, svc, ApplyShell, shell, ptr::null_mut())?;
-                call(context, svc, Finish, ptr::null_mut(), ptr::null_mut())?; }
+                call(context, svc, Finish, ptr::null_mut(), ptr::null_mut())?;
+            }
             return Ok(1);
         }
         8 => {
             let mut count = unsafe { (*state).entries.len() as i32 };
-            unsafe { call(context, svc, SerializeCount, (&raw mut count).cast(), ptr::null_mut())?; }
-            if count != unsafe { (*state).entries.len() as i32 } { return Err(1); }
+            unsafe {
+                call(context, svc, SerializeCount, (&raw mut count).cast(), ptr::null_mut())?;
+            }
+            if count != unsafe { (*state).entries.len() as i32 } {
+                return Err(1);
+            }
             for i in 0..count as usize {
                 let shell = unsafe { (&(*state).entries)[i].shell };
-                unsafe { call(context, svc, SerializeShell, shell, ptr::null_mut())?; }
+                unsafe {
+                    call(context, svc, SerializeShell, shell, ptr::null_mut())?;
+                }
             }
-            unsafe { call(context, svc, SerializeText, (&raw mut (*state).reset.raw).cast(), ptr::null_mut())?;
+            unsafe {
+                call(context, svc, SerializeText, (&raw mut (*state).reset.raw).cast(), ptr::null_mut())?;
                 call(context, svc, SerializeInt, (&raw mut (*state).undo).cast(), ptr::null_mut())?;
                 call(context, svc, SerializeInt, (&raw mut (*state).active).cast(), ptr::null_mut())?;
-                call(context, svc, SerializeInt, (&raw mut (*state).overflow).cast(), ptr::null_mut())?; }
+                call(context, svc, SerializeInt, (&raw mut (*state).overflow).cast(), ptr::null_mut())?;
+            }
         }
         9 => return Ok(unsafe { total(state) }),
         11 => return Ok(unsafe { (*state).active as usize }),
@@ -559,13 +894,27 @@ mod tests {
         fail_destroy: bool,
     }
     fn object_view(object: *mut Object) -> Hp2TransRecordView {
-        Hp2TransRecordView { object: object.cast(), array: ptr::null_mut(),
-            index: 0, count: 0, oper: 0, element_size: 0,
-            serializer: ptr::null_mut(), destructor: ptr::null_mut(), data: ptr::null_mut() }
+        Hp2TransRecordView {
+            object: object.cast(),
+            array: ptr::null_mut(),
+            index: 0,
+            count: 0,
+            oper: 0,
+            element_size: 0,
+            serializer: ptr::null_mut(),
+            destructor: ptr::null_mut(),
+            data: ptr::null_mut(),
+        }
     }
     fn array_view(object: *mut Object, index: i32, count: i32, oper: i32) -> Hp2TransRecordView {
-        Hp2TransRecordView { array: object.cast(), index, count, oper,
-            element_size: 4, ..object_view(object) }
+        Hp2TransRecordView {
+            array: object.cast(),
+            index,
+            count,
+            oper,
+            element_size: 4,
+            ..object_view(object)
+        }
     }
     struct Active {
         world: *mut World,
@@ -580,8 +929,13 @@ mod tests {
     unsafe fn transfer(active: *mut Active, value: *mut i32) -> Result<(), i32> {
         unsafe { bytes((*active).buffer, &raw mut (*active).offset, value.cast(), 4, (*active).loading) }
     }
-    unsafe extern "C" fn record_service(context: *mut c_void, leaf: Hp2TransRecordLeaf,
-        a: usize, b: usize, _out: *mut usize) -> i32 {
+    unsafe extern "C" fn record_service(
+        context: *mut c_void,
+        leaf: Hp2TransRecordLeaf,
+        a: usize,
+        b: usize,
+        _out: *mut usize,
+    ) -> i32 {
         // SAFETY: each test keeps all active stack contexts and objects live;
         // only raw pointers are retained while a nested callback may run.
         let result = unsafe {
@@ -590,25 +944,25 @@ mod tests {
             let object = (*active).view.object.cast::<Object>();
             use Hp2TransRecordLeaf::*;
             match leaf {
-                ObjectSerialize => {
-                    transfer(active, &raw mut (*object).value).and_then(|()| {
-                        if (*active).loading {
-                            (*world).loads += 1;
-                            let target = (*object).preload;
-                            if !target.is_null() {
-                                preload((*world).transaction, world.cast(), SERVICES, target.cast())?;
-                            }
-                        } else {
-                            let extra = (*object).append;
-                            (*object).append = ptr::null_mut();
-                            if !extra.is_null() {
-                                save((*world).transaction, world.cast(), SERVICES, object_view(extra))?;
-                            }
-                            if (*world).fail_capture { return Err(37); }
+                ObjectSerialize => transfer(active, &raw mut (*object).value).and_then(|()| {
+                    if (*active).loading {
+                        (*world).loads += 1;
+                        let target = (*object).preload;
+                        if !target.is_null() {
+                            preload((*world).transaction, world.cast(), SERVICES, target.cast())?;
                         }
-                        Ok(())
-                    })
-                }
+                    } else {
+                        let extra = (*object).append;
+                        (*object).append = ptr::null_mut();
+                        if !extra.is_null() {
+                            save((*world).transaction, world.cast(), SERVICES, object_view(extra))?;
+                        }
+                        if (*world).fail_capture {
+                            return Err(37);
+                        }
+                    }
+                    Ok(())
+                }),
                 Serializer => {
                     let value = (*object).array.as_mut_ptr().add(a);
                     transfer(active, value)
@@ -617,7 +971,10 @@ mod tests {
                     (*object).array.splice(a..a, std::iter::repeat_n(0, b));
                     Ok(())
                 }
-                ArrayRemove => { (*object).array.drain(a..a + b); Ok(()) }
+                ArrayRemove => {
+                    (*object).array.drain(a..a + b);
+                    Ok(())
+                }
                 SelectWriterFlip => {
                     (*active).buffer = (*active).flip;
                     (*active).loading = false;
@@ -630,18 +987,26 @@ mod tests {
                     (*active).offset = 0;
                     Ok(())
                 }
-                PseudoSerializeReader | ArraySerializerReader => {
-                    bytes((*active).view.data, &raw mut (*active).reader_offset,
-                        (&raw mut (*active).temp).cast(), 4, true)
-                }
+                PseudoSerializeReader | ArraySerializerReader => bytes(
+                    (*active).view.data,
+                    &raw mut (*active).reader_offset,
+                    (&raw mut (*active).temp).cast(),
+                    4,
+                    true,
+                ),
                 _ => Ok(()),
             }
         };
         result.err().unwrap_or(0)
     }
     const RECORD: Hp2TransRecordServices = Hp2TransRecordServices { call: record_service };
-    unsafe extern "C" fn service(context: *mut c_void, leaf: Hp2TransactionLeaf,
-        a: *mut c_void, b: *mut c_void, out: *mut Hp2TransactionResult) -> i32 {
+    unsafe extern "C" fn service(
+        context: *mut c_void,
+        leaf: Hp2TransactionLeaf,
+        a: *mut c_void,
+        b: *mut c_void,
+        out: *mut Hp2TransactionResult,
+    ) -> i32 {
         let world = context.cast::<World>();
         // SAFETY: fixture objects and contexts are live for the synchronous visit.
         let result = unsafe {
@@ -649,19 +1014,41 @@ mod tests {
             match leaf {
                 CaptureRecord | RestoreRecord | GcRecord => {
                     let view = a.cast::<Hp2TransRecordView>().read();
-                    let mode = if leaf == CaptureRecord { 0 } else if leaf == RestoreRecord { 1 } else { 2 };
-                    let mut active = Active { world, view, buffer: view.data, flip: b,
-                        offset: 0, reader_offset: 0, loading: mode != 0, temp: 0 };
+                    let mode = if leaf == CaptureRecord {
+                        0
+                    } else if leaf == RestoreRecord {
+                        1
+                    } else {
+                        2
+                    };
+                    let mut active = Active {
+                        world,
+                        view,
+                        buffer: view.data,
+                        flip: b,
+                        offset: 0,
+                        reader_offset: 0,
+                        loading: mode != 0,
+                        temp: 0,
+                    };
                     visit((&raw mut active).cast(), &RECORD, view, mode, !b.is_null())
                 }
-                CreateShell => { (*out).pointer = a; Ok(()) }
+                CreateShell => {
+                    (*out).pointer = a;
+                    Ok(())
+                }
                 DestroyShell => {
                     (*world).destroyed += 1;
                     if (*world).fail_destroy {
                         Err(if (*world).destroyed == 1 { 37 } else { 91 })
-                    } else { Ok(()) }
+                    } else {
+                        Ok(())
+                    }
                 }
-                SetUndo => { (*world).undo = a.cast(); Ok(()) }
+                SetUndo => {
+                    (*world).undo = a.cast();
+                    Ok(())
+                }
                 ApplyShell => {
                     let old = (*world).transaction;
                     (*world).transaction = a.cast();
@@ -670,7 +1057,10 @@ mod tests {
                     result
                 }
                 SerializeShell => serialize(a.cast(), context, SERVICES),
-                _ => { (*out).integer = 0; Ok(()) }
+                _ => {
+                    (*out).integer = 0;
+                    Ok(())
+                }
             }
         };
         result.err().unwrap_or(0)
@@ -688,10 +1078,16 @@ mod tests {
         let context = (&raw mut world).cast();
         unsafe { save(state, context, SERVICES, object_view(first_ptr)) }.unwrap();
         assert_eq!(unsafe { data_size(state) }, 8);
-        unsafe { (*first_ptr).value = 11; (*second_ptr).value = 22; }
+        unsafe {
+            (*first_ptr).value = 11;
+            (*second_ptr).value = 22;
+        }
         // Last record restores first, preloads the earlier record, whose self
         // preload must observe Restored before touching its live archive again.
-        unsafe { (*second_ptr).preload = first_ptr; (*first_ptr).preload = first_ptr; }
+        unsafe {
+            (*second_ptr).preload = first_ptr;
+            (*first_ptr).preload = first_ptr;
+        }
         unsafe { apply(state, context, SERVICES) }.unwrap();
         assert_eq!(unsafe { ((*first_ptr).value, (*second_ptr).value, world.loads) }, (1, 2, 2));
         unsafe { apply(state, context, SERVICES) }.unwrap();
@@ -712,7 +1108,9 @@ mod tests {
             // provenance rather than creating a competing Rust &mut to its Vec.
             unsafe {
                 match oper {
-                    -1 => { (*object_ptr).array.remove(1); }
+                    -1 => {
+                        (*object_ptr).array.remove(1);
+                    }
                     0 => (&mut (*object_ptr).array)[1] = 99,
                     1 => {}
                     _ => unreachable!(),
@@ -737,16 +1135,19 @@ mod tests {
         let object_ptr = &raw mut object;
         assert_eq!(unsafe { save(state, context, SERVICES, object_view(object_ptr)) }, Err(37));
         assert_eq!(unsafe { data_size(state) }, 4, "failed capture owns only initialized bytes");
-        unsafe { (*object_ptr).value = 73; }
+        unsafe {
+            (*object_ptr).value = 73;
+        }
         assert_eq!(unsafe { apply(state, context, SERVICES) }, Err(37));
-        unsafe { (*context.cast::<World>()).fail_capture = false; }
+        unsafe {
+            (*context.cast::<World>()).fail_capture = false;
+        }
         unsafe { preload(state, context, SERVICES, object_ptr.cast()) }.unwrap();
         assert_eq!(unsafe { (*object_ptr).value }, 73, "failed restore remains guarded against reentry");
         unsafe { apply(state, context, SERVICES) }.unwrap();
         assert_eq!(unsafe { (*object_ptr).value }, 41);
         unsafe { destroy(state) }.unwrap();
     }
-
 
     #[test]
     fn history_nested_continue_redo_eviction_reset_and_shell_lifetimes() {
@@ -767,12 +1168,16 @@ mod tests {
         command(2).unwrap();
         let mut object = Object { value: 1, ..Object::default() };
         let object_ptr = &raw mut object;
-        unsafe { (*context.cast::<World>()).transaction = first; }
+        unsafe {
+            (*context.cast::<World>()).transaction = first;
+        }
         unsafe { save(first, context, SERVICES, object_view(object_ptr)) }.unwrap();
         command(1).unwrap();
         assert_eq!(world.destroyed, 0, "equal budget is not evicted");
         let second = world.undo;
-        unsafe { (*context.cast::<World>()).transaction = second; }
+        unsafe {
+            (*context.cast::<World>()).transaction = second;
+        }
         unsafe { save(second, context, SERVICES, object_view(object_ptr)) }.unwrap();
         command(2).unwrap();
         command(6).unwrap();
@@ -780,7 +1185,9 @@ mod tests {
         command(1).unwrap();
         assert_eq!(world.destroyed, 1, "new begin removes redo history");
         let third = world.undo;
-        unsafe { (*context.cast::<World>()).transaction = third; }
+        unsafe {
+            (*context.cast::<World>()).transaction = third;
+        }
         unsafe { save(third, context, SERVICES, object_view(object_ptr)) }.unwrap();
         command(2).unwrap();
         command(1).unwrap();
@@ -796,15 +1203,28 @@ mod tests {
 
     #[test]
     fn gc_partial_read_releases_typed_temporary_and_preserves_first_failure() {
-        struct Scratch { owned: Option<Box<i32>> }
-        unsafe extern "C" fn failing(context: *mut c_void, leaf: Hp2TransRecordLeaf,
-            _a: usize, _b: usize, _out: *mut usize) -> i32 {
+        struct Scratch {
+            owned: Option<Box<i32>>,
+        }
+        unsafe extern "C" fn failing(
+            context: *mut c_void,
+            leaf: Hp2TransRecordLeaf,
+            _a: usize,
+            _b: usize,
+            _out: *mut usize,
+        ) -> i32 {
             let scratch = unsafe { &mut *context.cast::<Scratch>() };
             use Hp2TransRecordLeaf::*;
             match leaf {
-                PseudoBegin | ArrayTempBegin => { scratch.owned = Some(Box::new(7)); 0 }
+                PseudoBegin | ArrayTempBegin => {
+                    scratch.owned = Some(Box::new(7));
+                    0
+                }
                 PseudoSerializeReader | ArraySerializerReader => 37,
-                PseudoEnd | ArrayDestructorTemp => { drop(scratch.owned.take()); 91 }
+                PseudoEnd | ArrayDestructorTemp => {
+                    drop(scratch.owned.take());
+                    91
+                }
                 _ => 0,
             }
         }
@@ -816,7 +1236,10 @@ mod tests {
         for is_array in [false, true] {
             let mut scratch = Scratch { owned: None };
             let mut view = object_view(ptr::null_mut());
-            if is_array { view.array = (&raw mut value).cast(); view.count = 1; }
+            if is_array {
+                view.array = (&raw mut value).cast();
+                view.count = 1;
+            }
             view.data = (&raw mut buffer).cast();
             assert_eq!(unsafe { visit((&raw mut scratch).cast(), &services, view, 2, false) }, Err(37));
             assert!(scratch.owned.is_none(), "partial SDK temporary must be destroyed");
@@ -832,7 +1255,9 @@ mod tests {
             unsafe { history_command(state, context, SERVICES, 1, TITLE.as_ptr()) }.unwrap();
             unsafe { history_command(state, context, SERVICES, 2, ptr::null()) }.unwrap();
         }
-        unsafe { (*context.cast::<World>()).fail_destroy = true; }
+        unsafe {
+            (*context.cast::<World>()).fail_destroy = true;
+        }
         assert_eq!(unsafe { history_destroy(state, context, SERVICES) }, Err(37));
         assert_eq!(world.destroyed, 2, "later shells must still be released after the first failure");
     }

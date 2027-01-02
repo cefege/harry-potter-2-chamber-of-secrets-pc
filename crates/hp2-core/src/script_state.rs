@@ -54,7 +54,9 @@ pub fn allocate(object: *mut c_void, class: *mut c_void) -> *mut FStateFrame {
         (*frame).state_node = class;
         (*frame).probe_mask = u64::MAX;
         ptr::addr_of_mut!((*owned).execution).write(StateExecution {
-            epoch: 0, backend: StateBackend::Unbound, payload: None,
+            epoch: 0,
+            backend: StateBackend::Unbound,
+            payload: None,
         });
         ptr::addr_of_mut!((*owned).leases).write(0);
         ptr::addr_of_mut!((*owned).attached).write(true);
@@ -66,13 +68,17 @@ pub fn allocate(object: *mut c_void, class: *mut c_void) -> *mut FStateFrame {
 /// `frame` is a live attached allocation returned by [`allocate`]. It must be
 /// released exactly once, and the owner must not use it after release.
 pub unsafe fn release(frame: *mut FStateFrame) {
-    if frame.is_null() { return; }
+    if frame.is_null() {
+        return;
+    }
     let owned = frame.cast::<OwnedStateFrame>();
     // SAFETY: The caller owns the attached allocation; leases defer its free.
     unsafe {
         (*owned).attached = false;
         invalidate(frame);
-        if (*owned).leases == 0 { drop(Box::from_raw(owned)); }
+        if (*owned).leases == 0 {
+            drop(Box::from_raw(owned));
+        }
     }
 }
 
@@ -97,7 +103,9 @@ pub(crate) unsafe fn invalidate(frame: *mut FStateFrame) {
 }
 
 /// Keeps a detached state allocation alive through synchronous reentry.
-pub(crate) struct StateFrameLease { frame: *mut FStateFrame }
+pub(crate) struct StateFrameLease {
+    frame: *mut FStateFrame,
+}
 impl StateFrameLease {
     pub fn is_attached(&self) -> bool {
         // SAFETY: This lease keeps the allocation alive.
@@ -110,7 +118,9 @@ impl Drop for StateFrameLease {
         unsafe {
             let owned = self.frame.cast::<OwnedStateFrame>();
             (*owned).leases -= 1;
-            if (*owned).leases == 0 && !(*owned).attached { drop(Box::from_raw(owned)); }
+            if (*owned).leases == 0 && !(*owned).attached {
+                drop(Box::from_raw(owned));
+            }
         }
     }
 }
@@ -129,10 +139,15 @@ pub(crate) unsafe fn lease(frame: *mut FStateFrame) -> StateFrameLease {
 /// # Safety
 /// The frame is attached and the archive performs synchronous reference visits;
 /// no payload mutation or script execution may reenter during traversal.
-pub(crate) unsafe fn serialize_payload_references(frame: *mut FStateFrame, archive: &ObjectArchive<'_>) -> RuntimeResult<()> {
+pub(crate) unsafe fn serialize_payload_references(
+    frame: *mut FStateFrame,
+    archive: &ObjectArchive<'_>,
+) -> RuntimeResult<()> {
     let state = unsafe { execution(frame) };
     if let Some(payload) = unsafe { &mut (*state).payload } {
-        unsafe { payload.serialize_references(archive)?; }
+        unsafe {
+            payload.serialize_references(archive)?;
+        }
     }
     Ok(())
 }
@@ -154,12 +169,16 @@ pub(crate) unsafe fn verify_published_marker(frame: *mut FStateFrame) -> Runtime
             "Native state frame has a legacy code offset without a published resume marker",
         )),
         StateBackend::Native(Some(continuation)) => {
-            let expected = if node.is_null() { ptr::null() } else {
+            let expected = if node.is_null() {
+                ptr::null()
+            } else {
                 // SAFETY: a native backend is only installed for a live state node.
                 let script = unsafe { (*node.cast::<hp2_abi::engine::generated::UStruct>()).script };
                 script.data.cast::<u8>().wrapping_add(continuation.legacy_offset as usize).cast_const()
             };
-            if code.cast_const() == expected && !expected.is_null() { Ok(()) } else {
+            if code.cast_const() == expected && !expected.is_null() {
+                Ok(())
+            } else {
                 Err(crate::core_access::RuntimeError::new(
                     "Native state frame code differs from its published resume marker",
                 ))

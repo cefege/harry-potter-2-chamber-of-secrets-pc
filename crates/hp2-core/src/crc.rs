@@ -14,11 +14,7 @@ const fn build_table() -> [u32; 256] {
         let mut value = (index as u32) << 24;
         let mut bit = 0;
         while bit < 8 {
-            value = if value & 0x8000_0000 != 0 {
-                (value << 1) ^ POLY
-            } else {
-                value << 1
-            };
+            value = if value & 0x8000_0000 != 0 { (value << 1) ^ POLY } else { value << 1 };
             bit += 1;
         }
         table[index] = value;
@@ -92,11 +88,7 @@ mod tests {
     fn update_reference(mut crc: u32, byte: u8) -> u32 {
         crc ^= u32::from(byte) << 24;
         for _ in 0..8 {
-            crc = if crc & 0x8000_0000 != 0 {
-                (crc << 1) ^ 0x04c1_1db7
-            } else {
-                crc << 1
-            };
+            crc = if crc & 0x8000_0000 != 0 { (crc << 1) ^ 0x04c1_1db7 } else { crc << 1 };
         }
         crc
     }
@@ -145,12 +137,9 @@ mod tests {
 
     #[test]
     fn string_crcs_match_bitwise_oracle_for_ascii_and_wide_characters() {
-        for input in [
-            vec![b'a' as u32, b'Z' as u32, 0],
-            vec![0x1234, b'x' as u32, 0],
-            vec![0x1f600, 0],
-            vec![0],
-        ] {
+        for input in
+            [vec![b'a' as u32, b'Z' as u32, 0], vec![0x1234, b'x' as u32, 0], vec![0x1f600, 0], vec![0]]
+        {
             let wide: Vec<Tchar> = input.iter().map(|&value| value as Tchar).collect();
             // SAFETY: `wide` is NUL-terminated and remains alive for both calls.
             let actual = unsafe { string_crc(wide.as_ptr(), false) };

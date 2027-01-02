@@ -29,11 +29,8 @@ fn scaled_binary(negative: bool, significand: u128, exponent: i32) -> i64 {
     if top < 0 {
         return 0;
     }
-    let magnitude = if shift >= 0 {
-        significand << shift as u32
-    } else {
-        significand >> (-shift) as u32
-    } as i64;
+    let magnitude =
+        if shift >= 0 { significand << shift as u32 } else { significand >> (-shift) as u32 } as i64;
     if negative { -magnitude } else { magnitude }
 }
 
@@ -157,10 +154,7 @@ mod tests {
         assert_eq!(from_double(-1.5 / 4_294_967_296.0), -1);
         assert_eq!(from_double(2_147_483_648.0), i64::MAX);
         assert_eq!(from_double(-2_147_483_648.0), i64::MIN);
-        assert_eq!(
-            from_double(f64::from_bits(0x41df_ffff_ffff_ffff)),
-            i64::MAX - 1023
-        );
+        assert_eq!(from_double(f64::from_bits(0x41df_ffff_ffff_ffff)), i64::MAX - 1023);
         assert_eq!(from_double(f64::MAX), i64::MAX);
         assert_eq!(from_double(-f64::MAX), i64::MIN);
         assert_eq!(from_double(f64::INFINITY), i64::MAX);
@@ -194,14 +188,8 @@ mod tests {
         assert_eq!(divide_assign(tick, 2.0), 0);
         assert_eq!(multiply_assign(-3, 0.5), -1);
         assert_eq!(add(100, -1.5 / FIXTIME), 99);
-        assert_eq!(
-            subtract(16_777_217, 16_777_216).to_bits(),
-            (1.0 / FIXTIME).to_bits()
-        );
-        assert_eq!(
-            get_float(16_777_217).to_bits(),
-            (16_777_216.0 / FIXTIME).to_bits()
-        );
+        assert_eq!(subtract(16_777_217, 16_777_216).to_bits(), (1.0 / FIXTIME).to_bits());
+        assert_eq!(get_float(16_777_217).to_bits(), (16_777_216.0 / FIXTIME).to_bits());
         assert_eq!(equal(-7, -7), 1);
         assert_eq!(not_equal(-7, 7), 1);
         assert_eq!(greater(-7, 7), 0);

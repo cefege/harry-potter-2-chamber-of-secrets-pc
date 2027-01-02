@@ -98,11 +98,7 @@ unsafe fn offset(frame: Object, cursor: *mut *mut u8, s: &Hp2VmFlowServices) -> 
     unsafe {
         let mut base = ptr::null_mut();
         status((s.script_base)(frame, &mut base))?;
-        Ok(if base.is_null() {
-            -1
-        } else {
-            cursor.read().offset_from(base) as i32
-        })
+        Ok(if base.is_null() { -1 } else { cursor.read().offset_from(base) as i32 })
     }
 }
 unsafe fn jump(frame: Object, cursor: *mut *mut u8, target: u16, s: &Hp2VmFlowServices) -> Result {
@@ -204,24 +200,13 @@ pub unsafe fn execute_string_constant(
     const TAG: [Tchar; 8] = [70, 83, 116, 114, 105, 110, 103, 0];
     unsafe {
         let source = cursor.read();
-        let text = if unicode {
-            ansi::from_unicode(source.cast())
-        } else {
-            ansi::from_ansi(source)
-        };
+        let text = if unicode { ansi::from_unicode(source.cast()) } else { ansi::from_ansi(source) };
         let slots = Hp2ArraySlots {
             data: ptr::addr_of_mut!((*result).data),
             num: ptr::addr_of_mut!((*result).num),
             max: ptr::addr_of_mut!((*result).max),
         };
-        string_storage::assign_with_allocator(
-            slots,
-            None,
-            text,
-            false,
-            arrays,
-            TAG.as_ptr().cast(),
-        )?;
+        string_storage::assign_with_allocator(slots, None, text, false, arrays, TAG.as_ptr().cast())?;
         scan(cursor, unicode);
         Ok(())
     }
@@ -284,23 +269,12 @@ pub unsafe fn execute(
                 // A missing node yields INDEX_NONE, not INDEX_NONE - 1.
                 let mut base = ptr::null_mut();
                 status((s.script_base)(frame, &mut base))?;
-                let opcode = if base.is_null() {
-                    -1
-                } else {
-                    cursor.read().offset_from(base) as i32 - 1
-                };
+                let opcode = if base.is_null() { -1 } else { cursor.read().offset_from(base) as i32 - 1 };
                 let target = read::<u16>(cursor);
                 let mut value = 0i32;
                 status((s.step)(frame, (&raw mut value).cast()))?;
                 let next = offset(frame, cursor, s)?;
-                status((s.branch)(
-                    frame,
-                    object,
-                    opcode,
-                    target as i32,
-                    next,
-                    value,
-                ))?;
+                status((s.branch)(frame, object, opcode, target as i32, next, value))?;
                 if value == 0 {
                     jump(frame, cursor, target, s)?;
                 }
@@ -349,9 +323,8 @@ pub unsafe fn execute(
                         status((s.strings_equal)(first, second, &mut equal))?;
                         equal != 0
                     } else {
-                        (0..size).all(|i| {
-                            first.cast::<u8>().add(i).read() == second.cast::<u8>().add(i).read()
-                        })
+                        (0..size)
+                            .all(|i| first.cast::<u8>().add(i).read() == second.cast::<u8>().add(i).read())
                     };
                     if equal {
                         break;

@@ -73,34 +73,10 @@ const PATROL_STATE_FILE: (&str, &str) = ("HP2_PATROL_STATE_TRACE", "NAME.patrol_
 const PATROL_POINT_FILE: (&str, &str) = ("HP2_PATROL_POINT_TRACE", "NAME.patrol_point.txt");
 
 const SCENARIOS: &[Scenario] = &[
-    Scenario {
-        name: "rng_plain",
-        records: 22,
-        calls: 6,
-        files: 0,
-        env: &[],
-    },
-    Scenario {
-        name: "fp_contract_sensitivity",
-        records: 186,
-        calls: 88,
-        files: 0,
-        env: &[],
-    },
-    Scenario {
-        name: "rng_trace_basic",
-        records: 22,
-        calls: 6,
-        files: 1,
-        env: &[RNG_FILE],
-    },
-    Scenario {
-        name: "limit_unset",
-        records: 24,
-        calls: 7,
-        files: 1,
-        env: &[RNG_FILE],
-    },
+    Scenario { name: "rng_plain", records: 22, calls: 6, files: 0, env: &[] },
+    Scenario { name: "fp_contract_sensitivity", records: 186, calls: 88, files: 0, env: &[] },
+    Scenario { name: "rng_trace_basic", records: 22, calls: 6, files: 1, env: &[RNG_FILE] },
+    Scenario { name: "limit_unset", records: 24, calls: 7, files: 1, env: &[RNG_FILE] },
     Scenario {
         name: "limit_two",
         records: 24,
@@ -136,55 +112,13 @@ const SCENARIOS: &[Scenario] = &[
         files: 0,
         env: &[("HP2_RNG_TRACE", "missing_dir/NAME.rng.txt")],
     },
-    Scenario {
-        name: "startup_phase",
-        records: 24,
-        calls: 6,
-        files: 1,
-        env: &[STARTUP_FILE],
-    },
-    Scenario {
-        name: "startup_and_rng",
-        records: 26,
-        calls: 7,
-        files: 2,
-        env: &[STARTUP_FILE, RNG_FILE],
-    },
-    Scenario {
-        name: "replay_reset",
-        records: 22,
-        calls: 6,
-        files: 1,
-        env: &[RNG_FILE],
-    },
-    Scenario {
-        name: "phase_scope",
-        records: 17,
-        calls: 3,
-        files: 1,
-        env: &[RNG_FILE],
-    },
-    Scenario {
-        name: "scope_coverage",
-        records: 55,
-        calls: 10,
-        files: 1,
-        env: &[RNG_FILE],
-    },
-    Scenario {
-        name: "relevance_branches",
-        records: 27,
-        calls: 6,
-        files: 1,
-        env: &[RNG_FILE],
-    },
-    Scenario {
-        name: "patrol_state",
-        records: 67,
-        calls: 4,
-        files: 1,
-        env: &[PATROL_STATE_FILE],
-    },
+    Scenario { name: "startup_phase", records: 24, calls: 6, files: 1, env: &[STARTUP_FILE] },
+    Scenario { name: "startup_and_rng", records: 26, calls: 7, files: 2, env: &[STARTUP_FILE, RNG_FILE] },
+    Scenario { name: "replay_reset", records: 22, calls: 6, files: 1, env: &[RNG_FILE] },
+    Scenario { name: "phase_scope", records: 17, calls: 3, files: 1, env: &[RNG_FILE] },
+    Scenario { name: "scope_coverage", records: 55, calls: 10, files: 1, env: &[RNG_FILE] },
+    Scenario { name: "relevance_branches", records: 27, calls: 6, files: 1, env: &[RNG_FILE] },
+    Scenario { name: "patrol_state", records: 67, calls: 4, files: 1, env: &[PATROL_STATE_FILE] },
     Scenario {
         name: "patrol_state_filtered",
         records: 59,
@@ -197,51 +131,18 @@ const SCENARIOS: &[Scenario] = &[
             ("HP2_PATROL_STATE_TRACE_STATE", "stateIdle"),
         ],
     },
-    Scenario {
-        name: "patrol_point",
-        records: 49,
-        calls: 3,
-        files: 1,
-        env: &[PATROL_POINT_FILE],
-    },
+    Scenario { name: "patrol_point", records: 49, calls: 3, files: 1, env: &[PATROL_POINT_FILE] },
     Scenario {
         name: "patrol_point_filtered",
         records: 42,
         calls: 3,
         files: 1,
-        env: &[
-            PATROL_POINT_FILE,
-            ("HP2_PATROL_POINT_TRACE_ACTOR", "ActorA"),
-        ],
+        env: &[PATROL_POINT_FILE, ("HP2_PATROL_POINT_TRACE_ACTOR", "ActorA")],
     },
-    Scenario {
-        name: "raise_get_path_name",
-        records: 45,
-        calls: 3,
-        files: 1,
-        env: &[PATROL_POINT_FILE],
-    },
-    Scenario {
-        name: "raise_export_text",
-        records: 29,
-        calls: 3,
-        files: 1,
-        env: &[PATROL_POINT_FILE],
-    },
-    Scenario {
-        name: "raise_to_ansi",
-        records: 42,
-        calls: 3,
-        files: 1,
-        env: &[PATROL_POINT_FILE],
-    },
-    Scenario {
-        name: "json_escape",
-        records: 22,
-        calls: 5,
-        files: 1,
-        env: &[STARTUP_FILE],
-    },
+    Scenario { name: "raise_get_path_name", records: 45, calls: 3, files: 1, env: &[PATROL_POINT_FILE] },
+    Scenario { name: "raise_export_text", records: 29, calls: 3, files: 1, env: &[PATROL_POINT_FILE] },
+    Scenario { name: "raise_to_ansi", records: 42, calls: 3, files: 1, env: &[PATROL_POINT_FILE] },
+    Scenario { name: "json_escape", records: 22, calls: 5, files: 1, env: &[STARTUP_FILE] },
 ];
 
 // ---- fake engine world ----------------------------------------------------
@@ -310,9 +211,7 @@ thread_local! {
 static STATE: LazyLock<Mutex<TraceState>> = LazyLock::new(|| Mutex::new(TraceState::default()));
 
 fn lock_state() -> MutexGuard<'static, TraceState> {
-    STATE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    STATE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn with_state<R>(body: impl FnOnce(&mut TraceState) -> R) -> R {
@@ -379,11 +278,7 @@ fn alloc(id: &str, class: *mut Obj, outer: *mut Obj, kind: Kind, offset: i32) ->
 /// Allocates and prints the `obj|` line the harness prints for each constructor.
 fn new_obj(id: &str, class: *mut Obj, outer: *mut Obj, kind: Kind, offset: i32) -> *mut Obj {
     let p = alloc(id, class, outer, kind, offset);
-    push(format!(
-        "obj|{id}|class={}|outer={}",
-        id_of(class),
-        id_of(outer)
-    ));
+    push(format!("obj|{id}|class={}|outer={}", id_of(class), id_of(outer)));
     p
 }
 
@@ -418,12 +313,7 @@ fn new_bool_prop(id: &str, outer: *mut Obj, offset: i32) -> *mut Obj {
 }
 
 fn new_frame(object: *mut Obj, node: *mut Obj) -> *mut c_void {
-    Box::into_raw(Box::new(Frame {
-        node,
-        object,
-        locals: [0; 256],
-    }))
-    .cast()
+    Box::into_raw(Box::new(Frame { node, object, locals: [0; 256] })).cast()
 }
 
 fn set_children(owner: *mut Obj, prop: *mut Obj) {
@@ -472,10 +362,7 @@ fn path_of(o: &Obj) -> String {
 }
 
 fn wide_nul(s: &str) -> Vec<Tchar> {
-    s.chars()
-        .map(|c| c as Tchar)
-        .chain(std::iter::once(0))
-        .collect()
+    s.chars().map(|c| c as Tchar).chain(std::iter::once(0)).collect()
 }
 
 /// Reads a NUL-terminated `Tchar` string.
@@ -497,10 +384,7 @@ unsafe fn read_tchars(p: *const Tchar) -> Vec<Tchar> {
 }
 
 fn text_of(chars: &[Tchar]) -> String {
-    chars
-        .iter()
-        .map(|&c| char::from_u32(c as u32).unwrap_or('\u{fffd}'))
-        .collect()
+    chars.iter().map(|&c| char::from_u32(c as u32).unwrap_or('\u{fffd}')).collect()
 }
 
 // ---- escaping (mirrors the harness EscText / EscBytes) ---------------------
@@ -571,11 +455,7 @@ unsafe extern "C" fn svc_obj_path_name(p: *const c_void, out: *mut *const c_void
     let slot = RIG.with_borrow_mut(|r| {
         let i = r.path_next % PATH_SLOTS;
         r.path_next += 1;
-        let text: Vec<Tchar> = path
-            .chars()
-            .take(PATH_CAP - 1)
-            .map(|c| c as Tchar)
-            .collect();
+        let text: Vec<Tchar> = path.chars().take(PATH_CAP - 1).map(|c| c as Tchar).collect();
         let row = &mut r.path_ring[i];
         row[..text.len()].copy_from_slice(&text);
         row[text.len()] = 0;
@@ -586,11 +466,7 @@ unsafe extern "C" fn svc_obj_path_name(p: *const c_void, out: *mut *const c_void
     0
 }
 
-unsafe extern "C" fn svc_find_field(
-    owner: *const c_void,
-    name: *const c_void,
-    kind: i32,
-) -> *mut c_void {
+unsafe extern "C" fn svc_find_field(owner: *const c_void, name: *const c_void, kind: i32) -> *mut c_void {
     let want = unsafe { read_tchars(name.cast()) };
     let mut cur = unsafe { obj(owner) }.children;
     while !cur.is_null() {
@@ -638,16 +514,10 @@ unsafe extern "C" fn svc_prop_export_text(
 ) -> i32 {
     let id = unsafe { obj(prop) }.id.clone();
     if raises("ExportText", &id) {
-        push(format!(
-            "hook|ExportText|prop={id}|index=0|flags=2|raised=1"
-        ));
+        push(format!("hook|ExportText|prop={id}|index=0|flags=2|raised=1"));
         return 1;
     }
-    let text = if unsafe { *data.cast::<u8>() } != 0 {
-        "True"
-    } else {
-        "False"
-    };
+    let text = if unsafe { *data.cast::<u8>() } != 0 { "True" } else { "False" };
     let buf = buf.cast::<Tchar>();
     for (i, b) in text.bytes().enumerate() {
         unsafe { *buf.add(i) = Tchar::from(b) };
@@ -656,9 +526,7 @@ unsafe extern "C" fn svc_prop_export_text(
         *buf.add(text.len()) = 0;
         *out = 1;
     }
-    push(format!(
-        "hook|ExportText|prop={id}|index=0|flags=2|ret=1|value={text}"
-    ));
+    push(format!("hook|ExportText|prop={id}|index=0|flags=2|ret=1|value={text}"));
     0
 }
 
@@ -699,19 +567,13 @@ unsafe extern "C" fn svc_to_ansi(input: *const c_void, out: *mut *const c_char) 
         (row.as_ptr().cast::<c_char>(), row[..cut].to_vec())
     });
     unsafe { *out = slot };
-    push(format!(
-        "hook|appToAnsi|in={esc_in}|out={}",
-        esc_bytes(&bytes)
-    ));
+    push(format!("hook|appToAnsi|in={esc_in}|out={}", esc_bytes(&bytes)));
     0
 }
 
 unsafe extern "C" fn svc_check_fail(expr: *const c_char, line: i32) -> i32 {
     let text = unsafe { CStr::from_ptr(expr) }.to_bytes();
-    push(format!(
-        "hook|appFailAssert|expr={}|line={line}",
-        esc_bytes(text)
-    ));
+    push(format!("hook|appFailAssert|expr={}|line={line}", esc_bytes(text)));
     1
 }
 
@@ -721,10 +583,7 @@ unsafe extern "C" fn svc_fname_text(p: *const c_void) -> *const c_void {
     }
     // Every scenario passes a zeroed FName; anything else is not modelled.
     let bytes = unsafe { std::slice::from_raw_parts(p.cast::<u8>(), 8) };
-    assert!(
-        bytes.iter().all(|&b| b == 0),
-        "non-zero FName is not modelled"
-    );
+    assert!(bytes.iter().all(|&b| b == 0), "non-zero FName is not modelled");
     null()
 }
 
@@ -823,8 +682,7 @@ fn r_map(label: &str, map: &str, url: &str) {
     let map = wide_nul(map);
     let url = wide_nul(url);
     run_void(label, || {
-        with_state(|st| unsafe { trace::set_startup_map(&SVC, st, map.as_ptr(), url.as_ptr()) })
-            .map(|_| ())
+        with_state(|st| unsafe { trace::set_startup_map(&SVC, st, map.as_ptr(), url.as_ptr()) }).map(|_| ())
     });
 }
 
@@ -839,12 +697,8 @@ fn rng_plain() {
     run_u64("appGetRandTraceOrdinal()", ordinal);
 }
 
-const LO: [f32; 12] = [
-    0.1, 0.3, 1.7, -2.3, 0.7, 3.9, -0.6, 12.345, 0.05, 9.99, -7.1, 5.5,
-];
-const HI: [f32; 12] = [
-    0.7, 2.9, 4.3, 1.1, 9.1, -0.2, 3.3, 31.4159, 0.25, 0.61, 2.2, -8.8,
-];
+const LO: [f32; 12] = [0.1, 0.3, 1.7, -2.3, 0.7, 3.9, -0.6, 12.345, 0.05, 9.99, -7.1, 5.5];
+const HI: [f32; 12] = [0.7, 2.9, 4.3, 1.1, 9.1, -0.2, 3.3, 31.4159, 0.25, 0.61, 2.2, -8.8];
 
 fn fp_contract_sensitivity() {
     for (&a, &b) in LO.iter().zip(HI.iter()) {
@@ -937,16 +791,13 @@ fn scope_coverage() {
     unsafe { trace::context_scope_end(h) };
 
     mark_scope("FAppRandTraceNativeScope");
-    let h = with_state(|st| unsafe {
-        trace::native_scope_begin(&SVC, st, frame, c"NativeFn".as_ptr(), 3, 7)
-    });
+    let h =
+        with_state(|st| unsafe { trace::native_scope_begin(&SVC, st, frame, c"NativeFn".as_ptr(), 3, 7) });
     run_int("appRand()", app_rand);
     unsafe { trace::context_scope_end(h) };
 
     mark_scope("FAppRandTraceNativeObjectScope");
-    let h = with_state(|st| {
-        trace::native_object_scope_begin(st, ptr(actor), c"NativeObjFn".as_ptr(), 4, 8)
-    });
+    let h = with_state(|st| trace::native_object_scope_begin(st, ptr(actor), c"NativeObjFn".as_ptr(), 4, 8));
     run_int("appRand()", app_rand);
     unsafe { trace::context_scope_end(h) };
 
@@ -969,9 +820,7 @@ fn scope_coverage() {
 
     mark_scope("FAppRandTraceFunctionScope");
     let h = must(
-        with_state(|st| unsafe {
-            trace::function_scope_begin(&SVC, st, ptr(actor), ptr(func), frame)
-        }),
+        with_state(|st| unsafe { trace::function_scope_begin(&SVC, st, ptr(actor), ptr(func), frame) }),
         "function scope",
     );
     run_int("appRand()", app_rand);
@@ -979,9 +828,7 @@ fn scope_coverage() {
 
     mark_scope("FAppRandTraceRelevanceScope");
     let h = must(
-        with_state(|st| unsafe {
-            trace::relevance_scope_begin(&SVC, st, ptr(actor), ptr(func), frame)
-        }),
+        with_state(|st| unsafe { trace::relevance_scope_begin(&SVC, st, ptr(actor), ptr(func), frame) }),
         "relevance scope",
     );
     run_int("appRand()", app_rand);
@@ -1007,16 +854,10 @@ fn relevance_branches() {
     with_state_raw(|st| unsafe { trace::prebegin_relevance_scope_end(st, h) });
 
     mark_scope("FAppRandTraceRelevanceCallScope");
-    let h = with_state(|st| unsafe {
-        trace::relevance_call_scope_begin(&SVC, st, frame, ptr(func), res.cast())
-    });
+    let h =
+        with_state(|st| unsafe { trace::relevance_call_scope_begin(&SVC, st, frame, ptr(func), res.cast()) });
     run_int("appRand()", app_rand);
-    with_state_raw(|st| unsafe {
-        must(
-            trace::relevance_call_scope_end(&SVC, st, h),
-            "relevance call end",
-        )
-    });
+    with_state_raw(|st| unsafe { must(trace::relevance_call_scope_end(&SVC, st, h), "relevance call end") });
 
     run_void("appRecordRandTraceRelevanceReturnDebugInfo(42)", || {
         with_state(|st| unsafe { trace::record_relevance_return_debug_info(&SVC, st, frame, 42) });
@@ -1038,37 +879,31 @@ fn patrol_state() {
     let prop = new_bool_prop("PropFlag", actor_a, 0);
     let value: [u8; 16] = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
-    run_void(
-        "appRecordPatrolStateTraceProperty(ActorA,read)",
-        || unsafe {
-            patrol::record_state_property(
-                &SVC,
-                frame,
-                ptr(actor_a),
-                ptr(prop),
-                value.as_ptr().cast(),
-                4,
-                c"read".as_ptr(),
-            )
-        },
-    );
+    run_void("appRecordPatrolStateTraceProperty(ActorA,read)", || unsafe {
+        patrol::record_state_property(
+            &SVC,
+            frame,
+            ptr(actor_a),
+            ptr(prop),
+            value.as_ptr().cast(),
+            4,
+            c"read".as_ptr(),
+        )
+    });
     run_void("appRecordPatrolStateTraceBranch(ActorA)", || unsafe {
         patrol::record_state_branch(&SVC, frame, ptr(actor_a), 1, 2, 3, 1)
     });
-    run_void(
-        "appRecordPatrolStateTraceProperty(ActorB,read)",
-        || unsafe {
-            patrol::record_state_property(
-                &SVC,
-                frame,
-                ptr(actor_b),
-                ptr(prop),
-                value.as_ptr().cast(),
-                8,
-                c"read".as_ptr(),
-            )
-        },
-    );
+    run_void("appRecordPatrolStateTraceProperty(ActorB,read)", || unsafe {
+        patrol::record_state_property(
+            &SVC,
+            frame,
+            ptr(actor_b),
+            ptr(prop),
+            value.as_ptr().cast(),
+            8,
+            c"read".as_ptr(),
+        )
+    });
     run_void("appRecordPatrolStateTraceBranch(ActorB)", || unsafe {
         patrol::record_state_branch(&SVC, frame, ptr(actor_b), 5, 6, 7, 0)
     });
@@ -1088,56 +923,26 @@ fn patrol_point(raise: Option<(&'static str, &'static str)>) {
     // ExportText runs only for a found property: the requestor's class owns
     // FirstPatrolPoint_ObjectName at the payload offset, and the yielded object's
     // class owns Tag one byte further in.
-    set_children(
-        requestor,
-        new_bool_prop("FirstPatrolPoint_ObjectName", requestor, PAYLOAD_OFFSET),
-    );
+    set_children(requestor, new_bool_prop("FirstPatrolPoint_ObjectName", requestor, PAYLOAD_OFFSET));
     set_children(point, new_bool_prop("Tag", point, PAYLOAD_OFFSET + 1));
     set_payload_byte(actor_a, 0, 1);
     set_payload_byte(actor_b, 1, 1);
     let tag = [0u8; 8];
 
     run_void("appRecordPatrolPointIterator(ActorA,1)", || unsafe {
-        patrol::record_point_iterator(
-            &SVC,
-            ptr(actor_a),
-            ptr(point),
-            tag.as_ptr().cast(),
-            1,
-            ptr(actor_b),
-            2,
-        )
+        patrol::record_point_iterator(&SVC, ptr(actor_a), ptr(point), tag.as_ptr().cast(), 1, ptr(actor_b), 2)
     });
     run_void("appRecordPatrolPointIterator(ActorB,2)", || unsafe {
-        patrol::record_point_iterator(
-            &SVC,
-            ptr(actor_b),
-            ptr(point),
-            tag.as_ptr().cast(),
-            2,
-            null(),
-            3,
-        )
+        patrol::record_point_iterator(&SVC, ptr(actor_b), ptr(point), tag.as_ptr().cast(), 2, null(), 3)
     });
     run_void("appRecordPatrolPointIterator(ActorC,3)", || unsafe {
-        patrol::record_point_iterator(
-            &SVC,
-            ptr(actor_c),
-            ptr(point),
-            tag.as_ptr().cast(),
-            3,
-            ptr(actor_b),
-            4,
-        )
+        patrol::record_point_iterator(&SVC, ptr(actor_c), ptr(point), tag.as_ptr().cast(), 3, ptr(actor_b), 4)
     });
 }
 
 fn json_escape() {
     r_map("appSetStartupRandTraceMap(quoted)", "Map\"x\\y", "URL\n\t");
-    r_boundary(
-        "appSetStartupRandTraceLifecycleBoundary(ctrl)",
-        b"B\tx\x01|",
-    );
+    r_boundary("appSetStartupRandTraceLifecycleBoundary(ctrl)", b"B\tx\x01|");
     r_tick("appSetRandTraceTick(0,quoted)", 0, b"P\"h");
     run_int("appRand()", app_rand);
     r_flush();
@@ -1162,12 +967,7 @@ fn dump_file(file: &str) {
 }
 
 fn dump_trace_files(name: &str) {
-    for kind in [
-        ".rng.txt",
-        ".startup.txt",
-        ".patrol_state.txt",
-        ".patrol_point.txt",
-    ] {
+    for kind in [".rng.txt", ".startup.txt", ".patrol_state.txt", ".patrol_point.txt"] {
         dump_file(&format!("{name}{kind}"));
         dump_file(&format!("{name}{kind}.tmp"));
     }
@@ -1237,20 +1037,11 @@ fn fixture_blocks() -> Vec<Block> {
     let mut open: Option<Block> = None;
     for (index, line) in FIXTURE.lines().enumerate() {
         if let Some(name) = line.strip_prefix("scenario|") {
-            assert!(
-                open.is_none(),
-                "fixture line {}: scenario before end",
-                index + 1
-            );
-            open = Some(Block {
-                name,
-                first_line: index + 1,
-                lines: Vec::new(),
-            });
+            assert!(open.is_none(), "fixture line {}: scenario before end", index + 1);
+            open = Some(Block { name, first_line: index + 1, lines: Vec::new() });
         }
-        let block = open
-            .as_mut()
-            .unwrap_or_else(|| panic!("fixture line {}: record outside a scenario", index + 1));
+        let block =
+            open.as_mut().unwrap_or_else(|| panic!("fixture line {}: record outside a scenario", index + 1));
         block.lines.push(line);
         if line.starts_with("end|") {
             blocks.push(open.take().expect("open block"));
@@ -1282,10 +1073,7 @@ fn run_child(sc: &Scenario, base: &Path) -> Result<Vec<String>, String> {
     let output = cmd.output().map_err(|e| e.to_string())?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     // `--exact` with a wrong name exits 0 after "running 0 tests", so require the exact run.
-    if !output.status.success()
-        || !stdout.contains("running 1 test")
-        || !stdout.contains("1 passed")
-    {
+    if !output.status.success() || !stdout.contains("running 1 test") || !stdout.contains("1 passed") {
         return Err(format!(
             "child did not run scenario_child ({}):\n{}{}",
             output.status,
@@ -1301,9 +1089,8 @@ fn run_child(sc: &Scenario, base: &Path) -> Result<Vec<String>, String> {
 fn compare(block: &Block, actual: &[String], failures: &mut Vec<String>) {
     let expected = &block.lines;
     let len = expected.len().max(actual.len());
-    let differing: Vec<usize> = (0..len)
-        .filter(|&i| expected.get(i).copied() != actual.get(i).map(String::as_str))
-        .collect();
+    let differing: Vec<usize> =
+        (0..len).filter(|&i| expected.get(i).copied() != actual.get(i).map(String::as_str)).collect();
     if let Some(&first) = differing.first() {
         failures.push(format!(
             "{}: record {first} (fixture line {}): expected {:?}, actual {:?} ({} record(s) differ)",
@@ -1331,35 +1118,17 @@ fn replays_fixture_record_by_record() {
     let mut failures = Vec::new();
     for (sc, block) in SCENARIOS.iter().zip(&blocks) {
         assert_eq!(block.name, sc.name, "fixture scenario order");
-        assert_eq!(
-            block.lines.len(),
-            sc.records,
-            "{}: fixture record count",
-            sc.name
-        );
+        assert_eq!(block.lines.len(), sc.records, "{}: fixture record count", sc.name);
         let end = format!("end|{}|calls={}|files={}", sc.name, sc.calls, sc.files);
+        assert_eq!(block.lines.last().copied(), Some(end.as_str()), "{}: end line", sc.name);
         assert_eq!(
-            block.lines.last().copied(),
-            Some(end.as_str()),
-            "{}: end line",
-            sc.name
-        );
-        assert_eq!(
-            block
-                .lines
-                .iter()
-                .filter(|l| l.starts_with("call|"))
-                .count(),
+            block.lines.iter().filter(|l| l.starts_with("call|")).count(),
             sc.calls,
             "{}: fixture call count",
             sc.name
         );
         assert_eq!(
-            block
-                .lines
-                .iter()
-                .filter(|l| l.starts_with("file|"))
-                .count(),
+            block.lines.iter().filter(|l| l.starts_with("file|")).count(),
             sc.files,
             "{}: fixture file count",
             sc.name

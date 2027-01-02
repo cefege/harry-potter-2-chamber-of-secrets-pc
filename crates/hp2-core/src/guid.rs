@@ -83,16 +83,11 @@ mod tests {
 
     #[test]
     fn generation_preserves_entropy_except_for_version_and_variant_bits() {
-        let services = Hp2GuidServices {
-            fill_entropy: fill_sequence,
-        };
+        let services = Hp2GuidServices { fill_entropy: fill_sequence };
         let mut guid = [0; 16];
         // SAFETY: `guid` is exactly 16 writable bytes.
         unsafe { generate(guid.as_mut_ptr(), &services) };
 
-        assert_eq!(
-            guid,
-            [0, 1, 2, 3, 4, 5, 0x46, 7, 0x88, 9, 10, 11, 12, 13, 14, 15]
-        );
+        assert_eq!(guid, [0, 1, 2, 3, 4, 5, 0x46, 7, 0x88, 9, 10, 11, 12, 13, 14, 15]);
     }
 }

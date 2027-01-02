@@ -64,10 +64,7 @@ impl Fixture {
             roots: Vec::new(),
             pending: Vec::new(),
             counter: 99,
-            state: Hp2ObjectGcMarkState {
-                context: null_mut(),
-                ref_obj: null_mut(),
-            },
+            state: Hp2ObjectGcMarkState { context: null_mut(), ref_obj: null_mut() },
             events: Vec::new(),
             failure: None,
             rewrite_slot: null_mut(),
@@ -98,14 +95,7 @@ impl Fixture {
     }
     fn initialize(&mut self) -> Result<(), i32> {
         let pointer = self.pointer();
-        unsafe {
-            initialize_marks(
-                pointer,
-                addr_of_mut!((*pointer.cast::<Host>()).counter),
-                &LIFE,
-                &MARK,
-            )
-        }
+        unsafe { initialize_marks(pointer, addr_of_mut!((*pointer.cast::<Host>()).counter), &LIFE, &MARK) }
     }
     fn roots(&mut self, keep: u32, required: u32) -> Result<(), i32> {
         let pointer = self.pointer();
@@ -218,15 +208,7 @@ unsafe extern "C" fn validate(object: *mut c_void) -> i32 {
 unsafe fn mark(archive: *mut c_void, slot: *mut c_void) -> Result<(), i32> {
     unsafe {
         let h = archive.cast::<Host>();
-        mark_object(
-            archive,
-            addr_of_mut!((*h).state),
-            slot,
-            addr_of_mut!((*h).counter),
-            1,
-            &LIFE,
-            &MARK,
-        )
+        mark_object(archive, addr_of_mut!((*h).state), slot, addr_of_mut!((*h).counter), 1, &LIFE, &MARK)
     }
 }
 unsafe extern "C" fn serialize(archive: *mut c_void, object: *mut c_void) -> i32 {
@@ -265,11 +247,7 @@ unsafe extern "C" fn referenced(object: *mut c_void, context: *mut c_void) -> i3
     unsafe {
         hit(Event::Referenced(
             (*object.cast::<Object>()).id,
-            if context.is_null() {
-                -1
-            } else {
-                (*context.cast::<Object>()).id
-            },
+            if context.is_null() { -1 } else { (*context.cast::<Object>()).id },
         ))
     }
 }
@@ -325,22 +303,13 @@ unsafe extern "C" fn selected(archive: *mut c_void, mut object: *mut c_void) -> 
         if error != 0 {
             return error;
         }
-        mark(archive, addr_of_mut!(object).cast())
-            .err()
-            .unwrap_or(0)
+        mark(archive, addr_of_mut!(object).cast()).err().unwrap_or(0)
     }
 }
-static ROOTS: Hp2ObjectGcRootServices = Hp2ObjectGcRootServices {
-    roots,
-    pending_localized: pending,
-    object: selected,
-};
+static ROOTS: Hp2ObjectGcRootServices =
+    Hp2ObjectGcRootServices { roots, pending_localized: pending, object: selected };
 unsafe extern "C" fn root_set(archive: *mut c_void, keep: u32, required: u32) -> i32 {
-    unsafe {
-        serialize_roots(archive, archive, keep, required, &LIFE, &ROOTS)
-            .err()
-            .unwrap_or(0)
-    }
+    unsafe { serialize_roots(archive, archive, keep, required, &LIFE, &ROOTS).err().unwrap_or(0) }
 }
 unsafe extern "C" fn with_archive(
     original: *mut c_void,
@@ -352,10 +321,7 @@ unsafe extern "C" fn with_archive(
 ) -> i32 {
     unsafe {
         let h = host();
-        (*h).state = Hp2ObjectGcMarkState {
-            context: null_mut(),
-            ref_obj: original,
-        };
+        (*h).state = Hp2ObjectGcMarkState { context: null_mut(), ref_obj: original };
         if let Err(error) = initialize_marks(h.cast(), addr_of_mut!((*h).counter), &LIFE, &MARK) {
             return error;
         }
@@ -371,11 +337,8 @@ unsafe extern "C" fn with_archive(
 unsafe extern "C" fn referencing(archive: *mut c_void) -> *mut c_void {
     unsafe { (*archive.cast::<Host>()).state.ref_obj }
 }
-static REFERENCE: Hp2ObjectGcReferenceServices = Hp2ObjectGcReferenceServices {
-    with_archive,
-    roots: root_set,
-    referencing,
-};
+static REFERENCE: Hp2ObjectGcReferenceServices =
+    Hp2ObjectGcReferenceServices { with_archive, roots: root_set, referencing };
 unsafe extern "C" fn query(slot: *mut c_void, keep: u32, ignore: i32, result: *mut i32) -> i32 {
     unsafe {
         match is_referenced(slot, keep, ignore, &REFERENCE) {
@@ -402,10 +365,7 @@ unsafe extern "C" fn purge() -> i32 {
         0
     }
 }
-static DECISION: Hp2ObjectGcDecisionServices = Hp2ObjectGcDecisionServices {
-    is_referenced: query,
-    purge,
-};
+static DECISION: Hp2ObjectGcDecisionServices = Hp2ObjectGcDecisionServices { is_referenced: query, purge };
 
 #[test]
 fn initialization_visits_live_appended_slots_and_marks_names_without_losing_flags() {
@@ -417,14 +377,8 @@ fn initialization_visits_live_appended_slots_and_marks_names_without_losing_flag
     }
     assert_eq!(f.initialize(), Ok(()));
     assert_eq!(f.h.counter, 0);
-    assert_eq!(
-        unsafe { flags(a) },
-        RF_NATIVE | RF_UNREACHABLE | RF_TAG_GARBAGE
-    );
-    assert_eq!(
-        f.h.objects[2].as_ref().unwrap().flags,
-        RF_UNREACHABLE | RF_TAG_GARBAGE
-    );
+    assert_eq!(unsafe { flags(a) }, RF_NATIVE | RF_UNREACHABLE | RF_TAG_GARBAGE);
+    assert_eq!(f.h.objects[2].as_ref().unwrap().flags, RF_UNREACHABLE | RF_TAG_GARBAGE);
     assert_eq!(**f.h.names[0].as_ref().unwrap(), RF_UNREACHABLE);
     assert_eq!(**f.h.names[2].as_ref().unwrap(), RF_NATIVE | RF_UNREACHABLE);
 }
@@ -459,21 +413,9 @@ fn root_and_pending_graphs_preserve_cycles_and_keep_flags_require_all_required_b
         assert_ne!(unsafe { flags(object) } & RF_UNREACHABLE, 0);
     }
     assert!(!f.h.events.contains(&Event::Selected(5)));
-    let roots =
-        f.h.events
-            .iter()
-            .position(|event| *event == Event::Roots)
-            .unwrap();
-    let pending =
-        f.h.events
-            .iter()
-            .position(|event| *event == Event::Pending)
-            .unwrap();
-    let selected =
-        f.h.events
-            .iter()
-            .position(|event| *event == Event::Selected(4))
-            .unwrap();
+    let roots = f.h.events.iter().position(|event| *event == Event::Roots).unwrap();
+    let pending = f.h.events.iter().position(|event| *event == Event::Pending).unwrap();
+    let selected = f.h.events.iter().position(|event| *event == Event::Selected(4)).unwrap();
     assert!(roots < pending && pending < selected);
     assert!(f.h.state.context.is_null());
 }
@@ -512,10 +454,7 @@ fn successful_reentrant_serialization_republishes_the_saved_slot_and_restores_co
     assert_eq!(unsafe { mark(pointer, addr_of_mut!(slot).cast()) }, Ok(()));
     assert_eq!(slot, object);
     assert!(f.h.state.context.is_null());
-    assert_eq!(
-        unsafe { flags(object) } & (RF_UNREACHABLE | RF_DEBUG_SERIALIZE),
-        RF_DEBUG_SERIALIZE
-    );
+    assert_eq!(unsafe { flags(object) } & (RF_UNREACHABLE | RF_DEBUG_SERIALIZE), RF_DEBUG_SERIALIZE);
 }
 
 #[test]
@@ -533,10 +472,7 @@ fn throwing_serialize_keeps_context_flags_and_callback_slot_mutation_without_cop
     assert_eq!(unsafe { mark(pointer, addr_of_mut!(slot).cast()) }, Err(71));
     assert!(slot.is_null());
     assert_eq!(f.h.state.context, object);
-    assert_eq!(
-        unsafe { flags(object) } & (RF_UNREACHABLE | RF_DEBUG_SERIALIZE),
-        0
-    );
+    assert_eq!(unsafe { flags(object) } & (RF_UNREACHABLE | RF_DEBUG_SERIALIZE), 0);
     assert_eq!(f.h.counter, 1);
 }
 
@@ -567,17 +503,11 @@ fn reference_query_reports_owner_or_ignores_and_restores_the_actual_reference_sl
     }
     f.h.roots.push(owner);
     let mut query = target;
-    assert_eq!(
-        unsafe { is_referenced(addr_of_mut!(query).cast(), RF_NATIVE, 0, &REFERENCE) },
-        Ok(1)
-    );
+    assert_eq!(unsafe { is_referenced(addr_of_mut!(query).cast(), RF_NATIVE, 0, &REFERENCE) }, Ok(1));
     assert_eq!(query, owner);
     assert_eq!(f.h.state.ref_obj, owner);
     let slot = unsafe { addr_of_mut!((*owner.cast::<Object>()).first).cast() };
-    assert_eq!(
-        unsafe { is_referenced(slot, RF_NATIVE, 1, &REFERENCE) },
-        Ok(0)
-    );
+    assert_eq!(unsafe { is_referenced(slot, RF_NATIVE, 1, &REFERENCE) }, Ok(0));
     assert_eq!(unsafe { (*owner.cast::<Object>()).first }, target);
     assert_ne!(unsafe { flags(target) } & RF_UNREACHABLE, 0);
 }
@@ -593,10 +523,7 @@ fn failed_ignored_query_does_not_restore_a_slot_or_run_later_root_phases() {
     f.h.roots.push(owner);
     f.h.failure = Some(Event::Roots);
     let slot = unsafe { addr_of_mut!((*owner.cast::<Object>()).first).cast() };
-    assert_eq!(
-        unsafe { is_referenced(slot, RF_NATIVE, 1, &REFERENCE) },
-        Err(77)
-    );
+    assert_eq!(unsafe { is_referenced(slot, RF_NATIVE, 1, &REFERENCE) }, Err(77));
     assert!(unsafe { (*owner.cast::<Object>()).first }.is_null());
     assert_eq!(unsafe { flags(target) } & RF_TAG_GARBAGE, 0);
     assert!(!f.h.events.contains(&Event::Pending));
@@ -615,29 +542,13 @@ fn attempt_delete_preserves_native_and_referenced_objects_but_purges_unreachable
     }
     let mut candidate = owner;
     assert_eq!(
-        unsafe {
-            attempt_delete(
-                addr_of_mut!(candidate).cast(),
-                RF_NATIVE,
-                1,
-                &LIFE,
-                &DECISION,
-            )
-        },
+        unsafe { attempt_delete(addr_of_mut!(candidate).cast(), RF_NATIVE, 1, &LIFE, &DECISION,) },
         Ok(0)
     );
     assert!(f.h.events.is_empty());
     candidate = a;
     assert_eq!(
-        unsafe {
-            attempt_delete(
-                addr_of_mut!(candidate).cast(),
-                RF_NATIVE,
-                1,
-                &LIFE,
-                &DECISION,
-            )
-        },
+        unsafe { attempt_delete(addr_of_mut!(candidate).cast(), RF_NATIVE, 1, &LIFE, &DECISION,) },
         Ok(0)
     );
     assert_eq!(candidate, a);
@@ -646,15 +557,7 @@ fn attempt_delete_preserves_native_and_referenced_objects_but_purges_unreachable
         (*owner.cast::<Object>()).first = null_mut();
     }
     assert_eq!(
-        unsafe {
-            attempt_delete(
-                addr_of_mut!(candidate).cast(),
-                RF_NATIVE,
-                1,
-                &LIFE,
-                &DECISION,
-            )
-        },
+        unsafe { attempt_delete(addr_of_mut!(candidate).cast(), RF_NATIVE, 1, &LIFE, &DECISION,) },
         Ok(1)
     );
     assert_eq!(f.h.purged, vec![1, 2]);
@@ -670,10 +573,7 @@ fn collector_stops_after_marking_failure_without_purging_any_graph() {
     f.initialize().unwrap();
     f.h.failure = Some(Event::Pending);
     let pointer = f.pointer();
-    assert_eq!(
-        unsafe { collect(pointer, RF_NATIVE, root_set, purge) },
-        Err(77)
-    );
+    assert_eq!(unsafe { collect(pointer, RF_NATIVE, root_set, purge) }, Err(77));
     assert_eq!(unsafe { flags(root) } & RF_UNREACHABLE, 0);
     assert_ne!(unsafe { flags(target) } & RF_UNREACHABLE, 0);
     assert!(f.h.purged.is_empty());

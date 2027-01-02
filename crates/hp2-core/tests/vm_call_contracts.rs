@@ -420,12 +420,7 @@ fn absorbed_native_still_eats_debug_and_copies_outputs_without_local_dispatch() 
         call(c).unwrap();
         assert_eq!(consumed(c), 4);
         assert_eq!(&(&(*p).targets)[..2], &[10, 11]);
-        assert_eq!(
-            (*p).events,
-            [
-                "remote", "arg0", "arg1", "debug", "copy1", "copy0", "destroy0"
-            ]
-        );
+        assert_eq!((*p).events, ["remote", "arg0", "arg1", "debug", "copy1", "copy0", "destroy0"]);
     }
 }
 #[test]
@@ -441,10 +436,7 @@ fn script_captures_observer_and_output_targets_and_copies_back_in_reverse() {
         assert_eq!((*p).targets[19], 0);
         assert_eq!(
             (*p).events,
-            [
-                "arg0", "arg1", "debug", "enter1", "process", "exit1", "copy1", "copy0",
-                "destroy0"
-            ]
+            ["arg0", "arg1", "debug", "enter1", "process", "exit1", "copy1", "copy0", "destroy0"]
         );
     }
 }
@@ -463,10 +455,7 @@ fn argument_flags_links_and_constructor_successors_are_read_live() {
         assert_eq!((*p).locals[2], 111);
         assert_eq!(
             (*p).events,
-            [
-                "arg0", "arg1", "enter1", "process", "exit1", "copy2", "copy0",
-                "destroy0", "destroy2"
-            ]
+            ["arg0", "arg1", "enter1", "process", "exit1", "copy2", "copy0", "destroy0", "destroy2"]
         );
     }
 }
@@ -494,10 +483,7 @@ fn failed_internal_dispatch_keeps_partial_local_values_and_skips_exit_and_cleanu
         assert_eq!(consumed(c), 4);
         assert_eq!(&(&(*p).locals)[..2], &[110, 111]);
         assert_eq!((*p).targets, [0; 20]);
-        assert_eq!(
-            (*p).events,
-            ["arg0", "arg1", "debug", "enter1", "process"]
-        );
+        assert_eq!((*p).events, ["arg0", "arg1", "debug", "enter1", "process"]);
     }
 }
 #[test]
@@ -532,22 +518,9 @@ fn maximum_parameter_count_copies_the_last_slot_and_all_outputs_in_reverse() {
         let p = c.cast::<Fixture>();
         call(c).unwrap();
         assert_eq!(consumed(c), 17);
-        assert_eq!(
-            &(&(*p).targets)[..16],
-            &(110..126).collect::<Vec<i32>>()[..]
-        );
-        let copies = (*p).events
-            .iter()
-            .filter(|v| v.starts_with("copy"))
-            .cloned()
-            .collect::<Vec<_>>();
-        assert_eq!(
-            copies,
-            (0..16)
-                .rev()
-                .map(|i| format!("copy{i}"))
-                .collect::<Vec<_>>()
-        );
+        assert_eq!(&(&(*p).targets)[..16], &(110..126).collect::<Vec<i32>>()[..]);
+        let copies = (*p).events.iter().filter(|v| v.starts_with("copy")).cloned().collect::<Vec<_>>();
+        assert_eq!(copies, (0..16).rev().map(|i| format!("copy{i}")).collect::<Vec<_>>());
     }
 }
 

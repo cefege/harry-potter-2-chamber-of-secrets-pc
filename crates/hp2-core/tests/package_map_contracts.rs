@@ -3,8 +3,7 @@ use std::ffi::c_void;
 use std::ptr::null_mut;
 
 use hp2_core::package_map::{
-    Hp2PackageMapLoadServices, Hp2PackageMapServices, index_to_object, object_to_index,
-    supports_package,
+    Hp2PackageMapLoadServices, Hp2PackageMapServices, index_to_object, object_to_index, supports_package,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,11 +36,7 @@ thread_local! {
 fn record(call: Call) -> i32 {
     TRACE.with(|trace| {
         let mut trace = trace.borrow_mut();
-        let status = if trace.failure.as_ref() == Some(&call) {
-            29
-        } else {
-            0
-        };
+        let status = if trace.failure.as_ref() == Some(&call) { 29 } else { 0 };
         trace.calls.push(call);
         status
     })
@@ -93,20 +88,13 @@ unsafe extern "C" fn object_linker_index(object: *mut c_void) -> i32 {
     unsafe { (*object.cast::<Object>()).index }
 }
 
-unsafe extern "C" fn find_linker(
-    map: *mut c_void,
-    linker: *mut c_void,
-    found: *mut *const i32,
-) -> i32 {
+unsafe extern "C" fn find_linker(map: *mut c_void, linker: *mut c_void, found: *mut *const i32) -> i32 {
     let status = record(Call::Find);
     if status == 0 {
         let map = unsafe { &*map.cast::<Map>() };
         unsafe {
-            *found = map
-                .linkers
-                .iter()
-                .find(|entry| entry.0 == linker)
-                .map_or(std::ptr::null(), |entry| &entry.1);
+            *found =
+                map.linkers.iter().find(|entry| entry.0 == linker).map_or(std::ptr::null(), |entry| &entry.1);
         }
     }
     status
@@ -118,11 +106,7 @@ unsafe extern "C" fn package_len(packages: *mut c_void) -> i32 {
     map.packages.len() as i32
 }
 
-unsafe extern "C" fn package_at(
-    packages: *mut c_void,
-    index: i32,
-    package: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn package_at(packages: *mut c_void, index: i32, package: *mut *mut c_void) -> i32 {
     let status = record(Call::At(index));
     if status == 0 {
         let map = unsafe { &mut *packages.cast::<Map>() };
@@ -149,11 +133,7 @@ unsafe extern "C" fn package_object_base(package: *mut c_void) -> i32 {
     package.base
 }
 
-unsafe extern "C" fn export_object(
-    package: *mut c_void,
-    index: i32,
-    object: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn export_object(package: *mut c_void, index: i32, object: *mut *mut c_void) -> i32 {
     let linker = unsafe { &*(*package.cast::<Package>()).linker };
     let status = record(Call::Export(linker.id, index));
     if status == 0 {
@@ -174,11 +154,7 @@ unsafe extern "C" fn begin_load() -> i32 {
     status
 }
 
-unsafe extern "C" fn create_export(
-    package: *mut c_void,
-    index: i32,
-    object: *mut *mut c_void,
-) -> i32 {
+unsafe extern "C" fn create_export(package: *mut c_void, index: i32, object: *mut *mut c_void) -> i32 {
     let linker = unsafe { &mut *(*package.cast::<Package>()).linker };
     let status = record(Call::Create(linker.id, index));
     if status == 0 {
@@ -203,11 +179,7 @@ const SERVICES: Hp2PackageMapServices = Hp2PackageMapServices {
     package_object_base,
     export_object,
 };
-const LOADING: Hp2PackageMapLoadServices = Hp2PackageMapLoadServices {
-    begin_load,
-    create_export,
-    end_load,
-};
+const LOADING: Hp2PackageMapLoadServices = Hp2PackageMapLoadServices { begin_load, create_export, end_load };
 
 struct World {
     // Stable addresses model live C++ linkers independently of package records.
@@ -219,11 +191,8 @@ struct World {
 impl World {
     fn new() -> Self {
         reset();
-        let mut first = Box::new(Linker {
-            id: 10,
-            exports: vec![identity(100), identity(101)],
-            created: identity(110),
-        });
+        let mut first =
+            Box::new(Linker { id: 10, exports: vec![identity(100), identity(101)], created: identity(110) });
         let mut last = Box::new(Linker {
             id: 20,
             exports: vec![identity(200), null_mut(), identity(202)],
@@ -233,27 +202,9 @@ impl World {
         let last_ptr = &mut *last as *mut Linker;
         let map = Map {
             packages: vec![
-                Package {
-                    id: 0,
-                    parent: identity(1),
-                    linker: first_ptr,
-                    count: 2,
-                    base: 40,
-                },
-                Package {
-                    id: 1,
-                    parent: null_mut(),
-                    linker: null_mut(),
-                    count: 0,
-                    base: 70,
-                },
-                Package {
-                    id: 2,
-                    parent: identity(2),
-                    linker: last_ptr,
-                    count: 3,
-                    base: 90,
-                },
+                Package { id: 0, parent: identity(1), linker: first_ptr, count: 2, base: 40 },
+                Package { id: 1, parent: null_mut(), linker: null_mut(), count: 0, base: 70 },
+                Package { id: 2, parent: identity(2), linker: last_ptr, count: 3, base: 90 },
             ],
             linkers: vec![(first_ptr.cast(), 0), (last_ptr.cast(), 2)],
         };
@@ -261,15 +212,7 @@ impl World {
     }
 
     fn resolve(&mut self, index: i32, load: i32) -> Result<*mut c_void, i32> {
-        unsafe {
-            index_to_object(
-                (&mut self.map as *mut Map).cast(),
-                index,
-                load,
-                &SERVICES,
-                &LOADING,
-            )
-        }
+        unsafe { index_to_object((&mut self.map as *mut Map).cast(), index, load, &SERVICES, &LOADING) }
     }
 
     fn object_index(&mut self, object: *mut Object) -> Result<i32, i32> {
@@ -289,21 +232,13 @@ fn concatenated_indices_cross_packages_and_skip_zero_size_null_linker() {
         reset();
         assert_eq!(world.resolve(index, 0), Ok(identity(expected)));
         assert!(!calls().contains(&Call::Begin));
-        assert!(
-            !calls()
-                .iter()
-                .any(|call| matches!(call, Call::Export(0, _)))
-        );
+        assert!(!calls().iter().any(|call| matches!(call, Call::Export(0, _))));
     }
     // ObjectBase is deliberately unrelated: reverse resolution uses counts.
     for index in [5, 6, 40, i32::MAX] {
         reset();
         assert_eq!(world.resolve(index, 1), Ok(null_mut()));
-        assert!(
-            !calls()
-                .iter()
-                .any(|call| matches!(call, Call::Export(_, _) | Call::Begin))
-        );
+        assert!(!calls().iter().any(|call| matches!(call, Call::Export(_, _) | Call::Begin)));
     }
     for index in [-1, -2, i32::MIN] {
         reset();
@@ -329,22 +264,10 @@ fn object_mapping_uses_linker_lookup_strict_bound_and_stored_base() {
         (first, -2, 38),
     ] {
         reset();
-        assert_eq!(
-            world.object_index(&mut Object {
-                linker,
-                index: local
-            }),
-            Ok(expected)
-        );
+        assert_eq!(world.object_index(&mut Object { linker, index: local }), Ok(expected));
     }
     reset();
-    assert_eq!(
-        world.object_index(&mut Object {
-            linker: last,
-            index: 2
-        }),
-        Ok(92)
-    );
+    assert_eq!(world.object_index(&mut Object { linker: last, index: 2 }), Ok(92));
     assert_eq!(
         calls(),
         [
@@ -360,13 +283,7 @@ fn object_mapping_uses_linker_lookup_strict_bound_and_stored_base() {
         ]
     );
     world.map.packages[2].count = 0;
-    assert_eq!(
-        world.object_index(&mut Object {
-            linker: last,
-            index: 0
-        }),
-        Ok(-1)
-    );
+    assert_eq!(world.object_index(&mut Object { linker: last, index: 0 }), Ok(-1));
 }
 
 #[test]
@@ -374,35 +291,14 @@ fn absent_objects_linkers_and_local_indices_short_circuit() {
     let mut world = World::new();
     assert_eq!(world.object_index(null_mut()), Ok(-1));
     assert!(calls().is_empty());
-    assert_eq!(
-        world.object_index(&mut Object {
-            linker: null_mut(),
-            index: 0
-        }),
-        Ok(-1)
-    );
+    assert_eq!(world.object_index(&mut Object { linker: null_mut(), index: 0 }), Ok(-1));
     assert_eq!(calls(), [Call::Linker]);
     reset();
-    assert_eq!(
-        world.object_index(&mut Object {
-            linker: identity(999),
-            index: -1
-        }),
-        Ok(-1)
-    );
+    assert_eq!(world.object_index(&mut Object { linker: identity(999), index: -1 }), Ok(-1));
     assert_eq!(calls(), [Call::Linker, Call::LocalIndex]);
     reset();
-    assert_eq!(
-        world.object_index(&mut Object {
-            linker: identity(999),
-            index: 0
-        }),
-        Ok(-1)
-    );
-    assert_eq!(
-        calls(),
-        [Call::Linker, Call::LocalIndex, Call::Linker, Call::Find]
-    );
+    assert_eq!(world.object_index(&mut Object { linker: identity(999), index: 0 }), Ok(-1));
+    assert_eq!(calls(), [Call::Linker, Call::LocalIndex, Call::Linker, Call::Find]);
 }
 
 #[test]
@@ -412,17 +308,7 @@ fn support_search_preserves_order_first_match_and_null_semantics() {
     assert_eq!(calls(), [Call::Len, Call::At(0), Call::Parent(0)]);
     reset();
     assert_eq!(world.supports(null_mut()), Ok(1));
-    assert_eq!(
-        calls(),
-        [
-            Call::Len,
-            Call::At(0),
-            Call::Parent(0),
-            Call::Len,
-            Call::At(1),
-            Call::Parent(1),
-        ]
-    );
+    assert_eq!(calls(), [Call::Len, Call::At(0), Call::Parent(0), Call::Len, Call::At(1), Call::Parent(1),]);
     reset();
     assert_eq!(world.supports(identity(2)), Ok(1));
     assert_eq!(calls().last(), Some(&Call::Parent(2)));
@@ -488,10 +374,7 @@ fn loading_is_conditional_ordered_and_persists_the_created_export() {
     assert_eq!(calls(), selected_last_export_trace());
     reset();
     assert_eq!(world.resolve(0, 1), Ok(identity(100)));
-    assert_eq!(
-        calls(),
-        [Call::Len, Call::At(0), Call::Count(0), Call::Export(10, 0)]
-    );
+    assert_eq!(calls(), [Call::Len, Call::At(0), Call::Count(0), Call::Export(10, 0)]);
 }
 
 #[test]
@@ -499,10 +382,7 @@ fn null_creation_still_ends_load_and_begin_load_can_change_the_live_linker() {
     let mut world = World::new();
     world.last.created = null_mut();
     assert_eq!(world.resolve(3, 1), Ok(null_mut()));
-    assert_eq!(
-        &calls()[10..],
-        [Call::Begin, Call::Create(20, 1), Call::End]
-    );
+    assert_eq!(&calls()[10..], [Call::Begin, Call::Create(20, 1), Call::End]);
     reset();
     let package = &mut world.map.packages[2] as *mut Package;
     let replacement = &mut *world.first as *mut Linker;
@@ -515,12 +395,7 @@ fn null_creation_still_ends_load_and_begin_load_can_change_the_live_linker() {
 
 #[test]
 fn failing_load_leaves_stop_without_added_cleanup_or_retry() {
-    for failure in [
-        Call::Export(20, 1),
-        Call::Begin,
-        Call::Create(20, 1),
-        Call::End,
-    ] {
+    for failure in [Call::Export(20, 1), Call::Begin, Call::Create(20, 1), Call::End] {
         let mut world = World::new();
         TRACE.with(|trace| trace.borrow_mut().failure = Some(failure.clone()));
         assert_eq!(world.resolve(3, 1), Err(29));
@@ -528,14 +403,7 @@ fn failing_load_leaves_stop_without_added_cleanup_or_retry() {
         expected.extend([Call::Begin, Call::Create(20, 1), Call::End]);
         expected.truncate(expected.iter().position(|call| *call == failure).unwrap() + 1);
         assert_eq!(calls(), expected);
-        assert_eq!(
-            world.last.exports[1],
-            if failure == Call::End {
-                identity(210)
-            } else {
-                null_mut()
-            }
-        );
+        assert_eq!(world.last.exports[1], if failure == Call::End { identity(210) } else { null_mut() });
     }
 }
 
@@ -544,55 +412,27 @@ fn container_failures_stop_before_following_queries() {
     let mut world = World::new();
     let linker = (&mut *world.first as *mut Linker).cast();
     TRACE.with(|trace| trace.borrow_mut().failure = Some(Call::Find));
-    assert_eq!(
-        world.object_index(&mut Object { linker, index: 0 }),
-        Err(29)
-    );
-    assert_eq!(
-        calls(),
-        [Call::Linker, Call::LocalIndex, Call::Linker, Call::Find]
-    );
+    assert_eq!(world.object_index(&mut Object { linker, index: 0 }), Err(29));
+    assert_eq!(calls(), [Call::Linker, Call::LocalIndex, Call::Linker, Call::Find]);
     reset();
     TRACE.with(|trace| trace.borrow_mut().failure = Some(Call::At(0)));
-    assert_eq!(
-        world.object_index(&mut Object { linker, index: 0 }),
-        Err(29)
-    );
+    assert_eq!(world.object_index(&mut Object { linker, index: 0 }), Err(29));
     assert_eq!(calls().last(), Some(&Call::At(0)));
     reset();
     TRACE.with(|trace| trace.borrow_mut().failure = Some(Call::At(1)));
     assert_eq!(world.supports(identity(2)), Err(29));
-    assert_eq!(
-        calls(),
-        [
-            Call::Len,
-            Call::At(0),
-            Call::Parent(0),
-            Call::Len,
-            Call::At(1)
-        ]
-    );
+    assert_eq!(calls(), [Call::Len, Call::At(0), Call::Parent(0), Call::Len, Call::At(1)]);
     reset();
     TRACE.with(|trace| trace.borrow_mut().failure = Some(Call::At(1)));
     assert_eq!(world.resolve(3, 1), Err(29));
-    assert_eq!(
-        calls(),
-        [
-            Call::Len,
-            Call::At(0),
-            Call::Count(0),
-            Call::Len,
-            Call::At(1)
-        ]
-    );
+    assert_eq!(calls(), [Call::Len, Call::At(0), Call::Count(0), Call::Len, Call::At(1)]);
 }
 
 mod construction {
     use super::{RefCell, c_void, identity, null_mut};
     use hp2_core::object_collections::ObjectCollection;
     use hp2_core::package_map::{
-        self, Hp2PackageImportView, Hp2PackageInfoView, Hp2PackageMapBuildServices,
-        Hp2PackageMapBuildView,
+        self, Hp2PackageImportView, Hp2PackageInfoView, Hp2PackageMapBuildServices, Hp2PackageMapBuildView,
     };
 
     #[derive(Clone, Debug, PartialEq, Eq)]
@@ -634,11 +474,7 @@ mod construction {
     fn event(value: Event) -> i32 {
         LOG.with(|log| {
             let mut log = log.borrow_mut();
-            let status = if log.fail.as_ref() == Some(&value) {
-                61
-            } else {
-                0
-            };
+            let status = if log.fail.as_ref() == Some(&value) { 61 } else { 0 };
             log.events.push(value);
             status
         })
@@ -744,22 +580,13 @@ mod construction {
     }
     impl Archive {
         fn new(loading: bool, wire: u32) -> Self {
-            Self {
-                loading,
-                error: false,
-                wire,
-                seen: None,
-            }
+            Self { loading, error: false, wire, seen: None }
         }
     }
     unsafe extern "C" fn package_len(p: *mut c_void) -> i32 {
         unsafe { (*p.cast::<BuildMap>()).packages.len() as i32 }
     }
-    unsafe extern "C" fn package_at(
-        p: *mut c_void,
-        i: i32,
-        output: *mut Hp2PackageInfoView,
-    ) -> i32 {
+    unsafe extern "C" fn package_at(p: *mut c_void, i: i32, output: *mut Hp2PackageInfoView) -> i32 {
         let status = event(Event::Package(i));
         if status != 0 {
             return status;
@@ -793,9 +620,7 @@ mod construction {
             let linker = &mut *linker.cast::<BuildLinker>();
             let status = event(Event::Append(linker.root));
             if status == 0 {
-                (*p.cast::<BuildMap>())
-                    .packages
-                    .push(BuildPackage::new(linker));
+                (*p.cast::<BuildMap>()).packages.push(BuildPackage::new(linker));
             }
             status
         }
@@ -803,26 +628,17 @@ mod construction {
     unsafe extern "C" fn import_len(p: *mut c_void) -> i32 {
         unsafe { (*p.cast::<BuildLinker>()).imports.len() as i32 }
     }
-    unsafe extern "C" fn import_at(
-        p: *mut c_void,
-        i: i32,
-        output: *mut Hp2PackageImportView,
-    ) -> i32 {
+    unsafe extern "C" fn import_at(p: *mut c_void, i: i32, output: *mut Hp2PackageImportView) -> i32 {
         unsafe {
             let linker = &*p.cast::<BuildLinker>();
             let status = event(Event::Import(linker.root, i));
             if status != 0 {
                 return status;
             }
-            let Some(&(package, package_index, object_name)) = linker.imports.get(i as usize)
-            else {
+            let Some(&(package, package_index, object_name)) = linker.imports.get(i as usize) else {
                 return 61;
             };
-            *output = Hp2PackageImportView {
-                is_package: i32::from(package),
-                package_index,
-                object_name,
-            };
+            *output = Hp2PackageImportView { is_package: i32::from(package), package_index, object_name };
             0
         }
     }
@@ -844,20 +660,23 @@ mod construction {
             LOG.with(|log| {
                 let mut log = log.borrow_mut();
                 if let Some((map, extra, trigger)) = log.grow_source
-                    && trigger == root {
-                        log.grow_source = None;
-                        (*map).packages.push(BuildPackage::new(&mut *extra));
-                    }
+                    && trigger == root
+                {
+                    log.grow_source = None;
+                    (*map).packages.push(BuildPackage::new(&mut *extra));
+                }
                 if let Some((map, extra, trigger)) = log.grow_loaders
-                    && trigger == root {
-                        log.grow_loaders = None;
-                        (*map).loaders.append((*extra).ptr());
-                    }
+                    && trigger == root
+                {
+                    log.grow_loaders = None;
+                    (*map).loaders.append((*extra).ptr());
+                }
                 if let Some((owner, name, trigger)) = log.replace_import
-                    && trigger == root {
-                        log.replace_import = None;
-                        (&mut (*owner).imports)[0].2 = name;
-                    }
+                    && trigger == root
+                {
+                    log.replace_import = None;
+                    (&mut (*owner).imports)[0].2 = name;
+                }
             });
             0
         }
@@ -1079,20 +898,11 @@ mod construction {
         a.imports = vec![(true, 0, 2), (true, 0, 3), (false, 0, 4), (true, 1, 4)];
         b.imports = vec![(true, 0, 1)];
         let mut map = BuildMap::default();
-        for loader in [
-            a.ptr(),
-            b.ptr(),
-            duplicate.ptr(),
-            server.ptr(),
-            ignored.ptr(),
-        ] {
+        for loader in [a.ptr(), b.ptr(), duplicate.ptr(), server.ptr(), ignored.ptr()] {
             map.loaders.append(loader);
         }
         assert_eq!(map.add(&mut a), Ok(0));
-        assert_eq!(
-            map.packages.iter().map(|p| p.parent).collect::<Vec<_>>(),
-            vec![identity(1), identity(2)]
-        );
+        assert_eq!(map.packages.iter().map(|p| p.parent).collect::<Vec<_>>(), vec![identity(1), identity(2)]);
         assert_eq!(map.packages[1].linker, b.ptr());
         assert_eq!(map.add(&mut duplicate), Ok(1));
         // Server-only rejection precedes even an already-present root match.
@@ -1140,31 +950,10 @@ mod construction {
         let ranges: Vec<_> = map
             .packages
             .iter()
-            .map(|p| {
-                (
-                    p.object_base,
-                    p.object_count,
-                    p.name_base,
-                    p.name_count,
-                    p.local,
-                    p.remote,
-                )
-            })
+            .map(|p| (p.object_base, p.object_count, p.name_base, p.name_count, p.local, p.remote))
             .collect();
-        assert_eq!(
-            ranges,
-            vec![(0, 2, 0, 1, 2, 1), (2, 5, 1, 3, 2, 2), (7, 5, 4, 1, 2, 9)]
-        );
-        assert_eq!(
-            (
-                map.names[3],
-                map.names[4],
-                map.names[5],
-                map.names[6],
-                map.names[7]
-            ),
-            (0, -1, -1, 2, 4)
-        );
+        assert_eq!(ranges, vec![(0, 2, 0, 1, 2, 1), (2, 5, 1, 3, 2, 2), (7, 5, 4, 1, 2, 9)]);
+        assert_eq!((map.names[3], map.names[4], map.names[5], map.names[6], map.names[7]), (0, -1, -1, 2, 4));
         assert_eq!(map.linkers, vec![(a.ptr(), 0), (b.ptr(), 1), (c.ptr(), 2)]);
     }
 
@@ -1187,14 +976,9 @@ mod construction {
         name = 8; // An in-table -1 is deliberately not changed to the sentinel.
         assert_eq!(map.serialize(&mut save, &mut name), Ok(1));
         assert_eq!(save.wire, u32::MAX);
-        for (wire, error, expected) in [
-            (0, false, 2),
-            (2, false, 4),
-            (3, false, 0),
-            (99, false, 0),
-            (u32::MAX, false, 0),
-            (1, true, 0),
-        ] {
+        for (wire, error, expected) in
+            [(0, false, 2), (2, false, 4), (3, false, 0), (99, false, 0), (u32::MAX, false, 0), (1, true, 0)]
+        {
             reset();
             let mut load = Archive::new(true, wire);
             load.error = error;
@@ -1202,11 +986,7 @@ mod construction {
             assert_eq!(map.serialize(&mut load, &mut name), Ok(1));
             assert_eq!(name, expected);
             if expected == 0 {
-                assert!(
-                    !events()
-                        .iter()
-                        .any(|e| matches!(e, Event::Package(_) | Event::Select(..)))
-                );
+                assert!(!events().iter().any(|e| matches!(e, Event::Package(_) | Event::Select(..))));
             }
             if wire >= 3 {
                 assert!(!events().contains(&Event::Error));
@@ -1227,22 +1007,14 @@ mod construction {
         let mut destination = BuildMap::default();
         LOG.with(|log| log.borrow_mut().grow_source = Some((&mut source, &mut *b, 1)));
         assert_eq!(
-            unsafe {
-                package_map::copy_linkers(&destination.view(), source.view().packages, &SERVICES)
-            },
+            unsafe { package_map::copy_linkers(&destination.view(), source.view().packages, &SERVICES) },
             Ok(())
         );
         assert_eq!(destination.packages.len(), 2);
         assert_eq!((destination.max_objects, destination.max_names), (10, 2));
         let log = events();
         let compute_at = log.iter().position(|e| *e == Event::Compute).unwrap();
-        assert_eq!(
-            log[..compute_at]
-                .iter()
-                .filter(|e| matches!(e, Event::Add(_)))
-                .count(),
-            2
-        );
+        assert_eq!(log[..compute_at].iter().filter(|e| matches!(e, Event::Add(_))).count(), 2);
         assert!(!log[compute_at..].iter().any(|e| matches!(e, Event::Add(_))));
     }
 
@@ -1271,15 +1043,10 @@ mod construction {
         let mut destination = BuildMap::default();
         fail(Event::Add(1));
         assert_eq!(
-            unsafe {
-                package_map::copy_linkers(&destination.view(), source.view().packages, &SERVICES)
-            },
+            unsafe { package_map::copy_linkers(&destination.view(), source.view().packages, &SERVICES) },
             Err(61)
         );
-        assert_eq!(
-            events(),
-            vec![Event::Package(0), Event::Package(0), Event::Add(1)]
-        );
+        assert_eq!(events(), vec![Event::Package(0), Event::Package(0), Event::Add(1)]);
         assert!(destination.packages.is_empty());
     }
 
@@ -1295,10 +1062,7 @@ mod construction {
         fail(Event::GenerationNames(0));
         assert_eq!(map.compute(), Err(61));
         assert_eq!(events().last(), Some(&Event::GenerationNames(0)));
-        assert_eq!(
-            (map.packages[0].object_count, map.packages[0].name_count),
-            (2, 2)
-        );
+        assert_eq!((map.packages[0].object_count, map.packages[0].name_count), (2, 2));
         assert_eq!((map.max_objects, map.max_names), (0, 0));
         assert_eq!(map.packages[1].object_base, -1);
         assert!(map.linkers.is_empty());
@@ -1347,15 +1111,7 @@ mod construction {
         map.max_objects = 17;
         map.max_names = 19;
         assert_eq!(map.compute(), Err(61));
-        assert_eq!(
-            events(),
-            vec![
-                Event::Package(0),
-                Event::Check,
-                Event::Package(1),
-                Event::Check
-            ]
-        );
+        assert_eq!(events(), vec![Event::Package(0), Event::Check, Event::Package(1), Event::Check]);
         assert_eq!(map.names, vec![42]);
         assert_eq!((map.max_objects, map.max_names), (17, 19));
         map.packages.pop();
@@ -1366,10 +1122,7 @@ mod construction {
         assert_eq!(map.compute(), Err(61));
         assert_eq!(events().last(), Some(&Event::GenerationExports(-2)));
         assert_eq!(map.packages[0].remote, -1);
-        assert_eq!(
-            (map.packages[0].object_count, map.packages[0].name_count),
-            (5, 2)
-        );
+        assert_eq!((map.packages[0].object_count, map.packages[0].name_count), (5, 2));
     }
 }
 
@@ -1389,12 +1142,7 @@ mod class_cache {
     }
     thread_local! { static LOG: RefCell<Log> = RefCell::new(Log::default()); }
     fn reset(fail_at: Option<usize>) {
-        LOG.with(|log| {
-            *log.borrow_mut() = Log {
-                events: vec![],
-                fail_at,
-            }
-        });
+        LOG.with(|log| *log.borrow_mut() = Log { events: vec![], fail_at });
     }
     fn event(name: &'static str, id: i32) -> i32 {
         LOG.with(|log| {
@@ -1513,10 +1261,7 @@ mod class_cache {
             if status != 0 {
                 return status;
             }
-            *out = (*m.cast::<Map>())
-                .caches
-                .get_mut(&(c as usize))
-                .map_or(null_mut(), |cache| cache.ptr());
+            *out = (*m.cast::<Map>()).caches.get_mut(&(c as usize)).map_or(null_mut(), |cache| cache.ptr());
             0
         }
     }
@@ -1530,11 +1275,7 @@ mod class_cache {
             0
         }
     }
-    unsafe extern "C" fn publish_cache(
-        m: *mut c_void,
-        c: *mut c_void,
-        out: *mut *mut c_void,
-    ) -> i32 {
+    unsafe extern "C" fn publish_cache(m: *mut c_void, c: *mut c_void, out: *mut *mut c_void) -> i32 {
         unsafe {
             let status = event("publish", object(c).id);
             if status != 0 {
@@ -1566,11 +1307,7 @@ mod class_cache {
             0
         }
     }
-    unsafe extern "C" fn get_class_cache(
-        m: *mut c_void,
-        c: *mut c_void,
-        out: *mut *mut c_void,
-    ) -> i32 {
+    unsafe extern "C" fn get_class_cache(m: *mut c_void, c: *mut c_void, out: *mut *mut c_void) -> i32 {
         unsafe {
             let status = event("virtual_cache", object(c).id);
             if status != 0 {
@@ -1653,22 +1390,13 @@ mod class_cache {
     unsafe extern "C" fn rep_owner(p: *mut c_void) -> *mut c_void {
         unsafe { object(p).owner }
     }
-    unsafe extern "C" fn append_field(
-        c: *mut c_void,
-        f: *mut c_void,
-        index: i32,
-        condition: i32,
-    ) -> i32 {
+    unsafe extern "C" fn append_field(c: *mut c_void, f: *mut c_void, index: i32, condition: i32) -> i32 {
         unsafe {
             let status = event("append", object(f).id);
             if status != 0 {
                 return status;
             }
-            cache(c).fields.push(Entry {
-                field: f,
-                index,
-                condition,
-            });
+            cache(c).fields.push(Entry { field: f, index, condition });
             0
         }
     }
@@ -1692,10 +1420,7 @@ mod class_cache {
             if status != 0 {
                 return status;
             }
-            *out = Hp2ClassNetFieldView {
-                field: field.field,
-                condition_index: &mut field.condition,
-            };
+            *out = Hp2ClassNetFieldView { field: field.field, condition_index: &mut field.condition };
             0
         }
     }
@@ -1775,7 +1500,10 @@ mod class_cache {
 
     struct Fixture {
         // Boxes keep opaque object addresses stable throughout recursive calls.
-        #[expect(clippy::vec_box, reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows")]
+        #[expect(
+            clippy::vec_box,
+            reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows"
+        )]
         objects: Vec<Box<Object>>,
         map: Map,
         base: *mut c_void,
@@ -1783,9 +1511,7 @@ mod class_cache {
     }
     impl Fixture {
         fn new() -> Self {
-            let mut objects: Vec<_> = (1..=14)
-                .map(|id| Object::new(id, id != 2 && id != 10))
-                .collect();
+            let mut objects: Vec<_> = (1..=14).map(|id| Object::new(id, id != 2 && id != 10)).collect();
             let fields: Vec<_> = objects.iter_mut().map(|o| o.ptr()).collect();
             objects[3].admitted = false;
             objects[8].admitted = false;
@@ -1799,19 +1525,14 @@ mod class_cache {
             let base_ptr = base.ptr();
             let mut derived = Object::new(200, false);
             derived.superclass = base_ptr;
-            derived.fields = [4, 5, 6, 7, 8, 10, 11, 12, 13, 14]
-                .into_iter()
-                .map(|id| fields[id - 1])
-                .collect();
+            derived.fields =
+                [4, 5, 6, 7, 8, 10, 11, 12, 13, 14].into_iter().map(|id| fields[id - 1]).collect();
             let derived_ptr = derived.ptr();
             objects.push(base);
             objects.push(derived);
             Self {
                 objects,
-                map: Map {
-                    recursive_probe: derived_ptr,
-                    ..Map::default()
-                },
+                map: Map { recursive_probe: derived_ptr, ..Map::default() },
                 base: base_ptr,
                 derived: derived_ptr,
             }
@@ -1846,24 +1567,14 @@ mod class_cache {
         for (id, index, condition) in expected {
             let field = f.objects[(id - 1) as usize].ptr();
             let entry = unsafe { c.index_entry(index).unwrap() };
-            assert_eq!(
-                (entry.field, entry.index, entry.condition),
-                (field, index, condition)
-            );
-            assert_eq!(
-                unsafe { c.field_entry(field) }.cast_const(),
-                entry as *const Entry
-            );
+            assert_eq!((entry.field, entry.index, entry.condition), (field, index, condition));
+            assert_eq!(unsafe { c.field_entry(field) }.cast_const(), entry as *const Entry);
         }
         for id in [4, 9] {
             assert!(unsafe { c.field_entry(f.objects[id - 1].ptr()) }.is_null());
         }
         assert!(unsafe { c.index_entry(12) }.is_none());
-        let rep_ids: Vec<_> = c
-            .rep_properties
-            .iter()
-            .map(|p| unsafe { object((**p).field).id })
-            .collect();
+        let rep_ids: Vec<_> = c.rep_properties.iter().map(|p| unsafe { object((**p).field).id }).collect();
         assert_eq!(rep_ids, [1, 5, 6, 7, 8, 12, 13, 14]);
         for p in &c.rep_properties {
             assert_eq!(unsafe { c.field_entry((**p).field) }, *p);
@@ -1911,15 +1622,9 @@ mod class_cache {
         let mut supplied = Box::new(Cache::new(f.base));
         supplied.conditions = 17;
         supplied.base = 8;
-        supplied.fields.push(Entry {
-            field: f.objects[0].ptr(),
-            index: 8,
-            condition: 16,
-        });
+        supplied.fields.push(Entry { field: f.objects[0].ptr(), index: 8, condition: 16 });
         let field = &mut supplied.fields[0] as *mut Entry;
-        supplied
-            .field_map
-            .insert(f.objects[0].ptr() as usize, field);
+        supplied.field_map.insert(f.objects[0].ptr() as usize, field);
         supplied.rep_properties.push(field);
         f.map.override_cache = supplied.ptr();
         let result = f.get().unwrap();
@@ -1943,12 +1648,7 @@ mod class_cache {
             let mut f = Fixture::new();
             reset(Some(failed));
             assert_eq!(f.get(), Err(73), "failure at {:?}", baseline[failed]);
-            assert_eq!(
-                events(),
-                baseline[..=failed],
-                "failure at {:?}",
-                baseline[failed]
-            );
+            assert_eq!(events(), baseline[..=failed], "failure at {:?}", baseline[failed]);
             // Published partial caches must remain visible, never retried or removed.
             if let Some(published) = f.map.caches.get_mut(&(f.derived as usize)) {
                 let published = published.ptr();
@@ -1974,10 +1674,7 @@ mod class_cache {
             (Event("native", 6), 3, 6, 9, 2),
             (Event("rep_property", 8), 3, 6, 9, 4),
         ] {
-            let failed = baseline
-                .iter()
-                .position(|event| *event == failed_event)
-                .unwrap();
+            let failed = baseline.iter().position(|event| *event == failed_event).unwrap();
             let mut f = Fixture::new();
             reset(Some(failed));
             assert_eq!(f.get(), Err(73));
@@ -1985,12 +1682,7 @@ mod class_cache {
             assert!(!c.super_cache.is_null(), "{failed_event:?}");
             assert_eq!(
                 (c.base, c.conditions, c.fields.len(), c.rep_properties.len()),
-                (
-                    expected_base,
-                    expected_conditions,
-                    expected_fields,
-                    expected_reps
-                ),
+                (expected_base, expected_conditions, expected_fields, expected_reps),
                 "{failed_event:?}",
             );
             if failed_event == Event("field_map", 6) {
@@ -2015,10 +1707,7 @@ mod class_cache {
         assert_eq!(unsafe { c.index_entry(4).unwrap().condition }, 2);
         assert_eq!(unsafe { c.index_entry(5).unwrap().condition }, 2);
         assert_eq!(c.conditions, 6);
-        let owners: Vec<_> = events()
-            .into_iter()
-            .filter(|event| event.0 == "owner_condition")
-            .collect();
+        let owners: Vec<_> = events().into_iter().filter(|event| event.0 == "owner_condition").collect();
         assert_eq!(
             owners,
             [
@@ -2042,11 +1731,7 @@ mod class_cache {
         let c = &f.map.caches[&(f.derived as usize)];
         assert_eq!(c.conditions, 4);
         assert_eq!(c.fields[3].condition, -1);
-        let rep_ids: Vec<_> = c
-            .rep_properties
-            .iter()
-            .map(|p| unsafe { object((**p).field).id })
-            .collect();
+        let rep_ids: Vec<_> = c.rep_properties.iter().map(|p| unsafe { object((**p).field).id }).collect();
         assert_eq!(rep_ids, [1, 5, 6, 7]);
     }
 }

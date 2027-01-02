@@ -185,11 +185,7 @@ pub fn gmt_offset_hours(ltime: c_long, gtime: c_long) -> f32 {
 /// `appSprintf(GMTRef, diff>0 ? "+%1.1f" : "%1.1f", diff)`. `diff` is always whole
 /// hours, so `%1.1f` prints one decimal place of zero, as `{:.1}` does.
 pub fn format_gmt_ref(diff: f32) -> String {
-    if diff > 0.0 {
-        format!("+{diff:.1}")
-    } else {
-        format!("{diff:.1}")
-    }
+    if diff > 0.0 { format!("+{diff:.1}") } else { format!("{diff:.1}") }
 }
 
 /// `appGetGMTRef`'s body on the non-PSX path. Writes the NUL-terminated text into

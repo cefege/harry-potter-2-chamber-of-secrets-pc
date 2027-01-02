@@ -95,17 +95,9 @@ where
     /// Callbacks return live handles and do not retain Rust references.
     pub(crate) unsafe fn new(struct_: Object, matches: M, inheritance_super: S) -> Result<Self> {
         unsafe {
-            let field = if struct_.is_null() {
-                ptr::null_mut()
-            } else {
-                (*struct_.cast::<UStruct>()).children
-            };
-            let mut it = FieldIter {
-                struct_,
-                field,
-                matches,
-                inheritance_super,
-            };
+            let field =
+                if struct_.is_null() { ptr::null_mut() } else { (*struct_.cast::<UStruct>()).children };
+            let mut it = FieldIter { struct_, field, matches, inheritance_super };
             it.iterate_to_next()?;
             Ok(it)
         }
@@ -161,10 +153,8 @@ pub unsafe fn cleanup_destroyed(
         status((s.is_editor)(&mut editor))?;
         if editor != 0 {
             let property_class = static_class(s, Hp2ClassResidueStaticClass::PropertyClass)?;
-            let object_property_class =
-                static_class(s, Hp2ClassResidueStaticClass::ObjectPropertyClass)?;
-            let struct_property_class =
-                static_class(s, Hp2ClassResidueStaticClass::StructPropertyClass)?;
+            let object_property_class = static_class(s, Hp2ClassResidueStaticClass::ObjectPropertyClass)?;
+            let struct_property_class = static_class(s, Hp2ClassResidueStaticClass::StructPropertyClass)?;
             let mut it = FieldIter::new(
                 this_struct.cast(),
                 |field| Ok(is_a(field, property_class)),
@@ -207,11 +197,7 @@ pub unsafe fn cleanup_destroyed(
                 let array_dim = (*property).array_dim;
                 let nested = (*struct_link).r#struct.cast::<UStruct>();
                 for k in 0..array_dim {
-                    cleanup_destroyed(
-                        nested,
-                        data.add((offset + k * element_size) as usize),
-                        s,
-                    )?;
+                    cleanup_destroyed(nested, data.add((offset + k * element_size) as usize), s)?;
                 }
                 struct_link = (*struct_link).next_struct.cast();
             }
@@ -270,25 +256,18 @@ pub unsafe fn get_class_crc(class_: *mut UClass) -> u32 {
     // SAFETY: the canonical headers are live; CRC has no reentrant callbacks.
     unsafe {
         if (*class_).class_crc == 0 {
-            let script_text = ptr::addr_of!((*class_.cast::<UStruct>()).script_text)
-                .read_unaligned().cast::<UTextBuffer>();
+            let script_text =
+                ptr::addr_of!((*class_.cast::<UStruct>()).script_text).read_unaligned().cast::<UTextBuffer>();
             if !script_text.is_null() {
                 let text = ptr::addr_of!((*script_text).text.data).read_unaligned();
                 // Empty FString dereference supplies the empty string.
-                (*class_).class_crc = if (*script_text).text.num == 0 {
-                    0
-                } else {
-                    crate::crc::string_crc(text.cast(), false)
-                };
+                (*class_).class_crc =
+                    if (*script_text).text.num == 0 { 0 } else { crate::crc::string_crc(text.cast(), false) };
             }
         }
         let crc = (*class_).class_crc;
         let super_class = ptr::addr_of!((*class_).super_field).read_unaligned();
-        if !super_class.is_null() {
-            crc ^ get_class_crc(super_class.cast())
-        } else {
-            crc
-        }
+        if !super_class.is_null() { crc ^ get_class_crc(super_class.cast()) } else { crc }
     }
 }
 
@@ -346,7 +325,13 @@ pub unsafe fn add_dependency(
         // Native placement new allocates before evaluating the constructor.
         // In particular an append failure leaves all duplicate updates intact,
         // and allocator reentry can change the CRC used by the new record.
-        let index = array_storage::add(slots, 1, size_of::<FDependency>() as i32, DEPENDENCY_TAG.as_ptr().cast(), arrays)?;
+        let index = array_storage::add(
+            slots,
+            1,
+            size_of::<FDependency>() as i32,
+            DEPENDENCY_TAG.as_ptr().cast(),
+            arrays,
+        )?;
         let entry = slots.data.read_unaligned().cast::<FDependency>().add(index as usize);
         initialize_dependency(entry, in_class, in_deep);
         Ok(())
@@ -465,26 +450,10 @@ mod tests {
             linker_index: i32,
             pad: [u8; 28],
         }
-        let mut a = Fake {
-            pad0: [0; 32],
-            linker: null_obj(),
-            linker_index: 5,
-            pad: [0; 28],
-        };
-        let mut b = Fake {
-            pad0: [0; 32],
-            linker: 1 as Object,
-            linker_index: 2,
-            pad: [0; 28],
-        };
+        let mut a = Fake { pad0: [0; 32], linker: null_obj(), linker_index: 5, pad: [0; 28] };
+        let mut b = Fake { pad0: [0; 32], linker: 1 as Object, linker_index: 2, pad: [0; 28] };
         unsafe {
-            assert_eq!(
-                compare(
-                    (&raw mut a).cast::<c_void>(),
-                    (&raw mut b).cast::<c_void>()
-                ),
-                0
-            );
+            assert_eq!(compare((&raw mut a).cast::<c_void>(), (&raw mut b).cast::<c_void>()), 0);
         }
     }
 
@@ -497,26 +466,10 @@ mod tests {
             linker_index: i32,
             pad: [u8; 28],
         }
-        let mut a = Fake {
-            pad0: [0; 32],
-            linker: 1 as Object,
-            linker_index: 7,
-            pad: [0; 28],
-        };
-        let mut b = Fake {
-            pad0: [0; 32],
-            linker: 1 as Object,
-            linker_index: 2,
-            pad: [0; 28],
-        };
+        let mut a = Fake { pad0: [0; 32], linker: 1 as Object, linker_index: 7, pad: [0; 28] };
+        let mut b = Fake { pad0: [0; 32], linker: 1 as Object, linker_index: 2, pad: [0; 28] };
         unsafe {
-            assert_eq!(
-                compare(
-                    (&raw mut a).cast::<c_void>(),
-                    (&raw mut b).cast::<c_void>()
-                ),
-                5
-            );
+            assert_eq!(compare((&raw mut a).cast::<c_void>(), (&raw mut b).cast::<c_void>()), 5);
         }
     }
 
@@ -524,10 +477,7 @@ mod tests {
         static STATIC_CLASSES: RefCell<[Object; 5]> = const { RefCell::new([ptr::null_mut(); 5]) };
     }
 
-    unsafe extern "C" fn fixture_static_class(
-        which: Hp2ClassResidueStaticClass,
-        out: *mut Object,
-    ) -> i32 {
+    unsafe extern "C" fn fixture_static_class(which: Hp2ClassResidueStaticClass, out: *mut Object) -> i32 {
         let value = STATIC_CLASSES.with(|c| c.borrow()[which as usize]);
         unsafe { out.write(value) };
         0
@@ -565,7 +515,8 @@ mod tests {
         }
         let class_marker: i32 = 0;
         let class_marker_ptr = (&raw const class_marker).cast_mut().cast::<c_void>();
-        STATIC_CLASSES.with(|c| c.borrow_mut()[Hp2ClassResidueStaticClass::ClassClass as usize] = class_marker_ptr);
+        STATIC_CLASSES
+            .with(|c| c.borrow_mut()[Hp2ClassResidueStaticClass::ClassClass as usize] = class_marker_ptr);
 
         let mut owner_class = FakeObject {
             pad0: [0; 48],
@@ -682,16 +633,13 @@ mod tests {
         let function_class = function_class.as_mut_ptr();
         let struct_property_class = struct_property_class.as_mut_ptr();
         unsafe {
-            ptr::addr_of_mut!((*object_property_class).super_field)
-                .write(property_class.cast());
+            ptr::addr_of_mut!((*object_property_class).super_field).write(property_class.cast());
         }
         STATIC_CLASSES.with(|classes| {
             let mut classes = classes.borrow_mut();
             classes[Hp2ClassResidueStaticClass::FunctionClass as usize] = function_class.cast();
-            classes[Hp2ClassResidueStaticClass::ObjectPropertyClass as usize] =
-                object_property_class.cast();
-            classes[Hp2ClassResidueStaticClass::StructPropertyClass as usize] =
-                struct_property_class.cast();
+            classes[Hp2ClassResidueStaticClass::ObjectPropertyClass as usize] = object_property_class.cast();
+            classes[Hp2ClassResidueStaticClass::StructPropertyClass as usize] = struct_property_class.cast();
             classes[Hp2ClassResidueStaticClass::PropertyClass as usize] = property_class.cast();
         });
 
@@ -701,8 +649,7 @@ mod tests {
         unsafe {
             ptr::addr_of_mut!((*property_base).array_dim).write(1);
             ptr::addr_of_mut!((*property_base).offset).write(0);
-            ptr::addr_of_mut!((*property.cast::<UObject>()).class)
-                .write(object_property_class.cast());
+            ptr::addr_of_mut!((*property.cast::<UObject>()).class).write(object_property_class.cast());
         }
         let mut structure = std::mem::MaybeUninit::<UStruct>::zeroed();
         let structure_ptr = structure.as_mut_ptr();

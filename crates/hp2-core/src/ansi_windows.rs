@@ -46,18 +46,19 @@ pub(crate) unsafe fn wcsstr(source: *const Tchar, needle: *const Tchar) -> *mut 
     if needle.is_empty() {
         return source.cast_mut();
     }
-    haystack.windows(needle.len()).position(|window| window == needle).map_or(
-        ptr::null_mut(),
-        |index| source.wrapping_add(index).cast_mut(),
-    )
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+        .map_or(ptr::null_mut(), |index| source.wrapping_add(index).cast_mut())
 }
 
 pub(crate) unsafe fn wcschr(source: *const Tchar, search: Tchar) -> *mut Tchar {
     // Include the terminating NUL in the search domain.
     let units = unsafe { std::slice::from_raw_parts(source, wcslen(source) + 1) };
-    units.iter().position(|&unit| unit == search).map_or(ptr::null_mut(), |index| {
-        source.wrapping_add(index).cast_mut()
-    })
+    units
+        .iter()
+        .position(|&unit| unit == search)
+        .map_or(ptr::null_mut(), |index| source.wrapping_add(index).cast_mut())
 }
 
 pub(crate) fn towlower(value: Tchar) -> Tchar {
@@ -68,12 +69,7 @@ pub(crate) fn towupper(value: Tchar) -> Tchar {
     if (97..=122).contains(&value) { value - 32 } else { value }
 }
 
-unsafe fn compare(
-    left: *const Tchar,
-    right: *const Tchar,
-    count: usize,
-    fold: fn(Tchar) -> Tchar,
-) -> i32 {
+unsafe fn compare(left: *const Tchar, right: *const Tchar, count: usize, fold: fn(Tchar) -> Tchar) -> i32 {
     for index in 0..count {
         // SAFETY: Both caller-provided strings are readable until a mismatch, NUL, or count.
         let (a, b) = unsafe { (fold(*left.add(index)), fold(*right.add(index))) };
@@ -103,16 +99,17 @@ pub(crate) unsafe fn wcsncasecmp(left: *const Tchar, right: *const Tchar, count:
     unsafe { compare(left, right, count, towlower) }
 }
 
-pub(crate) unsafe fn wcstol(
-    source: *const Tchar,
-    end: *mut *mut Tchar,
-    base: i32,
-) -> i64 {
+pub(crate) unsafe fn wcstol(source: *const Tchar, end: *mut *mut Tchar, base: i32) -> i64 {
     // Non-ASCII units stop a C-locale integer parse. Keeping one byte per
     // parsed unit lets us map the CRT cursor back into the original string.
     let units = unsafe { std::slice::from_raw_parts(source, wcslen(source)) };
-    let bytes: Vec<u8> = units.iter().copied().take_while(|unit| (1..=127).contains(unit))
-        .map(|unit| unit as u8).chain([0]).collect();
+    let bytes: Vec<u8> = units
+        .iter()
+        .copied()
+        .take_while(|unit| (1..=127).contains(unit))
+        .map(|unit| unit as u8)
+        .chain([0])
+        .collect();
     let mut parsed_end = bytes.as_ptr().cast_mut().cast();
     // SAFETY: bytes is terminated, and parsed_end is a writable cursor slot.
     let value = unsafe { ::libc::strtoll(bytes.as_ptr().cast(), &mut parsed_end, base) };

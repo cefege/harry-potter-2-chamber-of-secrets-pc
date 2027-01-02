@@ -7,19 +7,9 @@ use hp2_core::array_storage::{self as array, Hp2ArrayServices, Hp2ArraySlots};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Event {
-    Realloc {
-        bytes: usize,
-        num: i32,
-        max: i32,
-        data: *mut c_void,
-        tag: *const c_void,
-    },
+    Realloc { bytes: usize, num: i32, max: i32, data: *mut c_void, tag: *const c_void },
     Size(usize),
-    Free {
-        data: *mut c_void,
-        num: i32,
-        max: i32,
-    },
+    Free { data: *mut c_void, num: i32, max: i32 },
 }
 
 // Shared fixture references are safe across reentry: live fields and recording
@@ -55,11 +45,7 @@ impl Fixture {
         }
     }
     fn slots(&self) -> Hp2ArraySlots {
-        Hp2ArraySlots {
-            data: self.data.get(),
-            num: self.num.get(),
-            max: self.max.get(),
-        }
+        Hp2ArraySlots { data: self.data.get(), num: self.num.get(), max: self.max.get() }
     }
     fn svc(&self) -> Hp2ArrayServices {
         Hp2ArrayServices {
@@ -128,15 +114,12 @@ unsafe extern "C" fn reallocate(
             return 19;
         }
         if let Some(count) = f.set_on_realloc.take()
-            && let Err(code) = array::set(f.slots(), count, 1, tag, f.svc()) {
-                return code;
-            }
+            && let Err(code) = array::set(f.slots(), count, 1, tag, f.svc())
+        {
+            return code;
+        }
         // Always move in the fixture so stale-pointer uses cannot pass by luck.
-        let next = if bytes == 0 {
-            ptr::null_mut()
-        } else {
-            alloc(layout(bytes))
-        };
+        let next = if bytes == 0 { ptr::null_mut() } else { alloc(layout(bytes)) };
         if bytes != 0 && next.is_null() {
             return 23;
         }
@@ -167,13 +150,15 @@ unsafe extern "C" fn checked_size(context: *mut c_void, bytes: usize, out: *mut 
             return 31;
         }
         if f.shrink_on_size.replace(false)
-            && let Err(code) = array::shrink(f.slots(), 1, ptr::null(), f.svc()) {
-                return code;
-            }
+            && let Err(code) = array::shrink(f.slots(), 1, ptr::null(), f.svc())
+        {
+            return code;
+        }
         if f.append_on_size.replace(false)
-            && let Err(code) = array::add(f.slots(), 1, 1, ptr::null(), f.svc()) {
-                return code;
-            }
+            && let Err(code) = array::add(f.slots(), 1, 1, ptr::null(), f.svc())
+        {
+            return code;
+        }
         out.write(bytes as i32);
         0
     }
@@ -182,11 +167,7 @@ unsafe extern "C" fn checked_size(context: *mut c_void, bytes: usize, out: *mut 
 unsafe extern "C" fn release(context: *mut c_void, data: *mut c_void) -> i32 {
     unsafe {
         let f = &*context.cast::<Fixture>();
-        f.events.borrow_mut().push(Event::Free {
-            data,
-            num: f.num.get().read(),
-            max: f.max.get().read(),
-        });
+        f.events.borrow_mut().push(Event::Free { data, num: f.num.get().read(), max: f.max.get().read() });
         if f.fail_free.get() {
             return 37;
         }
@@ -203,16 +184,10 @@ fn native_capacity_sequence_and_preservation() {
         f.fill(&[1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]);
         assert_eq!(f.state(), (3, 36));
         array::insert_zeroed(f.slots(), 1, 2, 4, ptr::null(), f.svc()).unwrap();
-        assert_eq!(
-            f.contents(20),
-            [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]
-        );
+        assert_eq!(f.contents(20), [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]);
         array::remove(f.slots(), 0, 1, 4, ptr::null(), f.svc()).unwrap();
         assert_eq!(f.state(), (4, 36));
-        assert_eq!(
-            array::add_zeroed(f.slots(), 70, 4, ptr::null(), f.svc()),
-            Ok(4)
-        );
+        assert_eq!(array::add_zeroed(f.slots(), 70, 4, ptr::null(), f.svc()), Ok(4));
         assert_eq!(f.state(), (74, 133));
         assert!(f.contents(296)[16..].iter().all(|v| *v == 0));
         array::remove(f.slots(), 4, 70, 4, ptr::null(), f.svc()).unwrap();
@@ -244,12 +219,7 @@ fn odd_width_overlap_and_zeroing_touch_only_requested_elements() {
         array::add(f.slots(), 4, 3, ptr::null(), f.svc()).unwrap();
         f.fill(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
         array::insert_zeroed(f.slots(), 1, 1, 3, ptr::null(), f.svc()).unwrap();
-        assert_eq!(
-            f.contents(18),
-            [
-                1, 2, 3, 0, 0, 0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0xa5, 0xa5, 0xa5
-            ]
-        );
+        assert_eq!(f.contents(18), [1, 2, 3, 0, 0, 0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0xa5, 0xa5, 0xa5]);
         array::remove(f.slots(), 1, 2, 3, ptr::null(), f.svc()).unwrap();
         assert_eq!(f.contents(9), [1, 2, 3, 7, 8, 9, 10, 11, 12]);
         array::insert(f.slots(), 3, 1, 3, ptr::null(), f.svc()).unwrap();
@@ -283,10 +253,7 @@ fn null_empty_and_zero_width_operations_do_not_form_invalid_ranges() {
     let f = Fixture::new();
     unsafe {
         array::insert_zeroed(f.slots(), 0, 0, 4, ptr::null(), f.svc()).unwrap();
-        assert_eq!(
-            array::add_zeroed(f.slots(), 0, 4, ptr::null(), f.svc()),
-            Ok(0)
-        );
+        assert_eq!(array::add_zeroed(f.slots(), 0, 4, ptr::null(), f.svc()), Ok(0));
         array::shrink(f.slots(), 4, ptr::null(), f.svc()).unwrap();
         array::release(f.slots(), f.svc()).unwrap();
         array::add_zeroed(f.slots(), 5, 0, ptr::null(), f.svc()).unwrap();
@@ -308,14 +275,7 @@ fn shrink_is_idempotent_and_final_release_frees_retained_slack() {
         let data = f.data();
         array::remove(f.slots(), 0, 0, 1, ptr::null(), f.svc()).unwrap();
         array::release(f.slots(), f.svc()).unwrap();
-        assert_eq!(
-            f.events.borrow().last(),
-            Some(&Event::Free {
-                data,
-                num: 0,
-                max: 8
-            })
-        );
+        assert_eq!(f.events.borrow().last(), Some(&Event::Free { data, num: 0, max: 8 }));
         assert_eq!(f.state(), (0, 0));
         assert!(f.data().is_null());
         let events = f.events.borrow().len();
@@ -339,16 +299,7 @@ fn allocation_failure_publishes_counts_not_pointer_and_stops_zeroing() {
         assert_eq!(f.state(), (4, 37));
         assert_eq!(f.data(), data);
         assert_eq!(f.contents(2), [7, 9]);
-        assert_eq!(
-            *f.events.borrow(),
-            [Event::Realloc {
-                bytes: 37,
-                num: 4,
-                max: 37,
-                data,
-                tag
-            }]
-        );
+        assert_eq!(*f.events.borrow(), [Event::Realloc { bytes: 37, num: 4, max: 37, data, tag }]);
     }
 }
 
@@ -360,16 +311,10 @@ fn checked_move_failure_preserves_remove_state_but_insert_has_published_growth()
         f.fill(&[4, 5, 6]);
         f.fail_size.set(true);
         f.events.borrow_mut().clear();
-        assert_eq!(
-            array::remove(f.slots(), 0, 1, 1, ptr::null(), f.svc()),
-            Err(29)
-        );
+        assert_eq!(array::remove(f.slots(), 0, 1, 1, ptr::null(), f.svc()), Err(29));
         assert_eq!(f.state(), (3, 36));
         assert_eq!(f.contents(3), [4, 5, 6]);
-        assert_eq!(
-            array::insert_zeroed(f.slots(), 1, 1, 1, ptr::null(), f.svc()),
-            Err(29)
-        );
+        assert_eq!(array::insert_zeroed(f.slots(), 1, 1, 1, ptr::null(), f.svc()), Err(29));
         assert_eq!(f.state(), (4, 36));
         assert_eq!(f.contents(3), [4, 5, 6]);
         assert_eq!(*f.events.borrow(), [Event::Size(2), Event::Size(2)]);
@@ -385,10 +330,7 @@ fn remove_realloc_and_empty_free_failures_keep_exact_partial_state() {
         f.fill(&[1, 2, 3]);
         f.fail_realloc.set(true);
         let data = f.data();
-        assert_eq!(
-            array::remove(f.slots(), 0, 1, 1, ptr::null(), f.svc()),
-            Err(17)
-        );
+        assert_eq!(array::remove(f.slots(), 0, 1, 1, ptr::null(), f.svc()), Err(17));
         assert_eq!(f.state(), (2, 2));
         assert_eq!(f.contents(2), [2, 3]);
         assert_eq!(array::empty(f.slots(), 0, 1, ptr::null(), f.svc()), Err(17));
@@ -407,21 +349,12 @@ fn remove_realloc_and_empty_free_failures_keep_exact_partial_state() {
 fn native_size_contracts_are_called_before_any_byte_access() {
     let f = Fixture::new();
     unsafe {
-        assert_eq!(
-            array::set(f.slots(), i32::MAX, 3, ptr::null(), f.svc()),
-            Err(19)
-        );
+        assert_eq!(array::set(f.slots(), i32::MAX, 3, ptr::null(), f.svc()), Err(19));
         assert_eq!(f.state(), (i32::MAX, i32::MAX));
         assert!(f.data().is_null());
         // Zero count avoids allocation but still checks the original move length.
-        assert_eq!(
-            array::insert(f.slots(), 0, 0, 2, ptr::null(), f.svc()),
-            Err(31)
-        );
-        assert_eq!(
-            f.events.borrow().last(),
-            Some(&Event::Size(i32::MAX as usize * 2))
-        );
+        assert_eq!(array::insert(f.slots(), 0, 0, 2, ptr::null(), f.svc()), Err(31));
+        assert_eq!(f.events.borrow().last(), Some(&Event::Size(i32::MAX as usize * 2)));
     }
 }
 
@@ -444,13 +377,7 @@ fn callbacks_see_live_fields_and_reentrant_pointer_changes_are_used() {
         assert_eq!(f.state(), (1, 6));
         assert_eq!(
             f.events.borrow().last(),
-            Some(&Event::Realloc {
-                bytes: 6,
-                num: 6,
-                max: 6,
-                data,
-                tag: ptr::null(),
-            })
+            Some(&Event::Realloc { bytes: 6, num: 6, max: 6, data, tag: ptr::null() })
         );
     }
 }
@@ -480,16 +407,7 @@ fn exact_replacement_always_reallocates_and_preserves_prefix_and_tag() {
         array::set_exact(f.slots(), 3, 2, tag, f.svc()).unwrap();
         assert_ne!(f.data(), data);
         assert_eq!(f.contents(6), [1, 2, 3, 4, 5, 6]);
-        assert_eq!(
-            *f.events.borrow(),
-            [Event::Realloc {
-                bytes: 6,
-                num: 3,
-                max: 3,
-                data,
-                tag
-            }]
-        );
+        assert_eq!(*f.events.borrow(), [Event::Realloc { bytes: 6, num: 3, max: 3, data, tag }]);
         f.fail_realloc.set(true);
         let data = f.data();
         assert_eq!(array::set_exact(f.slots(), 1, 2, tag, f.svc()), Err(17));
@@ -507,10 +425,7 @@ fn zero_failure_occurs_after_successful_growth() {
         f.fill(&[1, 2, 3]);
         f.fail_size.set(true);
         let data = f.data();
-        assert_eq!(
-            array::add_zeroed(f.slots(), 1, 1, ptr::null(), f.svc()),
-            Err(29)
-        );
+        assert_eq!(array::add_zeroed(f.slots(), 1, 1, ptr::null(), f.svc()), Err(29));
         assert_eq!(f.state(), (4, 37));
         assert_ne!(f.data(), data);
         assert_eq!(f.contents(4), [1, 2, 3, 0xa5]);
@@ -528,16 +443,7 @@ fn shrinking_failure_publishes_exact_capacity_without_replacing_data() {
         assert_eq!(array::shrink(f.slots(), 1, ptr::null(), f.svc()), Err(17));
         assert_eq!(f.state(), (2, 2));
         assert_eq!(f.data(), data);
-        assert_eq!(
-            *f.events.borrow(),
-            [Event::Realloc {
-                bytes: 2,
-                num: 2,
-                max: 2,
-                data,
-                tag: ptr::null(),
-            }]
-        );
+        assert_eq!(*f.events.borrow(), [Event::Realloc { bytes: 2, num: 2, max: 2, data, tag: ptr::null() }]);
     }
 }
 
@@ -553,12 +459,7 @@ fn four_byte_packed_native_pointer_slot_is_not_assumed_pointer_aligned() {
     #[repr(C, align(8))]
     struct Aligned(NativeFields);
     let mut storage = [1u8, 2, 3, 4, 5, 6, 7, 8];
-    let mut native = Aligned(NativeFields {
-        prefix: 0,
-        data: storage.as_mut_ptr().cast(),
-        num: 3,
-        max: 8,
-    });
+    let mut native = Aligned(NativeFields { prefix: 0, data: storage.as_mut_ptr().cast(), num: 3, max: 8 });
     let slots = Hp2ArraySlots {
         data: ptr::addr_of_mut!(native.0.data),
         num: ptr::addr_of_mut!(native.0.num),

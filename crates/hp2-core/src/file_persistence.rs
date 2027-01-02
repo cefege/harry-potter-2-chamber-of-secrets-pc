@@ -70,44 +70,57 @@ pub trait LoadArrayOps {
 /// Operations must retain binary storage through serialize and the archive
 /// through destroy; callbacks may not reenter this same adapter.
 pub unsafe fn load_array_with<O: LoadArrayOps>(ops: &mut O) -> Result<i32, O::Error> {
-    if ops.open()? == 0 { return Ok(0); }
+    if ops.open()? == 0 {
+        return Ok(0);
+    }
     let size = ops.size()?;
     let bytes = unsafe { ops.binary(size)? };
-    unsafe { ops.serialize(bytes, size)?; }
+    unsafe {
+        ops.serialize(bytes, size)?;
+    }
     let closed = ops.close()?;
     ops.destroy()?;
     Ok(closed)
 }
 
-struct NativeLoadArray<'a> { services: &'a Hp2FilePersistenceServices, context: *mut c_void }
+struct NativeLoadArray<'a> {
+    services: &'a Hp2FilePersistenceServices,
+    context: *mut c_void,
+}
 impl LoadArrayOps for NativeLoadArray<'_> {
     type Error = i32;
     fn open(&mut self) -> Result<i32, i32> {
-        let mut value=0;status(unsafe{(self.services.open)(self.context,0,&mut value)})?;Ok(value)
+        let mut value = 0;
+        status(unsafe { (self.services.open)(self.context, 0, &mut value) })?;
+        Ok(value)
     }
     fn size(&mut self) -> Result<i32, i32> {
-        let mut value=0;status(unsafe{(self.services.size)(self.context,&mut value)})?;Ok(value)
+        let mut value = 0;
+        status(unsafe { (self.services.size)(self.context, &mut value) })?;
+        Ok(value)
     }
-    unsafe fn binary(&mut self, count:i32) -> Result<*mut u8,i32> {
-        let mut value=null_mut();status(unsafe{(self.services.binary)(self.context,count,1,&mut value)})?;Ok(value)
+    unsafe fn binary(&mut self, count: i32) -> Result<*mut u8, i32> {
+        let mut value = null_mut();
+        status(unsafe { (self.services.binary)(self.context, count, 1, &mut value) })?;
+        Ok(value)
     }
-    unsafe fn serialize(&mut self, bytes:*mut u8, count:i32) -> Result<(),i32> {
-        status(unsafe{(self.services.serialize)(self.context,bytes,count)})
+    unsafe fn serialize(&mut self, bytes: *mut u8, count: i32) -> Result<(), i32> {
+        status(unsafe { (self.services.serialize)(self.context, bytes, count) })
     }
-    fn close(&mut self) -> Result<i32,i32> {
-        let mut value=0;status(unsafe{(self.services.close)(self.context,&mut value)})?;Ok(value)
+    fn close(&mut self) -> Result<i32, i32> {
+        let mut value = 0;
+        status(unsafe { (self.services.close)(self.context, &mut value) })?;
+        Ok(value)
     }
-    fn destroy(&mut self) -> Result<(),i32> { status(unsafe{(self.services.destroy)(self.context)}) }
+    fn destroy(&mut self) -> Result<(), i32> {
+        status(unsafe { (self.services.destroy)(self.context) })
+    }
 }
 
 /// Save a binary array. As in native code, writer errors and Close are not queried.
 /// # Safety
 /// Services/context must reference a byte array with the supplied native length.
-pub unsafe fn save_array(
-    s: &Hp2FilePersistenceServices,
-    c: *mut c_void,
-    length: i32,
-) -> Result<i32, i32> {
+pub unsafe fn save_array(s: &Hp2FilePersistenceServices, c: *mut c_void, length: i32) -> Result<i32, i32> {
     unsafe {
         let mut opened = 0;
         status((s.open)(c, 1, &mut opened))?;
@@ -195,8 +208,12 @@ fn encode_ini_text_into(
         emit(0xfe);
         for &unit in text {
             let mut encoded = [0; 2];
-            for value in char::from_u32(unit as u32).expect("validated TCHAR scalar").encode_utf16(&mut encoded).iter() {
-                for byte in value.to_le_bytes() { emit(byte); }
+            for value in
+                char::from_u32(unit as u32).expect("validated TCHAR scalar").encode_utf16(&mut encoded).iter()
+            {
+                for byte in value.to_le_bytes() {
+                    emit(byte);
+                }
             }
         }
     } else {
@@ -208,11 +225,7 @@ fn encode_ini_text_into(
 
 fn unit(bytes: &[u8], offset: usize, little: bool) -> u16 {
     let pair = [bytes[offset], bytes[offset + 1]];
-    if little {
-        u16::from_le_bytes(pair)
-    } else {
-        u16::from_be_bytes(pair)
-    }
+    if little { u16::from_le_bytes(pair) } else { u16::from_be_bytes(pair) }
 }
 
 // The complete validation pass precedes any mutation of the destination FString.
@@ -287,9 +300,9 @@ pub unsafe fn load_string(s: &Hp2FilePersistenceServices, c: *mut c_void) -> Res
             endian,
             // SAFETY: callbacks satisfy their documented conversion contracts;
             // output is the writable FString buffer allocated above.
-            |byte| { (s.from_ansi)(byte) },
-            |unit| { (s.from_unicode)(unit) },
-            |index, unit| { *output.add(index) = unit as Tchar },
+            |byte| (s.from_ansi)(byte),
+            |unit| (s.from_unicode)(unit),
+            |index, unit| *output.add(index) = unit as Tchar,
         );
         *output.add(count as usize) = 0;
         Ok(1)
@@ -343,31 +356,50 @@ trait SaveStringOps {
 }
 
 unsafe fn save_string_with<O: SaveStringOps>(
-    ops: &mut O, text: *const Tchar, length: i32,
+    ops: &mut O,
+    text: *const Tchar,
+    length: i32,
 ) -> Result<i32, O::Error> {
-    if length == 0 { return Ok(0); }
+    if length == 0 {
+        return Ok(0);
+    }
     unsafe {
         let text = std::slice::from_raw_parts(text, length as usize);
-        let Some((units, unicode)) = encoded_unit_count(text) else { return Ok(0); };
+        let Some((units, unicode)) = encoded_unit_count(text) else {
+            return Ok(0);
+        };
         let size = if unicode { 2 + units * 2 } else { length };
         let buffer = ops.scratch(size)?;
         let mut offset = 0;
-        encode_ini_text_into(text, units, unicode, |unit| ops.to_ansi(unit as u32), |byte| {
-            buffer.add(offset).write(byte);
-            offset += 1;
-        });
-        if !ops.open()? { return Ok(0); }
+        encode_ini_text_into(
+            text,
+            units,
+            unicode,
+            |unit| ops.to_ansi(unit as u32),
+            |byte| {
+                buffer.add(offset).write(byte);
+                offset += 1;
+            },
+        );
+        if !ops.open()? {
+            return Ok(0);
+        }
         ops.serialize(buffer, size)?;
         let error = ops.is_error()?;
         let closed = ops.close()?;
         ops.destroy()?;
         let success = !error && closed;
-        if !success { ops.delete_file()?; }
+        if !success {
+            ops.delete_file()?;
+        }
         Ok(i32::from(success))
     }
 }
 
-struct NativeSaveString<'a> { services: &'a Hp2FilePersistenceServices, context: *mut c_void }
+struct NativeSaveString<'a> {
+    services: &'a Hp2FilePersistenceServices,
+    context: *mut c_void,
+}
 impl SaveStringOps for NativeSaveString<'_> {
     type Error = i32;
     unsafe fn scratch(&mut self, count: i32) -> Result<*mut u8, i32> {
@@ -375,31 +407,42 @@ impl SaveStringOps for NativeSaveString<'_> {
         status(unsafe { (self.services.scratch)(self.context, count, &mut data) })?;
         Ok(data)
     }
-    fn to_ansi(&mut self, value: u32) -> u8 { unsafe { (self.services.to_ansi)(value) } }
+    fn to_ansi(&mut self, value: u32) -> u8 {
+        unsafe { (self.services.to_ansi)(value) }
+    }
     fn open(&mut self) -> Result<bool, i32> {
-        let mut opened = 0; status(unsafe { (self.services.open)(self.context, 1, &mut opened) })?;
+        let mut opened = 0;
+        status(unsafe { (self.services.open)(self.context, 1, &mut opened) })?;
         Ok(opened != 0)
     }
     unsafe fn serialize(&mut self, data: *mut u8, count: i32) -> Result<(), i32> {
         status(unsafe { (self.services.serialize)(self.context, data, count) })
     }
     fn is_error(&mut self) -> Result<bool, i32> {
-        let mut error = 0; status(unsafe { (self.services.is_error)(self.context, &mut error) })?;
+        let mut error = 0;
+        status(unsafe { (self.services.is_error)(self.context, &mut error) })?;
         Ok(error != 0)
     }
     fn close(&mut self) -> Result<bool, i32> {
-        let mut closed = 0; status(unsafe { (self.services.close)(self.context, &mut closed) })?;
+        let mut closed = 0;
+        status(unsafe { (self.services.close)(self.context, &mut closed) })?;
         Ok(closed != 0)
     }
-    fn destroy(&mut self) -> Result<(), i32> { status(unsafe { (self.services.destroy)(self.context) }) }
-    fn delete_file(&mut self) -> Result<(), i32> { status(unsafe { (self.services.delete_file)(self.context) }) }
+    fn destroy(&mut self) -> Result<(), i32> {
+        status(unsafe { (self.services.destroy)(self.context) })
+    }
+    fn delete_file(&mut self) -> Result<(), i32> {
+        status(unsafe { (self.services.delete_file)(self.context) })
+    }
 }
 
 /// Saves counted TCHAR32 text with appSaveStringToFile's ANSI/UTF-16LE encoding,
 /// empty/invalid-input preservation and failed-write deletion. Ordinary filesystem
 /// failures return false, just like FFileManager and FArchive's boolean/error flags.
 pub fn save_text_to_path(path: &std::path::Path, text: &[Tchar]) -> bool {
-    let Ok(length) = i32::try_from(text.len()) else { return false; };
+    let Ok(length) = i32::try_from(text.len()) else {
+        return false;
+    };
     let mut ops = FileSaveString { path, scratch: Vec::new(), file: None, failed: false };
     match unsafe { save_string_with(&mut ops, text.as_ptr(), length) } {
         Ok(value) => value != 0,
@@ -421,30 +464,47 @@ impl SaveStringOps for FileSaveString<'_> {
         self.scratch.reserve_exact(count as usize);
         Ok(self.scratch.as_mut_ptr())
     }
-    fn to_ansi(&mut self, value: u32) -> u8 { value as u8 }
+    fn to_ansi(&mut self, value: u32) -> u8 {
+        value as u8
+    }
     fn open(&mut self) -> Result<bool, Self::Error> {
         match std::fs::File::create(self.path) {
-            Ok(file) => { self.file = Some(file); Ok(true) }
-            Err(_) => { self.failed = true; Ok(false) }
+            Ok(file) => {
+                self.file = Some(file);
+                Ok(true)
+            }
+            Err(_) => {
+                self.failed = true;
+                Ok(false)
+            }
         }
     }
     unsafe fn serialize(&mut self, data: *mut u8, count: i32) -> Result<(), Self::Error> {
         use std::io::Write;
         let bytes = unsafe { std::slice::from_raw_parts(data, count as usize) };
-        if self.file.as_mut().expect("open writer").write_all(bytes).is_err() { self.failed = true; }
+        if self.file.as_mut().expect("open writer").write_all(bytes).is_err() {
+            self.failed = true;
+        }
         Ok(())
     }
-    fn is_error(&mut self) -> Result<bool, Self::Error> { Ok(self.failed) }
+    fn is_error(&mut self) -> Result<bool, Self::Error> {
+        Ok(self.failed)
+    }
     fn close(&mut self) -> Result<bool, Self::Error> {
         // File writes are unbuffered. Observe close failure instead of losing it
         // in File::drop, so the shared policy deletes a failed destination.
         self.failed |= !close_file(self.file.take().expect("open writer"));
         Ok(!self.failed)
     }
-    fn destroy(&mut self) -> Result<(), Self::Error> { drop(self.file.take()); Ok(()) }
+    fn destroy(&mut self) -> Result<(), Self::Error> {
+        drop(self.file.take());
+        Ok(())
+    }
     fn delete_file(&mut self) -> Result<(), Self::Error> {
         // FFileManager::Delete's boolean result is ignored by the source caller.
-        if std::fs::remove_file(self.path).is_err() { self.failed = true; }
+        if std::fs::remove_file(self.path).is_err() {
+            self.failed = true;
+        }
         Ok(())
     }
 }

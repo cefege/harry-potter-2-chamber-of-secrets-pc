@@ -29,8 +29,8 @@ use std::ptr::{null_mut, without_provenance_mut};
 use hp2_abi::engine::generated::{FName, FNameEntry};
 use hp2_core::ansi::Tchar;
 use hp2_core::name::{
-    self, FNAME_ADD, FNAME_DEFINE, FNAME_FIND, FNAME_INTRINSIC, Hp2NameServices, NAME_HASH_BINS,
-    NameResult, NameStorage, Thrown,
+    self, FNAME_ADD, FNAME_DEFINE, FNAME_FIND, FNAME_INTRINSIC, Hp2NameServices, NAME_HASH_BINS, NameResult,
+    NameStorage, Thrown,
 };
 
 const FIXTURE: &str = include_str!("fixtures/name_unname.txt");
@@ -155,11 +155,7 @@ impl Mock {
         for (icrc, slot) in crc.iter_mut().enumerate() {
             let mut c = (icrc as u32) << 24;
             for _ in 0..8 {
-                c = if c & 0x8000_0000 != 0 {
-                    (c << 1) ^ 0x04c1_1db7
-                } else {
-                    c << 1
-                };
+                c = if c & 0x8000_0000 != 0 { (c << 1) ^ 0x04c1_1db7 } else { c << 1 };
             }
             *slot = c;
         }
@@ -201,10 +197,7 @@ fn set_archive(ver: i32, loading: bool, bytes: &[u8], strings: &[(&str, usize)],
             ver,
             loading,
             bytes: bytes.iter().copied().collect(),
-            strings: strings
-                .iter()
-                .map(|(s, n)| ((*s).to_string(), *n))
-                .collect(),
+            strings: strings.iter().map(|(s, n)| ((*s).to_string(), *n)).collect(),
             flags: flags.iter().copied().collect(),
             pos: 0,
         };
@@ -223,10 +216,7 @@ fn ar_ptr() -> *mut c_void {
 /// The oracle's `NameLength`/`FromAnsi`-free text helpers read `TCHAR` storage; here the mock
 /// keeps the same storage, so this only converts a NUL-terminated source.
 fn wide(s: &str) -> Vec<Tchar> {
-    s.bytes()
-        .map(Tchar::from)
-        .chain(std::iter::once(0))
-        .collect()
+    s.bytes().map(Tchar::from).chain(std::iter::once(0)).collect()
 }
 
 fn ctor_into(dst: &mut FName, s: &str, find: i32) -> NameResult {
@@ -240,13 +230,8 @@ fn ctor_into(dst: &mut FName, s: &str, find: i32) -> NameResult {
 
 /// `FName::GetFlags()`: `GetEntry()->Flags`, where index 0 is `&HardcodedNames[0]`.
 fn name_flags(index: i32) -> u32 {
-    let p = mock(|m| {
-        if index == 0 {
-            m.hardcoded.as_mut_ptr()
-        } else {
-            unsafe { (*storage()).entry(index) }
-        }
-    });
+    let p =
+        mock(|m| if index == 0 { m.hardcoded.as_mut_ptr() } else { unsafe { (*storage()).entry(index) } });
     unsafe { (*p).flags }
 }
 
@@ -281,9 +266,7 @@ unsafe fn copy_wide(dst: *mut Tchar, src: *const Tchar) {
 unsafe extern "C" fn m_check_fail(expr: *const c_void, line: i32) -> i32 {
     unsafe {
         let text = CStr::from_ptr(expr.cast()).to_string_lossy().into_owned();
-        emit(format!(
-            "error Assertion failed: {text} [File:{FILE}] [Line: {line}]"
-        ));
+        emit(format!("error Assertion failed: {text} [File:{FILE}] [Line: {line}]"));
     }
     1
 }
@@ -329,15 +312,8 @@ unsafe extern "C" fn m_debugf_exit() -> i32 {
     0
 }
 
-unsafe extern "C" fn m_display_hash(
-    _ar: *mut c_void,
-    names: i32,
-    used_bins: i32,
-    bins: i32,
-) -> i32 {
-    emit(format!(
-        "log Log Hash: {names} names, {used_bins}/{bins} hash bins"
-    ));
+unsafe extern "C" fn m_display_hash(_ar: *mut c_void, names: i32, used_bins: i32, bins: i32) -> i32 {
+    emit(format!("log Log Hash: {names} names, {used_bins}/{bins} hash bins"));
     0
 }
 
@@ -365,11 +341,7 @@ unsafe extern "C" fn m_str_len(s: *const c_void, out: *mut i32) -> i32 {
 
 /// `appToUpper` (ASCII letters only).
 fn to_upper(c: Tchar) -> Tchar {
-    if (i32::from(b'a')..=i32::from(b'z')).contains(&c) {
-        c - 32
-    } else {
-        c
-    }
+    if (i32::from(b'a')..=i32::from(b'z')).contains(&c) { c - 32 } else { c }
 }
 
 unsafe extern "C" fn m_str_icmp(a: *const c_void, b: *const c_void, out: *mut i32) -> i32 {
@@ -449,9 +421,7 @@ unsafe extern "C" fn m_ar_is_loading(_ar: *mut c_void, out: *mut i32) -> i32 {
 unsafe extern "C" fn m_ar_read_byte(_ar: *mut c_void, out: *mut u8) -> i32 {
     let b = mock(|m| {
         m.ar.pos += 1;
-        m.ar.bytes
-            .pop_front()
-            .expect("archive byte script exhausted")
+        m.ar.bytes.pop_front().expect("archive byte script exhausted")
     });
     unsafe { *out = b };
     emit(format!("ar_read_byte value=0x{b:02x}"));
@@ -460,10 +430,7 @@ unsafe extern "C" fn m_ar_read_byte(_ar: *mut c_void, out: *mut u8) -> i32 {
 
 unsafe extern "C" fn m_ar_load_string(_ar: *mut c_void, dst: *mut c_void) -> i32 {
     let (text, pos) = mock(|m| {
-        let (text, consumed) =
-            m.ar.strings
-                .pop_front()
-                .expect("archive string script exhausted");
+        let (text, consumed) = m.ar.strings.pop_front().expect("archive string script exhausted");
         m.ar.pos += consumed;
         (text, m.ar.pos)
     });
@@ -483,9 +450,7 @@ unsafe extern "C" fn m_ar_serialize_flags(_ar: *mut c_void, flags: *mut u32) -> 
         if mock(|m| m.ar.loading) {
             let v = mock(|m| {
                 m.ar.pos += 4;
-                m.ar.flags
-                    .pop_front()
-                    .expect("archive flags script exhausted")
+                m.ar.flags.pop_front().expect("archive flags script exhausted")
             });
             *flags = v;
         }
@@ -539,25 +504,15 @@ fn step(label: &str, f: impl FnOnce() -> NameResult) {
 fn dump_state(label: &str) {
     let (init, names, available, bins) = unsafe {
         let state = &*storage();
-        (
-            i32::from(state.initialized()),
-            state.entries().to_vec(),
-            state.available().len(),
-            *state.bins(),
-        )
+        (i32::from(state.initialized()), state.entries().to_vec(), state.available().len(), *state.bins())
     };
-    emit(format!(
-        "state {label} initialized={init} names={} available={available}",
-        names.len()
-    ));
+    emit(format!("state {label} initialized={init} names={} available={available}", names.len()));
     for (i, &e) in names.iter().enumerate() {
         if e.is_null() {
             continue;
         }
         let (index, flags, text) = unsafe { ((*e).index, (*e).flags, entry_name(e)) };
-        emit(format!(
-            "slot {i} index {index} flags 0x{flags:x} name {text}"
-        ));
+        emit(format!("slot {i} index {index} flags 0x{flags:x} name {text}"));
     }
     for (b, &head) in bins.iter().enumerate() {
         if init == 0 {
@@ -569,13 +524,8 @@ fn dump_state(label: &str) {
         let mut chain = String::new();
         let mut h = head;
         while !h.is_null() {
-            let (text, index, next) = unsafe {
-                (
-                    entry_name(h),
-                    (*h).index,
-                    (*h).hash_next.cast::<FNameEntry>(),
-                )
-            };
+            let (text, index, next) =
+                unsafe { (entry_name(h), (*h).index, (*h).hash_next.cast::<FNameEntry>()) };
             chain.push_str(&format!("{text}@{index} "));
             h = next;
         }
@@ -589,21 +539,15 @@ fn value(index: i32) {
 
 fn case_static_init_exit() {
     begin_case("static_init_exit");
-    step("static_init", || unsafe {
-        name::static_init(&SVC, storage())
-    });
+    step("static_init", || unsafe { name::static_init(&SVC, storage()) });
     dump_state("after_init");
-    step("static_exit", || unsafe {
-        name::static_exit(&SVC, storage())
-    });
+    step("static_exit", || unsafe { name::static_exit(&SVC, storage()) });
     dump_state("after_exit");
 }
 
 fn case_ctor_find_add_define() {
     begin_case("ctor_find_add_define");
-    step("static_init", || unsafe {
-        name::static_init(&SVC, storage())
-    });
+    step("static_init", || unsafe { name::static_init(&SVC, storage()) });
     let mut a = FName { index: 0 };
     let mut b = FName { index: 0 };
     let mut c = FName { index: 0 };
@@ -643,11 +587,7 @@ fn case_ctor_find_add_define() {
     });
     step("ctor_intrinsic", || {
         ctor_into(&mut h, "Intrinsic1", FNAME_INTRINSIC)?;
-        emit(format!(
-            "value index={} flags=0x{:x}",
-            h.index,
-            name_flags(h.index)
-        ));
+        emit(format!("value index={} flags=0x{:x}", h.index, name_flags(h.index)));
         Ok(())
     });
     dump_state("end");
@@ -655,9 +595,7 @@ fn case_ctor_find_add_define() {
 
 fn case_reuse_available() {
     begin_case("reuse_available");
-    step("static_init", || unsafe {
-        name::static_init(&SVC, storage())
-    });
+    step("static_init", || unsafe { name::static_init(&SVC, storage()) });
     let mut a = FName { index: 0 };
     let mut b = FName { index: 0 };
     let mut c = FName { index: 0 };
@@ -671,9 +609,7 @@ fn case_reuse_available() {
         value(b.index);
         Ok(())
     });
-    step("delete_alpha", || unsafe {
-        name::delete_entry(&SVC, storage(), a.index)
-    });
+    step("delete_alpha", || unsafe { name::delete_entry(&SVC, storage(), a.index) });
     step("ctor_reuse", || {
         ctor_into(&mut c, "Reuse", FNAME_ADD)?;
         value(c.index);
@@ -684,9 +620,7 @@ fn case_reuse_available() {
 
 fn case_delete_failures() {
     begin_case("delete_failures");
-    step("static_init", || unsafe {
-        name::static_init(&SVC, storage())
-    });
+    step("static_init", || unsafe { name::static_init(&SVC, storage()) });
     let mut h = FName { index: 0 };
     let mut g = FName { index: 0 };
     step("ctor_intrinsic", || {
@@ -694,28 +628,20 @@ fn case_delete_failures() {
         value(h.index);
         Ok(())
     });
-    step("delete_native", || unsafe {
-        name::delete_entry(&SVC, storage(), h.index)
-    });
+    step("delete_native", || unsafe { name::delete_entry(&SVC, storage(), h.index) });
     step("ctor_gone", || {
         ctor_into(&mut g, "Gone", FNAME_ADD)?;
         value(g.index);
         Ok(())
     });
-    step("delete_gone", || unsafe {
-        name::delete_entry(&SVC, storage(), g.index)
-    });
-    step("delete_twice", || unsafe {
-        name::delete_entry(&SVC, storage(), g.index)
-    });
+    step("delete_gone", || unsafe { name::delete_entry(&SVC, storage(), g.index) });
+    step("delete_twice", || unsafe { name::delete_entry(&SVC, storage(), g.index) });
     dump_state("end");
 }
 
 fn case_unhashed_delete() {
     begin_case("unhashed_delete");
-    step("static_init", || unsafe {
-        name::static_init(&SVC, storage())
-    });
+    step("static_init", || unsafe { name::static_init(&SVC, storage()) });
     let mut o = FName { index: 0 };
     step("ctor_orphan", || {
         ctor_into(&mut o, "Orphan", FNAME_ADD)?;
@@ -724,37 +650,28 @@ fn case_unhashed_delete() {
     });
     step("unhash_orphan", || {
         let w = wide("Orphan");
-        let bin =
-            (unsafe { name::strihash(crc_ptr(), w.as_ptr()) } as usize) & (NAME_HASH_BINS - 1);
+        let bin = (unsafe { name::strihash(crc_ptr(), w.as_ptr()) } as usize) & (NAME_HASH_BINS - 1);
         unsafe { *NameStorage::bins_ptr(storage()).add(bin) = null_mut() };
         emit(format!("mutate unhash bin={bin}"));
         Ok(())
     });
-    step("delete_orphan", || unsafe {
-        name::delete_entry(&SVC, storage(), o.index)
-    });
+    step("delete_orphan", || unsafe { name::delete_entry(&SVC, storage(), o.index) });
     dump_state("end");
 }
 
 fn case_hardcode_duplicate() {
     begin_case("hardcode_duplicate");
-    step("static_init", || unsafe {
-        name::static_init(&SVC, storage())
-    });
+    step("static_init", || unsafe { name::static_init(&SVC, storage()) });
     let mut dup: FNameEntry = unsafe { zeroed() };
     dup.index = 5;
     unsafe { write_wide(name_mut(&raw mut dup), "Dup5") };
-    step("hardcode_dup", || unsafe {
-        name::hardcode(&SVC, storage(), &raw mut dup)
-    });
+    step("hardcode_dup", || unsafe { name::hardcode(&SVC, storage(), &raw mut dup) });
     dump_state("end");
 }
 
 fn case_name_too_long() {
     begin_case("name_too_long");
-    step("static_init", || unsafe {
-        name::static_init(&SVC, storage())
-    });
+    step("static_init", || unsafe { name::static_init(&SVC, storage()) });
     let mut x = FName { index: 0 };
     let long = "a".repeat(130);
     step("ctor_too_long", || {
@@ -778,28 +695,20 @@ fn case_ctor_before_init() {
 
 fn case_static_init_twice() {
     begin_case("static_init_twice");
-    step("static_init", || unsafe {
-        name::static_init(&SVC, storage())
-    });
-    step("static_init_again", || unsafe {
-        name::static_init(&SVC, storage())
-    });
+    step("static_init", || unsafe { name::static_init(&SVC, storage()) });
+    step("static_init_again", || unsafe { name::static_init(&SVC, storage()) });
     dump_state("end");
 }
 
 fn case_static_exit_uninit() {
     begin_case("static_exit_uninit");
-    step("static_exit", || unsafe {
-        name::static_exit(&SVC, storage())
-    });
+    step("static_exit", || unsafe { name::static_exit(&SVC, storage()) });
     dump_state("end");
 }
 
 fn case_display_hash() {
     begin_case("display_hash");
-    step("static_init", || unsafe {
-        name::static_init(&SVC, storage())
-    });
+    step("static_init", || unsafe { name::static_init(&SVC, storage()) });
     let mut a = FName { index: 0 };
     let mut b = FName { index: 0 };
     step("ctor_alpha", || {
@@ -812,9 +721,7 @@ fn case_display_hash() {
         value(b.index);
         Ok(())
     });
-    step("display_hash", || unsafe {
-        name::display_hash(&SVC, storage(), ar_ptr())
-    });
+    step("display_hash", || unsafe { name::display_hash(&SVC, storage(), ar_ptr()) });
     dump_state("end");
 }
 
@@ -825,11 +732,7 @@ fn case_serialize_v63_load() {
     step("entry_load_v63", || {
         unsafe { name::entry_serialize(&SVC, ar_ptr(), &raw mut e)? };
         let text = unsafe { entry_name(&raw const e) };
-        emit(format!(
-            "value name={text} flags=0x{:x} pos={}",
-            e.flags,
-            archive_pos()
-        ));
+        emit(format!("value name={text} flags=0x{:x} pos={}", e.flags, archive_pos()));
         Ok(())
     });
 }
@@ -840,9 +743,7 @@ fn case_serialize_v63_save_check() {
     let mut e: FNameEntry = unsafe { zeroed() };
     unsafe { write_wide(name_mut(&raw mut e), "Ab") };
     e.flags = 0x21;
-    step("entry_save_v63", || unsafe {
-        name::entry_serialize(&SVC, ar_ptr(), &raw mut e)
-    });
+    step("entry_save_v63", || unsafe { name::entry_serialize(&SVC, ar_ptr(), &raw mut e) });
 }
 
 fn case_serialize_v64_load() {
@@ -852,11 +753,7 @@ fn case_serialize_v64_load() {
     step("entry_load_v64", || {
         unsafe { name::entry_serialize(&SVC, ar_ptr(), &raw mut e)? };
         let text = unsafe { entry_name(&raw const e) };
-        emit(format!(
-            "value name={text} flags=0x{:x} pos={}",
-            e.flags,
-            archive_pos()
-        ));
+        emit(format!("value name={text} flags=0x{:x} pos={}", e.flags, archive_pos()));
         Ok(())
     });
 }
@@ -867,9 +764,7 @@ fn case_serialize_v64_save() {
     let mut e: FNameEntry = unsafe { zeroed() };
     unsafe { write_wide(name_mut(&raw mut e), "Hi") };
     e.flags = 0x21;
-    step("entry_save_v64", || unsafe {
-        name::entry_serialize(&SVC, ar_ptr(), &raw mut e)
-    });
+    step("entry_save_v64", || unsafe { name::entry_serialize(&SVC, ar_ptr(), &raw mut e) });
 }
 
 fn case_serialize_v64_long_roundtrip() {
@@ -879,29 +774,21 @@ fn case_serialize_v64_long_roundtrip() {
     unsafe { write_wide(name_mut(&raw mut e), &long) };
     e.flags = 0x8000_0001;
     set_archive(64, false, &[], &[], &[]);
-    step("entry_save_long", || unsafe {
-        name::entry_serialize(&SVC, ar_ptr(), &raw mut e)
-    });
+    step("entry_save_long", || unsafe { name::entry_serialize(&SVC, ar_ptr(), &raw mut e) });
     // Wire length of the saved string record (2-byte compact index + 101 bytes), then 4 flag bytes.
     set_archive(64, true, &[], &[(&long, 103)], &[0x8000_0001]);
     let mut back: FNameEntry = unsafe { zeroed() };
     step("entry_load_long", || {
         unsafe { name::entry_serialize(&SVC, ar_ptr(), &raw mut back)? };
         let text = unsafe { entry_name(&raw const back) };
-        emit(format!(
-            "value name={text} flags=0x{:x} pos={}",
-            back.flags,
-            archive_pos()
-        ));
+        emit(format!("value name={text} flags=0x{:x} pos={}", back.flags, archive_pos()));
         Ok(())
     });
 }
 
 fn case_static_exit_frees() {
     begin_case("static_exit_frees");
-    step("static_init", || unsafe {
-        name::static_init(&SVC, storage())
-    });
+    step("static_init", || unsafe { name::static_init(&SVC, storage()) });
     let mut a = FName { index: 0 };
     let mut b = FName { index: 0 };
     let mut c = FName { index: 0 };
@@ -920,9 +807,7 @@ fn case_static_exit_frees() {
         value(c.index);
         Ok(())
     });
-    step("static_exit", || unsafe {
-        name::static_exit(&SVC, storage())
-    });
+    step("static_exit", || unsafe { name::static_exit(&SVC, storage()) });
     dump_state("end");
 }
 
@@ -930,9 +815,7 @@ fn case_hardcoded_duplicate_name() {
     begin_case("hardcoded_duplicate_name");
     unsafe { copy_wide(name_mut(hardcoded_ptr(3)), name_at(hardcoded_ptr(4))) };
     emit("mutate hardcoded 3 = hardcoded 4");
-    step("static_init", || unsafe {
-        name::static_init(&SVC, storage())
-    });
+    step("static_init", || unsafe { name::static_init(&SVC, storage()) });
     dump_state("end");
 }
 fn run_all_cases() {
@@ -1067,16 +950,10 @@ fn name_storage_reentrant_allocation_first_error() {
         name::static_init(&SVC, state).unwrap();
         let count = (*state).len();
         let none = (*state).entry(0);
-        let failing = Hp2NameServices {
-            alloc: m_reentrant_alloc_failure,
-            ..SVC
-        };
+        let failing = Hp2NameServices { alloc: m_reentrant_alloc_failure, ..SVC };
         let text = wide("SuspendedAllocation");
         let mut handle = FName { index: -1 };
-        assert_eq!(
-            name::ctor(&failing, state, &raw mut handle, text.as_ptr(), FNAME_ADD),
-            Err(Thrown)
-        );
+        assert_eq!(name::ctor(&failing, state, &raw mut handle, text.as_ptr(), FNAME_ADD), Err(Thrown));
         assert_eq!(handle.index, count);
         assert_eq!((*state).len(), count + 1 + 512);
         assert!((*state).entry(count).is_null());

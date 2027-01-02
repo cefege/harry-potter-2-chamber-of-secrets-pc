@@ -8,8 +8,8 @@ use super::{ARG0, ARG1, RETURN};
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult, VmObservation};
 use crate::math::{self, FRotator};
 use crate::script_call::NativeCall;
-use hp2_abi::engine::generated::UObject;
 use hp2_abi::FVector;
+use hp2_abi::engine::generated::UObject;
 use std::ffi::CStr;
 
 use super::vector::set_rotator;
@@ -18,8 +18,12 @@ use super::vector::set_rotator;
 pub(crate) struct TraceScope(*mut crate::ansi_trace::Context);
 
 impl TraceScope {
-    pub(crate) const fn none() -> Self { Self(std::ptr::null_mut()) }
-    pub(crate) fn is_open(&self) -> bool { !self.0.is_null() }
+    pub(crate) const fn none() -> Self {
+        Self(std::ptr::null_mut())
+    }
+    pub(crate) fn is_open(&self) -> bool {
+        !self.0.is_null()
+    }
 }
 
 impl Drop for TraceScope {
@@ -56,8 +60,12 @@ fn traced_native(native_index: u16) -> Option<(&'static CStr, i32)> {
 /// Pushes the scope: `function` is the caller's node and `offset` its code offset (`None`
 /// when there is no caller node, reported as -1).
 fn open_scope(
-    access: CoreAccess<'_>, object: *mut UObject, function: *mut UObject, offset: Option<i32>,
-    native: &'static CStr, slot: i32,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    function: *mut UObject,
+    offset: Option<i32>,
+    native: &'static CStr,
+    slot: i32,
 ) -> RuntimeResult<TraceScope> {
     if !access.vm_trace_enabled() {
         return Ok(TraceScope::none());
@@ -74,8 +82,15 @@ fn open_scope(
     let offset = if function.is_null() { -1 } else { offset.unwrap_or(-1) };
     Ok(TraceScope(crate::ansi_trace::with_process_state(|trace| {
         crate::ansi_trace::direct_native_scope_begin(
-            trace, object.cast(), function.cast(), native, slot, offset,
-            actor_path, class_path, function_path,
+            trace,
+            object.cast(),
+            function.cast(),
+            native,
+            slot,
+            offset,
+            actor_path,
+            class_path,
+            function_path,
         )
     })))
 }
@@ -89,15 +104,21 @@ fn open_scope(
 /// `parent` is the live calling frame.
 #[cfg(any(test, feature = "script-reference"))]
 pub(crate) unsafe fn begin_bytecode_scope(
-    access: CoreAccess<'_>, spec: &crate::canonical_vm_native::FrameFreeNativeSpec, object: *mut UObject,
+    access: CoreAccess<'_>,
+    spec: &crate::canonical_vm_native::FrameFreeNativeSpec,
+    object: *mut UObject,
     parent: *mut hp2_abi::engine::generated::FFrame,
 ) -> RuntimeResult<TraceScope> {
     // SAFETY: the caller retains the live source frame for argument evaluation.
     #[cfg(any(test, feature = "script-reference"))]
     access.observe_vm(VmObservation::NativeScopeEnter {
-        object, caller: unsafe { (*parent).node.cast() }, native_index: spec.native_index,
+        object,
+        caller: unsafe { (*parent).node.cast() },
+        native_index: spec.native_index,
     })?;
-    let Some((native, slot)) = (spec.class_name == "Object").then_some(spec.native_index).flatten().and_then(traced_native) else {
+    let Some((native, slot)) =
+        (spec.class_name == "Object").then_some(spec.native_index).flatten().and_then(traced_native)
+    else {
         return Ok(TraceScope::none());
     };
     // SAFETY: the caller guarantees a live frame.
@@ -106,9 +127,14 @@ pub(crate) unsafe fn begin_bytecode_scope(
         None
     } else {
         // SAFETY: a non-null frame node is a UStruct.
-        let script = unsafe { (*function.cast::<hp2_abi::engine::generated::UStruct>()).script.data.cast::<u8>() };
-        Some((code as usize).checked_sub(script as usize).and_then(|value| i32::try_from(value).ok())
-            .ok_or_else(|| RuntimeError::new("Invalid Core RNG trace callsite"))?)
+        let script =
+            unsafe { (*function.cast::<hp2_abi::engine::generated::UStruct>()).script.data.cast::<u8>() };
+        Some(
+            (code as usize)
+                .checked_sub(script as usize)
+                .and_then(|value| i32::try_from(value).ok())
+                .ok_or_else(|| RuntimeError::new("Invalid Core RNG trace callsite"))?,
+        )
     };
     open_scope(access, object, function, offset, native, slot)
 }
@@ -116,14 +142,21 @@ pub(crate) unsafe fn begin_bytecode_scope(
 /// [`begin_bytecode_scope`] for a compiled caller, which has no frame: `offset` is the original
 /// bytecode offset at the native's entry (the offset the interpreter's code pointer had).
 pub(crate) fn begin_scope_at(
-    access: CoreAccess<'_>, spec: &crate::canonical_vm_native::FrameFreeNativeSpec, object: *mut UObject,
-    function: *mut UObject, offset: u32,
+    access: CoreAccess<'_>,
+    spec: &crate::canonical_vm_native::FrameFreeNativeSpec,
+    object: *mut UObject,
+    function: *mut UObject,
+    offset: u32,
 ) -> RuntimeResult<TraceScope> {
     #[cfg(any(test, feature = "script-reference"))]
     access.observe_vm(VmObservation::NativeScopeEnter {
-        object, caller: function, native_index: spec.native_index,
+        object,
+        caller: function,
+        native_index: spec.native_index,
     })?;
-    let Some((native, slot)) = (spec.class_name == "Object").then_some(spec.native_index).flatten().and_then(traced_native) else {
+    let Some((native, slot)) =
+        (spec.class_name == "Object").then_some(spec.native_index).flatten().and_then(traced_native)
+    else {
         return Ok(TraceScope::none());
     };
     let offset = i32::try_from(offset).map_err(|_| RuntimeError::new("Invalid Core RNG trace callsite"))?;
@@ -133,7 +166,11 @@ pub(crate) fn begin_scope_at(
 /// The handler's own scope for a caller that did not open one: a compiled caller or event
 /// dispatch. It reports the caller identity the call carries.
 fn trace_scope(
-    access: CoreAccess<'_>, object: *mut UObject, call: &NativeCall<'_>, native: &'static CStr, slot: i32,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &NativeCall<'_>,
+    native: &'static CStr,
+    slot: i32,
 ) -> RuntimeResult<TraceScope> {
     if call.trace_scope_open() {
         return Ok(TraceScope::none());
@@ -141,8 +178,9 @@ fn trace_scope(
     let caller = call.caller();
     let function = caller.map_or(std::ptr::null_mut(), |caller| caller.node.cast::<UObject>());
     let offset = match caller {
-        Some(caller) => Some(i32::try_from(caller.offset)
-            .map_err(|_| RuntimeError::new("Invalid Core RNG trace callsite"))?),
+        Some(caller) => Some(
+            i32::try_from(caller.offset).map_err(|_| RuntimeError::new("Invalid Core RNG trace callsite"))?,
+        ),
         None => None,
     };
     open_scope(access, object, function, offset, native, slot)
@@ -150,7 +188,9 @@ fn trace_scope(
 
 /// `Rand(Max)`: a draw only for a positive bound.
 pub(super) unsafe fn rand(
-    access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let bound = call.int(ARG0, 0)?;
     let _scope = trace_scope(access, object, call, c"Core.Object.Rand", 167)?;
@@ -166,7 +206,9 @@ pub(super) unsafe fn rand(
 
 /// `FRand()`.
 pub(super) unsafe fn frand(
-    access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let _scope = trace_scope(access, object, call, c"Core.Object.FRand", 195)?;
     call.set_float(RETURN, 0, access.vm_rand() as f32 / i32::MAX as f32)
@@ -174,7 +216,9 @@ pub(super) unsafe fn frand(
 
 /// `VRand()`: rejection sampling inside the unit ball, then normalization.
 pub(super) unsafe fn vrand(
-    access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let _scope = trace_scope(access, object, call, c"Core.Object.VRand", 252)?;
     loop {
@@ -195,7 +239,9 @@ pub(super) unsafe fn vrand(
 
 /// `RotRand(opt bRoll)`: yaw, pitch, then roll only when requested.
 pub(super) unsafe fn rotrand(
-    access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let roll = call.boolean(ARG0, 0)?;
     let _scope = trace_scope(access, object, call, c"Core.Object.RotRand", 320)?;
@@ -208,7 +254,9 @@ pub(super) unsafe fn rotrand(
 
 /// `RandRange(Min, Max)`.
 pub(super) unsafe fn rand_range(
-    access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let min = call.float(ARG0, 0)?;
     let max = call.float(ARG1, 0)?;

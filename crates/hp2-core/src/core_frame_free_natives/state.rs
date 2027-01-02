@@ -12,7 +12,10 @@ use hp2_abi::engine::generated::UObject;
 /// The original read the current state before evaluating any operand, so an omitted NewState
 /// means "stay": the default is the state observed when the omission is resolved.
 pub(super) unsafe fn goto_state_default(
-    access: CoreAccess<'_>, object: *mut UObject, ordinal: usize, slot: *mut u8,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    ordinal: usize,
+    slot: *mut u8,
 ) -> RuntimeResult<()> {
     if ordinal == 0 {
         // SAFETY: the receiver is a live canonical object; the slot is a constructed Name.
@@ -24,7 +27,9 @@ pub(super) unsafe fn goto_state_default(
 
 /// `GotoState(opt Name NewState, opt Name Label)`.
 pub(super) unsafe fn goto_state(
-    access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let state_name = i32::from_ne_bytes(call.name(ARG0, 0)?);
     let label_name = i32::from_ne_bytes(call.name(ARG1, 0)?);
@@ -45,7 +50,9 @@ pub(super) unsafe fn goto_state(
 
 /// `Enable`/`Disable(ProbeFunc)`.
 pub(super) unsafe fn probe<const ENABLE: bool>(
-    access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let name = i32::from_ne_bytes(call.name(ARG0, 0)?);
     access.set_probe(object, name, if ENABLE { ProbeMode::Enable } else { ProbeMode::Disable })
@@ -53,7 +60,9 @@ pub(super) unsafe fn probe<const ENABLE: bool>(
 
 /// `IsInState(TestState)`.
 pub(super) unsafe fn is_in_state(
-    access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let name = i32::from_ne_bytes(call.name(ARG0, 0)?);
     let value = access.is_in_state(object, name)?;
@@ -62,7 +71,9 @@ pub(super) unsafe fn is_in_state(
 
 /// `GetStateName()`.
 pub(super) unsafe fn get_state_name(
-    access: CoreAccess<'_>, object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     // SAFETY: the receiver is a live canonical object; the name is from the Core name table.
     unsafe {
@@ -73,7 +84,9 @@ pub(super) unsafe fn get_state_name(
 
 /// `Log(S, opt Tag)`: an omitted tag logs under `ScriptLog`; a suppressed category is silent.
 pub(super) unsafe fn log(
-    access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let text = call.string(ARG0, 0)?;
     let mut category = access.intern_str("ScriptLog", FindName::Find)?;
@@ -85,7 +98,9 @@ pub(super) unsafe fn log(
 
 /// `Warn(S)`: logged at the caller's script position.
 pub(super) unsafe fn warn(
-    access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let text = call.string(ARG0, 0)?;
     access.log_native_call(call, "Log", &text)

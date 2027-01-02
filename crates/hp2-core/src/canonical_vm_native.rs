@@ -7,9 +7,8 @@ use std::ffi::c_void;
 use std::fmt;
 
 /// Rust handler for a canonical VM native. The receiver and frame belong to the supplied Core.
-pub type CanonicalVmNative = for<'a> unsafe fn(
-    CoreAccess<'a>, *mut UObject, *mut FFrame, *mut c_void,
-) -> RuntimeResult<()>;
+pub type CanonicalVmNative =
+    for<'a> unsafe fn(CoreAccess<'a>, *mut UObject, *mut FFrame, *mut c_void) -> RuntimeResult<()>;
 
 /// Result ABI of a registered raw native, including reflected invocations.
 ///
@@ -25,13 +24,20 @@ pub type CanonicalVmNative = for<'a> unsafe fn(
 #[derive(Clone, Copy)]
 pub enum VmNativeResult {
     Void,
-    Plain { size: usize, align: usize },
+    Plain {
+        size: usize,
+        align: usize,
+    },
     Object,
     String,
     Managed {
         size: usize,
         align: usize,
-        visit: for<'a> unsafe fn(CoreAccess<'a>, *mut c_void, &crate::object_archive::ObjectArchive<'_>) -> RuntimeResult<()>,
+        visit: for<'a> unsafe fn(
+            CoreAccess<'a>,
+            *mut c_void,
+            &crate::object_archive::ObjectArchive<'_>,
+        ) -> RuntimeResult<()>,
         destroy: for<'a> unsafe fn(CoreAccess<'a>, *mut c_void) -> RuntimeResult<()>,
     },
 }
@@ -42,10 +48,16 @@ impl VmNativeResult {
             Self::Void => return Ok(None),
             Self::Plain { size, align } | Self::Managed { size, align, .. } => (size, align),
             Self::Object => (std::mem::size_of::<*mut UObject>(), std::mem::align_of::<*mut UObject>()),
-            Self::String => (std::mem::size_of::<hp2_abi::engine::generated::TArrayRaw>(), std::mem::align_of::<hp2_abi::engine::generated::TArrayRaw>()),
+            Self::String => (
+                std::mem::size_of::<hp2_abi::engine::generated::TArrayRaw>(),
+                std::mem::align_of::<hp2_abi::engine::generated::TArrayRaw>(),
+            ),
         };
-        if size == 0 { return Err(crate::core_access::RuntimeError::new("zero-sized raw native result")); }
-        std::alloc::Layout::from_size_align(size, align).map(Some)
+        if size == 0 {
+            return Err(crate::core_access::RuntimeError::new("zero-sized raw native result"));
+        }
+        std::alloc::Layout::from_size_align(size, align)
+            .map(Some)
             .map_err(|_| crate::core_access::RuntimeError::new("invalid raw native result layout"))
     }
 }
@@ -80,7 +92,9 @@ impl fmt::Debug for VmNativeSpec {
 /// The common owner performs ordered out copyback; a handler never evaluates
 /// bytecode, reads an instruction pointer or touches an `FFrame`.
 pub type FrameFreeNative = for<'owner, 'call> unsafe fn(
-    CoreAccess<'owner>, *mut UObject, &mut NativeCall<'call>,
+    CoreAccess<'owner>,
+    *mut UObject,
+    &mut NativeCall<'call>,
 ) -> RuntimeResult<()>;
 
 /// Resolves one omitted optional argument at its omission point.
@@ -90,9 +104,8 @@ pub type FrameFreeNative = for<'owner, 'call> unsafe fn(
 /// the argument's ordinal among non-return parameters and its constructed parameter slot.
 /// The hook writes the default in the property's storage representation. Presence stays
 /// `false`; the handler may read the slot unconditionally.
-pub type FrameFreeDefault = for<'owner> unsafe fn(
-    CoreAccess<'owner>, *mut UObject, usize, *mut u8,
-) -> RuntimeResult<()>;
+pub type FrameFreeDefault =
+    for<'owner> unsafe fn(CoreAccess<'owner>, *mut UObject, usize, *mut u8) -> RuntimeResult<()>;
 
 /// Immutable identity and frame-free handler for a native function.
 ///
@@ -142,7 +155,9 @@ impl fmt::Debug for FrameFreeNativeSpec {
 /// `frame` points to a live canonical frame. `result` satisfies the next expression's
 /// result layout and remains live for synchronous script reentry.
 pub unsafe fn step_argument(
-    access: CoreAccess<'_>, frame: *mut FFrame, result: *mut c_void,
+    access: CoreAccess<'_>,
+    frame: *mut FFrame,
+    result: *mut c_void,
 ) -> RuntimeResult<()> {
     unsafe { access.vm_step_argument(frame, result) }
 }
@@ -154,7 +169,9 @@ pub unsafe fn step_argument(
 /// # Safety
 /// `frame` points to a live canonical frame and `scratch` satisfies the argument layout.
 pub unsafe fn step_argument_out(
-    access: CoreAccess<'_>, frame: *mut FFrame, scratch: *mut c_void,
+    access: CoreAccess<'_>,
+    frame: *mut FFrame,
+    scratch: *mut c_void,
 ) -> RuntimeResult<*mut c_void> {
     unsafe { access.vm_step_argument_out(frame, scratch) }
 }
@@ -180,7 +197,11 @@ pub unsafe fn log_frame(access: CoreAccess<'_>, frame: *mut FFrame, message: &[u
 ///
 /// # Safety
 /// `frame`, its object/node, and its code position are live canonical VM records.
-pub unsafe fn log_frame_message(access: CoreAccess<'_>, frame: *mut FFrame, message: &[u32]) -> RuntimeResult<()> {
+pub unsafe fn log_frame_message(
+    access: CoreAccess<'_>,
+    frame: *mut FFrame,
+    message: &[u32],
+) -> RuntimeResult<()> {
     crate::core_vm::log_frame_message(access, frame, "Log", message)
 }
 
@@ -191,7 +212,8 @@ pub unsafe fn log_frame_message(access: CoreAccess<'_>, frame: *mut FFrame, mess
 /// `frame` and its bytecode remain live. Selection may reenter script, but retains no VM
 /// scratch pointers. The selector must write null to its out argument on exhaustion.
 pub unsafe fn run_iterator(
-    access: CoreAccess<'_>, frame: *mut FFrame,
+    access: CoreAccess<'_>,
+    frame: *mut FFrame,
     get_next: impl FnMut() -> RuntimeResult<bool>,
 ) -> RuntimeResult<()> {
     unsafe { crate::core_vm::run_native_iterator(access, frame, get_next) }

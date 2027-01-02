@@ -159,10 +159,7 @@ impl MemServices for Recorder {
         // SAFETY: tags are NUL-terminated `Tchar` strings from the port's static names.
         let tag = unsafe { narrow_ptr(tag.cast::<Tchar>(), 256) };
         let fail = self.fail_alloc.get() == Some(tag.as_str());
-        self.line(format!(
-            "malloc {tag} {size} {}",
-            if fail { "fail" } else { "ok" }
-        ));
+        self.line(format!("malloc {tag} {size} {}", if fail { "fail" } else { "ok" }));
         if fail {
             return Err(1);
         }
@@ -201,10 +198,7 @@ impl MemServices for Recorder {
 
     fn fail_assert(&self, expr: &CStr, file: &CStr, line: i32) -> i32 {
         let file = file.to_string_lossy().into_owned();
-        self.line(format!(
-            "fail_assert {line} {file} {}",
-            expr.to_string_lossy()
-        ));
+        self.line(format!("fail_assert {line} {file} {}", expr.to_string_lossy()));
         1
     }
 }
@@ -219,11 +213,7 @@ impl CacheServices for Recorder {
             "other"
         };
         let fail = self.fail_logf.get() == Some(name);
-        self.line(format!(
-            "logf {name} {} {}",
-            if fail { "fail" } else { "ok" },
-            narrow_slice(text)
-        ));
+        self.line(format!("logf {name} {} {}", if fail { "fail" } else { "ok" }, narrow_slice(text)));
         if fail { Err(1) } else { Ok(()) }
     }
 
@@ -238,8 +228,7 @@ impl CacheServices for Recorder {
         // command is a NUL-terminated TCHAR string.
         let typed_stream = stream.cast::<*const Tchar>();
         let input = unsafe { narrow_ptr(*typed_stream, 512) };
-        let result =
-            unsafe { hp2_core::command::parse_command(typed_stream, matched.as_ptr()) != 0 };
+        let result = unsafe { hp2_core::command::parse_command(typed_stream, matched.as_ptr()) != 0 };
         self.line(format!("parse_command {} {want} {input}", result as i32));
         result
     }
@@ -260,14 +249,7 @@ impl CacheServices for Recorder {
     unsafe fn status_format(&self, out: *mut c_void, f: &StatusFigures) {
         let text = format!(
             "Gets={:04} ({:04.1}) Crts={:03} ({:04.1}) Fresh={:03}K Stale={:03}K Items={:03} Tick={:04.1}",
-            f.num_gets,
-            f.get_ms,
-            f.num_creates,
-            f.create_ms,
-            f.fresh_k,
-            f.stale_k,
-            f.items,
-            f.tick_ms,
+            f.num_gets, f.get_ms, f.num_creates, f.create_ms, f.fresh_k, f.stale_k, f.items, f.tick_ms,
         );
         let dest = out.cast::<Tchar>();
         for (i, b) in text.bytes().enumerate() {
@@ -381,8 +363,7 @@ impl Replay {
         }
         let base = self.cache.item_memory as usize;
         let v = p as usize;
-        let end =
-            base.wrapping_add(size_of::<FCacheItem>().wrapping_mul(self.items_alloc as usize));
+        let end = base.wrapping_add(size_of::<FCacheItem>().wrapping_mul(self.items_alloc as usize));
         if v < base || v >= end {
             return "x".into();
         }
@@ -485,11 +466,7 @@ impl Replay {
 
     fn op_init(&mut self, bytes: i32, max: i32, start: bool, seg: i32) {
         self.items_alloc = max;
-        let start_ptr = if start {
-            self.start.0.as_mut_ptr()
-        } else {
-            null_mut()
-        };
+        let start_ptr = if start { self.start.0.as_mut_ptr() } else { null_mut() };
         let desc = format!("init {bytes} {max} {} {seg}", start as i32);
         self.run(&desc, "init", |c, r| {
             // SAFETY: `start_ptr` is null or the 4096-byte aligned start buffer, live for the call.
@@ -544,11 +521,7 @@ impl Replay {
     fn op_exec(&mut self, cmd: &str, glog: bool) {
         let desc = format!("exec {cmd} {}", if glog { "glog" } else { "user" });
         let wide = wide_z(cmd);
-        let ar = if glog {
-            self.rec.glog_ptr()
-        } else {
-            self.rec.user_ptr()
-        };
+        let ar = if glog { self.rec.glog_ptr() } else { self.rec.user_ptr() };
         self.run(&desc, "exec", |c, r| {
             // SAFETY: `wide` is NUL-terminated and live for the call; `ar` is a sentinel device.
             let res = unsafe { cache::exec(c, wide.as_ptr().cast(), ar, r) };
@@ -602,8 +575,7 @@ impl Replay {
             // link walk stops at NULL or at the item.
             unsafe {
                 let item = c.item_memory.add(idx as usize);
-                let mut link: *mut *mut FCacheItem =
-                    c.hash_items.as_mut_ptr().add(ghash((*item).id));
+                let mut link: *mut *mut FCacheItem = c.hash_items.as_mut_ptr().add(ghash((*item).id));
                 while !(*link).is_null() && *link != item {
                     link = &mut (**link).hash_next;
                 }
@@ -653,8 +625,7 @@ impl Replay {
             // SAFETY: as in `op_poke_unlock`; the unlink walk stops at NULL or at the item.
             unsafe {
                 let item = c.item_memory.add(idx as usize);
-                let mut link: *mut *mut FCacheItem =
-                    c.hash_items.as_mut_ptr().add(ghash((*item).id));
+                let mut link: *mut *mut FCacheItem = c.hash_items.as_mut_ptr().add(ghash((*item).id));
                 while !(*link).is_null() && *link != item {
                     link = &mut (**link).hash_next;
                 }
@@ -971,17 +942,9 @@ fn cache_replay_matches_fixture() {
     run_all(&mut h);
     let out = h.rec.out.borrow().clone();
 
-    assert_eq!(
-        FIXTURE.lines().count(),
-        EXPECTED_LINES,
-        "fixture line count"
-    );
+    assert_eq!(FIXTURE.lines().count(), EXPECTED_LINES, "fixture line count");
     let count = |text: &str, prefix: &str| text.lines().filter(|l| l.starts_with(prefix)).count();
-    assert_eq!(
-        count(&out, "scenario "),
-        EXPECTED_SCENARIOS,
-        "scenario records"
-    );
+    assert_eq!(count(&out, "scenario "), EXPECTED_SCENARIOS, "scenario records");
     assert_eq!(count(&out, "op "), EXPECTED_OPS, "op records");
     assert_eq!(count(&out, "unwind "), EXPECTED_UNWIND, "unwind records");
     assert_eq!(out.lines().count(), EXPECTED_LINES, "replay line count");

@@ -19,7 +19,7 @@ mod vector;
 
 #[cfg(any(test, feature = "script-reference"))]
 pub(crate) use rng::begin_bytecode_scope;
-pub(crate) use rng::{begin_scope_at, TraceScope};
+pub(crate) use rng::{TraceScope, begin_scope_at};
 
 use crate::canonical_vm_native::{FrameFreeDefault, FrameFreeNative, FrameFreeNativeSpec};
 use crate::core_access::{CoreAccess, RuntimeResult};
@@ -32,8 +32,11 @@ const ARG2: CallValue = CallValue::Argument(2);
 const RETURN: CallValue = CallValue::Return;
 
 const fn spec(
-    class_name: &'static str, function_name: &'static str, native_index: Option<u16>,
-    handler: FrameFreeNative, default_for: Option<FrameFreeDefault>,
+    class_name: &'static str,
+    function_name: &'static str,
+    native_index: Option<u16>,
+    handler: FrameFreeNative,
+    default_for: Option<FrameFreeDefault>,
 ) -> FrameFreeNativeSpec {
     FrameFreeNativeSpec { class_name, function_name, native_index, handler, default_for }
 }
@@ -44,16 +47,25 @@ const fn spec(
 /// expression is observed), otherwise the parameter slot. The declared property's kind,
 /// optional struct identity and extent are checked before the address is used.
 fn live_address(
-    call: &NativeCall<'_>, argument: usize, kind: &str, identity: Option<&str>, size: usize,
+    call: &NativeCall<'_>,
+    argument: usize,
+    kind: &str,
+    identity: Option<&str>,
+    size: usize,
 ) -> RuntimeResult<*mut u8> {
     use crate::core_access::RuntimeError;
     let slot = call.value_address(CallValue::Argument(argument), 0)?;
-    if slot.field.kind != kind || slot.extent != size
-        || identity.is_some_and(|wanted| !slot.field.type_identity.is_some_and(|have| have.eq_ignore_ascii_case(wanted)))
+    if slot.field.kind != kind
+        || slot.extent != size
+        || identity.is_some_and(|wanted| {
+            !slot.field.type_identity.is_some_and(|have| have.eq_ignore_ascii_case(wanted))
+        })
     {
         return Err(RuntimeError::new("native call out value has an unexpected type"));
     }
-    Ok(call.out_destinations().iter()
+    Ok(call
+        .out_destinations()
+        .iter()
         .find(|destination| destination.argument == argument)
         .map_or(slot.address, |destination| destination.storage.address.cast()))
 }
@@ -221,7 +233,8 @@ const _: () = {
     // Named entries first, then strictly ascending indices: the by-index lookup binary-searches.
     let mut at = 1;
     while at < CORE_FRAME_FREE_NATIVES.len() {
-        let (previous, current) = (CORE_FRAME_FREE_NATIVES[at - 1].native_index, CORE_FRAME_FREE_NATIVES[at].native_index);
+        let (previous, current) =
+            (CORE_FRAME_FREE_NATIVES[at - 1].native_index, CORE_FRAME_FREE_NATIVES[at].native_index);
         let ordered = match (previous, current) {
             (None, _) => true,
             (Some(_), None) => false,
@@ -237,15 +250,20 @@ const _: () = {
 /// # Safety
 /// `call` borrows storage for the validated `GetEnum` signature.
 unsafe fn get_enum(
-    access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     // The frame adapter zeroes its result before evaluating arguments.
     // SAFETY: the zero index is the canonical `NAME_None` spelling.
-    unsafe { call.set_name(CallValue::Return, 0, [0; 4])?; }
+    unsafe {
+        call.set_name(CallValue::Return, 0, [0; 4])?;
+    }
     let enumeration = call.object(CallValue::Argument(0), 0)?;
     let index = call.int(CallValue::Argument(1), 0)?;
     let enum_class = access.native_class("Enum")?;
-    if enumeration.is_null() || index < 0
+    if enumeration.is_null()
+        || index < 0
         || !unsafe { crate::object_model::is_a(enumeration.cast(), enum_class.cast()) }
     {
         return Ok(());
@@ -254,7 +272,9 @@ unsafe fn get_enum(
     let (count, data) = (names.num, names.data.cast::<[u8; 4]>());
     if index < count && !data.is_null() {
         // SAFETY: bounds were checked against the live enum array; entries may be unaligned.
-        unsafe { call.set_name(CallValue::Return, 0, data.add(index as usize).read_unaligned())?; }
+        unsafe {
+            call.set_name(CallValue::Return, 0, data.add(index as usize).read_unaligned())?;
+        }
     }
     Ok(())
 }

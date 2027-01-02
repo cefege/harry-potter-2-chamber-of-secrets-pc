@@ -85,18 +85,20 @@ impl Node {
     fn fields(&self) -> Vec<Obj> {
         // SAFETY: inspect only initialized elements, never failed-add suffixes.
         unsafe {
-            (0..self.abi.net_fields.num).map(|i| {
-                self.abi.net_fields.data.cast::<Obj>().add(i as usize).read_unaligned()
-            }).collect()
+            (0..self.abi.net_fields.num)
+                .map(|i| self.abi.net_fields.data.cast::<Obj>().add(i as usize).read_unaligned())
+                .collect()
         }
     }
     fn reps(&self) -> Vec<(Obj, i32)> {
         // SAFETY: callers inspect only successfully initialized record arrays.
         unsafe {
-            (0..self.abi.class_reps.num).map(|i| {
-                let record = self.abi.class_reps.data.cast::<FRepRecord>().add(i as usize);
-                ((*record).property, (*record).index)
-            }).collect()
+            (0..self.abi.class_reps.num)
+                .map(|i| {
+                    let record = self.abi.class_reps.data.cast::<FRepRecord>().add(i as usize);
+                    ((*record).property, (*record).index)
+                })
+                .collect()
         }
     }
 }
@@ -122,7 +124,9 @@ impl Drop for Fixture {
     fn drop(&mut self) {
         for node in self.nodes.drain(..) {
             // SAFETY: each node is an independently owned raw Box, released once.
-            unsafe { drop(Box::from_raw(node)); }
+            unsafe {
+                drop(Box::from_raw(node));
+            }
         }
         // SAFETY: release all fixture-owned allocations, including buffers with
         // native failure-prefix headers whose Num may exceed initialized data.
@@ -131,21 +135,22 @@ impl Drop for Fixture {
                 alloc::dealloc(address, layout);
             }
         }
-        unsafe { drop(Box::from_raw(self.env)); }
+        unsafe {
+            drop(Box::from_raw(self.env));
+        }
     }
 }
 impl Fixture {
     fn new() -> Self {
         EDITOR.with(|v| v.set(0));
-        Self {
-            env: Box::into_raw(Box::<Environment>::default()),
-            nodes: Vec::new(),
-        }
+        Self { env: Box::into_raw(Box::<Environment>::default()), nodes: Vec::new() }
     }
     fn node(&mut self, kind: i32) -> Obj {
         let node = Box::into_raw(Box::new(Node::new(self.nodes.len() + 1, self.env)));
         // SAFETY: newly allocated node, not yet exposed to callbacks.
-        unsafe { (*node).kind = kind; }
+        unsafe {
+            (*node).kind = kind;
+        }
         self.nodes.push(node);
         node.cast()
     }
@@ -165,8 +170,7 @@ impl Fixture {
         unsafe {
             node(root).pointers[CHILDREN as usize] = fields.first().copied().unwrap_or(null_mut());
             for (index, &field) in fields.iter().enumerate() {
-                node(field).pointers[NEXT as usize] =
-                    fields.get(index + 1).copied().unwrap_or(null_mut());
+                node(field).pointers[NEXT as usize] = fields.get(index + 1).copied().unwrap_or(null_mut());
             }
         }
     }
@@ -191,11 +195,7 @@ unsafe fn node<'a>(p: Obj) -> &'a mut Node {
     unsafe { &mut *p.cast::<Node>() }
 }
 unsafe fn id(p: Obj) -> usize {
-    if p.is_null() {
-        0
-    } else {
-        unsafe { node(p).id }
-    }
+    if p.is_null() { 0 } else { unsafe { node(p).id } }
 }
 unsafe fn event(p: Obj, e: Event) -> i32 {
     unsafe {
@@ -206,11 +206,7 @@ unsafe fn event(p: Obj, e: Event) -> i32 {
     }
 }
 unsafe extern "C" fn pointer(p: Obj, selector: i32, out: *mut Obj) -> i32 {
-    let selector = if selector == CLASS_SUPER {
-        SUPER
-    } else {
-        selector
-    };
+    let selector = if selector == CLASS_SUPER { SUPER } else { selector };
     unsafe {
         *out = node(p).pointers[selector as usize];
     }
@@ -221,11 +217,7 @@ unsafe extern "C" fn integer(p: Obj, selector: i32) -> i32 {
 }
 unsafe extern "C" fn set_integer(p: Obj, selector: i32, value: i32) {
     unsafe {
-        node(p).values[selector as usize] = if selector == REP_INDEX {
-            value as u16 as i32
-        } else {
-            value
-        };
+        node(p).values[selector as usize] = if selector == REP_INDEX { value as u16 as i32 } else { value };
     }
 }
 unsafe extern "C" fn kind(p: Obj, mask: i32) -> i32 {
@@ -435,7 +427,14 @@ unsafe fn seed_reps(p: Obj, values: &[(Obj, i32)]) {
             checked_int_size: checked_size,
             free: release,
         };
-        array_storage::set(slots, values.len() as i32, std::mem::size_of::<FRepRecord>() as i32, std::ptr::null(), arrays).unwrap();
+        array_storage::set(
+            slots,
+            values.len() as i32,
+            std::mem::size_of::<FRepRecord>() as i32,
+            std::ptr::null(),
+            arrays,
+        )
+        .unwrap();
         for (i, &(property, index)) in values.iter().enumerate() {
             let record = slots.data.read_unaligned().cast::<FRepRecord>().add(i);
             (&raw mut (*record).property).write_unaligned(property);
@@ -466,14 +465,9 @@ unsafe extern "C" fn compare(a: Obj, b: Obj, out: *mut i32) -> i32 {
     }
 }
 unsafe extern "C" fn sort_guard(class: Obj) -> i32 {
-    unsafe {
-        sort_network_fields(class.cast(), &NETWORK).err().unwrap_or(0)
-    }
+    unsafe { sort_network_fields(class.cast(), &NETWORK).err().unwrap_or(0) }
 }
-const NETWORK: Hp2ClassNetworkServices = Hp2ClassNetworkServices {
-    compare,
-    sort_guard,
-};
+const NETWORK: Hp2ClassNetworkServices = Hp2ClassNetworkServices { compare, sort_guard };
 
 #[test]
 fn layout_inherits_alignment_restores_cpp_offsets_and_overrides_native_members() {
@@ -500,10 +494,7 @@ fn layout_inherits_alignment_restores_cpp_offsets_and_overrides_native_members()
         node(b).values[PROPERTY_ALIGN as usize] = 16;
         node(native).native_member = 2;
         node(native).linked_offset = 48;
-        assert_eq!(
-            layout(root, null_mut(), 1, &[8, 16, 64, 72, 80], &SERVICES),
-            Ok(())
-        );
+        assert_eq!(layout(root, null_mut(), 1, &[8, 16, 64, 72, 80], &SERVICES), Ok(()));
         assert_eq!(node(root).values[SIZE as usize], 80);
         assert_eq!(node(root).values[ALIGN as usize], 16);
         assert_eq!(node(b).values[OFFSET as usize], 40);
@@ -543,10 +534,7 @@ fn fixed_offsets_check_ownership_before_preload_and_never_recompute_layout() {
         assert_eq!(node(a).values[OFFSET as usize], 51);
         assert_eq!(node(root).values[SIZE as usize], 73);
         assert_eq!(node(root).values[ALIGN as usize], 16);
-        assert_eq!(
-            f.events,
-            vec![Event::Preload(id(a)), Event::Link(id(a), 0)]
-        );
+        assert_eq!(f.events, vec![Event::Preload(id(a)), Event::Link(id(a), 0)]);
         f.events.clear();
         node(a).pointers[OUTER as usize] = root;
         assert_eq!(layout(root, null_mut(), 1, &[0; 5], &SERVICES), Ok(()));
@@ -644,12 +632,7 @@ fn equivalent_replication_conditions_reassign_earlier_owners_to_last_match() {
         assert!(node(nonnet).pointers[REP_OWNER as usize].is_null());
         assert!(f.allocations.is_empty());
         assert!(f.events.contains(&Event::Equal(id(b), id(a), 2)));
-        assert!(
-            !f
-                .events
-                .iter()
-                .any(|e| matches!(e, Event::Equal(x, _, _) if *x == id(longer)))
-        );
+        assert!(!f.events.iter().any(|e| matches!(e, Event::Equal(x, _, _) if *x == id(longer))));
         f.events.clear();
         EDITOR.with(|v| v.set(1));
         node(a).pointers[REP_OWNER as usize] = nonnet;
@@ -692,9 +675,7 @@ fn condition_map_allocation_errors_release_storage_without_finishing_chains() {
         let mut f = Fixture::new();
         let root = f.node(0);
         let sentinel = f.node(0);
-        let fields: Vec<_> = (0..40)
-            .map(|_| f.property(root, NET | CONFIG | CTOR))
-            .collect();
+        let fields: Vec<_> = (0..40).map(|_| f.property(root, NET | CONFIG | CTOR)).collect();
         f.children(root, &fields);
         for &p in &fields {
             f.condition(p, 0, &[7]);
@@ -755,9 +736,7 @@ fn condition_map_growth_free_error_reclaims_unpublished_buckets_and_keeps_partia
     let mut f = Fixture::new();
     let root = f.node(0);
     let sentinel = f.node(0);
-    let fields: Vec<_> = (0..25)
-        .map(|_| f.property(root, NET | CONFIG | CTOR))
-        .collect();
+    let fields: Vec<_> = (0..25).map(|_| f.property(root, NET | CONFIG | CTOR)).collect();
     f.children(root, &fields);
     for &p in &fields {
         f.condition(p, 0, &[7]);
@@ -801,7 +780,6 @@ fn condition_error_remains_first_when_temporary_storage_cleanup_also_errors() {
     assert_eq!(f.free_calls, 2);
 }
 
-
 #[test]
 fn binding_rereads_lookup_side_effects_and_inherits_only_when_still_missing() {
     let mut f = Fixture::new();
@@ -816,11 +794,7 @@ fn binding_rereads_lookup_side_effects_and_inherits_only_when_still_missing() {
         bind(child, &BIND).unwrap();
         assert_eq!(node(child).constructor, 42);
         assert!(f.events.contains(&Event::Lookup(id(parent))));
-        assert!(
-            f
-                .events
-                .contains(&Event::Inherit(id(child), id(parent)))
-        );
+        assert!(f.events.contains(&Event::Inherit(id(child), id(parent))));
         f.events.clear();
         node(child).constructor = 0;
         node(child).native = true;
@@ -885,18 +859,7 @@ fn network_expands_owned_arrays_inherits_reps_filters_functions_and_stops_at_own
     let function = f.node(FUNCTION);
     let override_function = f.node(FUNCTION);
     let not_visited = f.property(root, NET);
-    f.children(
-        root,
-        &[
-            a,
-            zero,
-            foreign_outer,
-            function,
-            override_function,
-            inherited,
-            not_visited,
-        ],
-    );
+    f.children(root, &[a, zero, foreign_outer, function, override_function, inherited, not_visited]);
     unsafe {
         node(root).pointers[SUPER as usize] = parent;
         seed_reps(parent, &[(inherited, 0), (inherited, 1)]);
@@ -912,10 +875,7 @@ fn network_expands_owned_arrays_inherits_reps_filters_functions_and_stops_at_own
         node(function).sort_key = -1;
         network(root, f.arrays(), &SERVICES, &NETWORK).unwrap();
         assert_eq!(node(root).fields(), vec![function, a, zero, foreign_outer]);
-        assert_eq!(
-            node(root).reps(),
-            vec![(inherited, 0), (inherited, 1), (a, 0), (a, 1)]
-        );
+        assert_eq!(node(root).reps(), vec![(inherited, 0), (inherited, 1), (a, 0), (a, 1)]);
         assert_eq!(node(a).values[REP_INDEX as usize], 2);
         assert_eq!(node(zero).values[REP_INDEX as usize], 4);
         assert_eq!(node(foreign_outer).values[REP_INDEX as usize], 63);
@@ -979,10 +939,7 @@ fn native_unstable_sort_preserves_tie_order_and_partition_error_mutations() {
         expected.swap(0, 4);
         assert_eq!(node(root).fields(), expected);
         assert_eq!(node(root).reps().len(), 9);
-        assert_eq!(
-            f.events.last(),
-            Some(&Event::Compare(id(fields[1]), id(fields[4])))
-        );
+        assert_eq!(f.events.last(), Some(&Event::Compare(id(fields[1]), id(fields[4]))));
     }
 }
 
@@ -1002,11 +959,7 @@ fn network_sort_orders_partition_sizes_and_preserves_small_tie_behavior() {
         f.children(root, &fields);
         unsafe {
             network(root, f.arrays(), &SERVICES, &NETWORK).unwrap();
-            let keys: Vec<_> = node(root)
-                .fields()
-                .iter()
-                .map(|&p| node(p).sort_key)
-                .collect();
+            let keys: Vec<_> = node(root).fields().iter().map(|&p| node(p).sort_key).collect();
             assert!(keys.windows(2).all(|pair| pair[0] <= pair[1]));
             let mut expected = fields.clone();
             expected.sort_by_key(|&p| node(p).sort_key);
@@ -1091,10 +1044,7 @@ fn binding_failure_stops_before_parent_inheritance_and_final_validation() {
         f.fail = Some(Event::Bind(id(parent)));
         assert_eq!(bind(child, &BIND), Err(77));
         assert_eq!(node(child).constructor, 0);
-        assert_eq!(
-            f.events,
-            vec![Event::Check(id(child), 0), Event::Bind(id(parent))]
-        );
+        assert_eq!(f.events, vec![Event::Check(id(child), 0), Event::Bind(id(parent))]);
     }
 }
 
@@ -1165,4 +1115,3 @@ fn network_sort_reloads_canonical_backing_after_comparison_reentry() {
         assert_eq!(node(root).reps(), vec![(c, 0), (a, 0), (b, 0)]);
     }
 }
-

@@ -5,15 +5,28 @@ use hp2_abi::engine::generated::{UField, UStruct};
 fn frozen_owner(root: &std::path::Path) -> CoreOwner {
     // SAFETY: no extra native declarations/context; this controlled fixture keeps
     // its instrumented catalog separate while retaining frozen package/node checks.
-    let owner = unsafe { CoreOwner::new_for_script_reference(CoreOptions {
-        content_profile: None,
-        data_root: root.to_path_buf(),
-        system_ini: root.join("System/System.ini"),
-        user_ini: root.join("System/User.ini"),
-        command_line: Vec::new(), output, log_file: None,
-    }, &[], None) }.unwrap();
+    let owner = unsafe {
+        CoreOwner::new_for_script_reference(
+            CoreOptions {
+                content_profile: None,
+                data_root: root.to_path_buf(),
+                system_ini: root.join("System/System.ini"),
+                user_ini: root.join("System/User.ini"),
+                command_line: Vec::new(),
+                output,
+                log_file: None,
+            },
+            &[],
+            None,
+        )
+    }
+    .unwrap();
     let access = owner.access();
-    access.set_process_mode(CoreProcessMode { is_client: true, is_scriptable: true, ..CoreProcessMode::default() });
+    access.set_process_mode(CoreProcessMode {
+        is_client: true,
+        is_scriptable: true,
+        ..CoreProcessMode::default()
+    });
     access.install_compiled_scripts(CATALOG).unwrap();
     owner
 }
@@ -21,13 +34,27 @@ fn frozen_owner(root: &std::path::Path) -> CoreOwner {
 unsafe fn load_vec(access: CoreAccess<'_>) -> (*mut UFunction, *mut UObject) {
     let name: Vec<u32> = "Core.SimpleCommandlet".chars().map(u32::from).chain([0]).collect();
     unsafe {
-        access.static_load_class(access.native_class("Commandlet").unwrap(), ptr::null_mut(), &name, 1).unwrap();
+        access
+            .static_load_class(access.native_class("Commandlet").unwrap(), ptr::null_mut(), &name, 1)
+            .unwrap();
         let class = access.native_class("Object").unwrap();
-        let function = access.find_field(class.cast(), access.intern_str("Vec", FindName::Find).unwrap(),
-            access.native_class("Function").unwrap()).cast::<UFunction>();
+        let function = access
+            .find_field(
+                class.cast(),
+                access.intern_str("Vec", FindName::Find).unwrap(),
+                access.native_class("Function").unwrap(),
+            )
+            .cast::<UFunction>();
         assert!(!function.is_null());
-        let receiver = access.construct_object(access.native_class("TextBuffer").unwrap(),
-            access.transient_package(), 0, 0, ptr::null_mut()).unwrap();
+        let receiver = access
+            .construct_object(
+                access.native_class("TextBuffer").unwrap(),
+                access.transient_package(),
+                0,
+                0,
+                ptr::null_mut(),
+            )
+            .unwrap();
         (function, receiver)
     }
 }
@@ -35,7 +62,11 @@ unsafe fn load_vec(access: CoreAccess<'_>) -> (*mut UFunction, *mut UObject) {
 unsafe fn call_vec(access: CoreAccess<'_>, function: *mut UFunction, receiver: *mut UObject) {
     let mut parameters = [1.25_f32.to_bits(), 2.5_f32.to_bits(), 3.75_f32.to_bits(), 0, 0, 0];
     let mut result = FVector { x: 0.0, y: 0.0, z: 0.0 };
-    unsafe { access.execute_event(receiver, function, parameters.as_mut_ptr().cast(), (&raw mut result).cast()).unwrap(); }
+    unsafe {
+        access
+            .execute_event(receiver, function, parameters.as_mut_ptr().cast(), (&raw mut result).cast())
+            .unwrap();
+    }
     assert_eq!([result.x, result.y, result.z], [1.25, 2.5, 3.75]);
 }
 
@@ -85,7 +116,10 @@ fn frozen_function_retirement_does_not_authorize_recycled_slot() {
         *link = (*function.cast::<UField>()).next;
         (*function.cast::<UField>()).next = ptr::null_mut();
         access.destroy_slot(retired_index).unwrap();
-        assert!(OwnedFunctionRecord::compiled(function.cast()).is_err(), "Destroy retires the actual binding");
+        assert!(
+            OwnedFunctionRecord::compiled(function.cast()).is_err(),
+            "Destroy retires the actual binding"
+        );
         for child in children {
             let index = (*child).index;
             access.destroy_slot(index).unwrap();
@@ -104,7 +138,14 @@ fn frozen_function_retirement_does_not_authorize_recycled_slot() {
                 assert!(OwnedFunctionRecord::compiled(replacement.cast()).unwrap().is_none());
                 let mut parameters = [0_u32; 6];
                 let mut result = [11_u32, 12, 13];
-                let error = access.execute_event(receiver, replacement.cast(), parameters.as_mut_ptr().cast(), result.as_mut_ptr().cast()).unwrap_err();
+                let error = access
+                    .execute_event(
+                        receiver,
+                        replacement.cast(),
+                        parameters.as_mut_ptr().cast(),
+                        result.as_mut_ptr().cast(),
+                    )
+                    .unwrap_err();
                 assert!(error.to_string().contains("no frozen executable-package provenance"), "{error}");
                 assert_eq!(result, [11, 12, 13]);
                 assert_eq!(BODY_CALLS.get(), 2, "retired compiled body cannot execute for replacement");
@@ -112,9 +153,14 @@ fn frozen_function_retirement_does_not_authorize_recycled_slot() {
             }
             Err(error) => {
                 assert!(error.to_string().contains("no frozen executable-package provenance"), "{error}");
-                assert!(access.find_object(function_class, class.cast(), name, true).is_null(),
-                    "rejected construction must not publish the replacement");
-                assert!(access.object_at(retired_index).is_null(), "rejected construction did not reuse the retired slot");
+                assert!(
+                    access.find_object(function_class, class.cast(), name, true).is_null(),
+                    "rejected construction must not publish the replacement"
+                );
+                assert!(
+                    access.object_at(retired_index).is_null(),
+                    "rejected construction did not reuse the retired slot"
+                );
                 assert_eq!(BODY_CALLS.get(), 2);
                 "construction_rejected_before_publication"
             }

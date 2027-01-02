@@ -77,18 +77,11 @@ pub struct Hp2ConfigResult {
 #[repr(C)]
 pub struct Hp2ConfigServices {
     pub find: unsafe extern "C" fn(i32, *mut c_void, *const c_void, *mut *mut c_void) -> i32,
-    pub insert: unsafe extern "C" fn(
-        i32,
-        *mut c_void,
-        *const c_void,
-        *const c_void,
-        *mut *mut c_void,
-    ) -> i32,
+    pub insert: unsafe extern "C" fn(i32, *mut c_void, *const c_void, *const c_void, *mut *mut c_void) -> i32,
     pub empty: unsafe extern "C" fn(i32, *mut c_void) -> i32,
     pub remove: unsafe extern "C" fn(*mut c_void, *const c_void) -> i32,
     pub count: unsafe extern "C" fn(i32, *mut c_void, *mut i32) -> i32,
-    pub pair:
-        unsafe extern "C" fn(i32, *mut c_void, i32, *mut *const c_void, *mut *mut c_void) -> i32,
+    pub pair: unsafe extern "C" fn(i32, *mut c_void, i32, *mut *const c_void, *mut *mut c_void) -> i32,
     pub flags: unsafe extern "C" fn(*mut c_void, *mut *mut i32, *mut *mut i32) -> i32,
     pub default_string: unsafe extern "C" fn(*mut c_void, i32, *mut *mut c_void) -> i32,
     pub text: unsafe extern "C" fn(*mut c_void, *mut *const c_void) -> i32,
@@ -98,15 +91,13 @@ pub struct Hp2ConfigServices {
     pub scratch: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> i32,
     pub load: unsafe extern "C" fn(*mut c_void, *const c_void, *mut i32) -> i32,
     pub save: unsafe extern "C" fn(*mut c_void, *const c_void, *mut i32) -> i32,
-    pub append_format:
-        unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void, *const c_void) -> i32,
+    pub append_format: unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void, *const c_void) -> i32,
     /// kind=0 integer, kind=1 float. Native CRT/locale conversion stays native.
     pub convert: unsafe extern "C" fn(i32, *const c_void, *mut c_void) -> i32,
     pub format: unsafe extern "C" fn(i32, *const c_void, *mut c_void) -> i32,
     pub log: unsafe extern "C" fn(*mut c_void, *const c_void) -> i32,
     pub dump_map: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
-    pub format_pair:
-        unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void, *mut i32) -> i32,
+    pub format_pair: unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void, *mut i32) -> i32,
     /// Virtual native calls preserve derived cache overrides and capture throws.
     pub get_string: unsafe extern "C" fn(
         *mut c_void,
@@ -117,13 +108,8 @@ pub struct Hp2ConfigServices {
         *const c_void,
         *mut i32,
     ) -> i32,
-    pub set_string: unsafe extern "C" fn(
-        *mut c_void,
-        *const c_void,
-        *const c_void,
-        *const c_void,
-        *const c_void,
-    ) -> i32,
+    pub set_string:
+        unsafe extern "C" fn(*mut c_void, *const c_void, *const c_void, *const c_void, *const c_void) -> i32,
     pub flush: unsafe extern "C" fn(*mut c_void, i32, *const c_void) -> i32,
     /// Establishes native FPushMemTag and scratch lifetimes, calls find_tagged,
     /// then destroys both before returning, including on callback failure.
@@ -235,12 +221,7 @@ pub(crate) unsafe fn parse_in_place<E>(
 }
 
 impl Config<'_> {
-    unsafe fn find(
-        &self,
-        kind: i32,
-        map: *mut c_void,
-        key: *const c_void,
-    ) -> Result<*mut c_void, i32> {
+    unsafe fn find(&self, kind: i32, map: *mut c_void, key: *const c_void) -> Result<*mut c_void, i32> {
         let mut out = null_mut();
         status(unsafe { (self.s.find)(kind, map, key, &mut out) })?;
         Ok(out)
@@ -300,12 +281,7 @@ impl Config<'_> {
         status(unsafe { (self.s.text)(string, &mut out) })?;
         Ok(out.cast())
     }
-    unsafe fn equal(
-        &self,
-        a: *const c_void,
-        b: *const c_void,
-        sensitive: i32,
-    ) -> Result<bool, i32> {
+    unsafe fn equal(&self, a: *const c_void, b: *const c_void, sensitive: i32) -> Result<bool, i32> {
         let mut out = 0;
         status(unsafe { (self.s.compare)(a, b, sensitive, &mut out) })?;
         Ok(out == 0)
@@ -334,7 +310,9 @@ impl Config<'_> {
                 |key, _, value, _| -> Result<(), i32> {
                     let current = section.get();
                     if !current.is_null() {
-                        { self.insert(SECTION, current, key.cast(), value.cast())?; }
+                        {
+                            self.insert(SECTION, current, key.cast(), value.cast())?;
+                        }
                     }
                     Ok(())
                 },
@@ -353,12 +331,7 @@ impl Config<'_> {
             status((self.s.assign)(self.scratch()?, EMPTY.as_ptr().cast()))?;
             for i in 0..self.count(FILE, file)? {
                 let (name, section) = self.pair(FILE, file, i)?;
-                status((self.s.append_format)(
-                    self.context,
-                    HEADER.as_ptr().cast(),
-                    name,
-                    null(),
-                ))?;
+                status((self.s.append_format)(self.context, HEADER.as_ptr().cast(), name, null()))?;
                 for j in 0..self.count(SECTION, section)? {
                     let (key, value) = self.pair(SECTION, section, j)?;
                     status((self.s.append_format)(
@@ -368,12 +341,7 @@ impl Config<'_> {
                         self.text(value)?.cast(),
                     ))?;
                 }
-                status((self.s.append_format)(
-                    self.context,
-                    CRLF.as_ptr().cast(),
-                    null(),
-                    null(),
-                ))?;
+                status((self.s.append_format)(self.context, CRLF.as_ptr().cast(), null(), null()))?;
             }
             let mut saved = 0;
             status((self.s.save)(self.context, filename, &mut saved))?;
@@ -387,9 +355,7 @@ impl Config<'_> {
         create: bool,
     ) -> Result<*mut c_void, i32> {
         let mut out = null_mut();
-        status(unsafe {
-            (self.s.find_scoped)(self.s, cache, filename, i32::from(create), &mut out)
-        })?;
+        status(unsafe { (self.s.find_scoped)(self.s, cache, filename, i32::from(create), &mut out) })?;
         Ok(out)
     }
     unsafe fn cache_find_tagged(
@@ -401,11 +367,8 @@ impl Config<'_> {
         unsafe {
             let mut normalized = [MaybeUninit::<Tchar>::uninit(); 256];
             let mut spill = Vec::new();
-            let source = if filename.is_null() {
-                self.text(self.default_string(cache, 0)?)?
-            } else {
-                filename.cast()
-            };
+            let source =
+                if filename.is_null() { self.text(self.default_string(cache, 0)?)? } else { filename.cast() };
             let n = length(source);
             // This is intentionally NOT a conventional extension check.
             let suffix = if n < 5 || (*source.add(n - 4) != 46 && *source.add(n - 5) != 46) {
@@ -422,13 +385,7 @@ impl Config<'_> {
                 null()
             };
             if !replacement.is_null() {
-                name = copy_filename(
-                    &mut normalized,
-                    &mut spill,
-                    replacement,
-                    length(replacement),
-                    &EMPTY,
-                );
+                name = copy_filename(&mut normalized, &mut spill, replacement, length(replacement), &EMPTY);
             }
             let mut file = self.find(CACHE, cache, name.cast())?;
             if file.is_null() {
@@ -444,12 +401,7 @@ impl Config<'_> {
             Ok(file)
         }
     }
-    unsafe fn flush(
-        &self,
-        cache: *mut c_void,
-        filename: *const c_void,
-        read: bool,
-    ) -> Result<(), i32> {
+    unsafe fn flush(&self, cache: *mut c_void, filename: *const c_void, read: bool) -> Result<(), i32> {
         unsafe {
             for i in 0..self.count(CACHE, cache)? {
                 let (key, file) = self.pair(CACHE, cache, i)?;
@@ -507,12 +459,7 @@ impl Config<'_> {
                     break;
                 }
                 let mut written = 0;
-                status((self.s.format_pair)(
-                    end.cast(),
-                    key.cast(),
-                    self.text(value)?.cast(),
-                    &mut written,
-                ))?;
+                status((self.s.format_pair)(end.cast(), key.cast(), self.text(value)?.cast(), &mut written))?;
                 end = end.offset(written as isize + 1);
             }
             *end = 0;
@@ -655,9 +602,7 @@ pub unsafe fn execute(
                             }
                             *a.output.cast::<i32>() = i32::from(value == 1);
                         }
-                        Hp2ConfigGetFloat => {
-                            status((s.convert)(1, text.as_ptr().cast(), a.output))?
-                        }
+                        Hp2ConfigGetFloat => status((s.convert)(1, text.as_ptr().cast(), a.output))?,
                         _ => status((s.convert)(0, text.as_ptr().cast(), a.output))?,
                     }
                 }
@@ -666,27 +611,11 @@ pub unsafe fn execute(
                 let mut text = [0 as Tchar; 30];
                 let kind = i32::from(matches!(operation, Hp2ConfigSetFloat));
                 status((s.format)(kind, a.value, text.as_mut_ptr().cast()))?;
-                status((s.set_string)(
-                    a.object,
-                    a.section,
-                    a.key,
-                    text.as_ptr().cast(),
-                    a.filename,
-                ))?;
+                status((s.set_string)(a.object, a.section, a.key, text.as_ptr().cast(), a.filename))?;
             }
             Hp2ConfigSetBool => {
-                let value = if *a.value.cast::<i32>() != 0 {
-                    TRUE.as_ptr()
-                } else {
-                    FALSE.as_ptr()
-                };
-                status((s.set_string)(
-                    a.object,
-                    a.section,
-                    a.key,
-                    value.cast(),
-                    a.filename,
-                ))?;
+                let value = if *a.value.cast::<i32>() != 0 { TRUE.as_ptr() } else { FALSE.as_ptr() };
+                status((s.set_string)(a.object, a.section, a.key, value.cast(), a.filename))?;
             }
             Hp2ConfigExit => status((s.flush)(a.object, 1, null()))?,
         }

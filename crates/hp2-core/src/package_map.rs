@@ -14,8 +14,7 @@ pub struct Hp2PackageMapServices {
     pub find_linker:
         unsafe extern "C" fn(map: *mut c_void, linker: *mut c_void, found: *mut *const i32) -> i32,
     pub package_len: unsafe extern "C" fn(packages: *mut c_void) -> i32,
-    pub package_at:
-        unsafe extern "C" fn(packages: *mut c_void, index: i32, package: *mut *mut c_void) -> i32,
+    pub package_at: unsafe extern "C" fn(packages: *mut c_void, index: i32, package: *mut *mut c_void) -> i32,
     pub package_parent: unsafe extern "C" fn(package: *mut c_void) -> *mut c_void,
     pub package_object_count: unsafe extern "C" fn(package: *mut c_void) -> i32,
     pub package_object_base: unsafe extern "C" fn(package: *mut c_void) -> i32,
@@ -54,16 +53,11 @@ pub unsafe fn object_to_index(
             && (services.object_linker_index)(object) != -1
         {
             let mut found = std::ptr::null();
-            check_status((services.find_linker)(
-                linker_map,
-                (services.object_linker)(object),
-                &mut found,
-            ))?;
+            check_status((services.find_linker)(linker_map, (services.object_linker)(object), &mut found))?;
             if !found.is_null() {
                 let mut package = std::ptr::null_mut();
                 check_status((services.package_at)(packages, *found, &mut package))?;
-                if (services.object_linker_index)(object) < (services.package_object_count)(package)
-                {
+                if (services.object_linker_index)(object) < (services.package_object_count)(package) {
                     return Ok((services.package_object_base)(package)
                         .wrapping_add((services.object_linker_index)(object)));
                 }
@@ -112,14 +106,18 @@ pub unsafe fn index_to_object_with<P: Copy, E>(
     mut create_export: impl FnMut(P, i32) -> Result<*mut c_void, E>,
     mut end_load: impl FnMut() -> Result<(), E>,
 ) -> Result<*mut c_void, E> {
-    if index < 0 { return Ok(std::ptr::null_mut()); }
+    if index < 0 {
+        return Ok(std::ptr::null_mut());
+    }
     let mut package_index = 0;
     while package_index < package_len()? {
         let package = package_at(package_index)?;
         let count = package_object_count(package)?;
         if index < count {
             let object = export_object(package, index)?;
-            if !object.is_null() || !load { return Ok(object); }
+            if !object.is_null() || !load {
+                return Ok(object);
+            }
             begin_load()?;
             let created = create_export(package, index)?;
             end_load()?;
@@ -264,11 +262,7 @@ unsafe fn build_import(
     }
 }
 
-unsafe fn name_slot(
-    names: *mut c_void,
-    index: i32,
-    s: &Hp2PackageMapBuildServices,
-) -> Result<*mut i32, i32> {
+unsafe fn name_slot(names: *mut c_void, index: i32, s: &Hp2PackageMapBuildServices) -> Result<*mut i32, i32> {
     unsafe {
         let mut slot = std::ptr::null_mut();
         check_status((s.name_slot)(names, index, &mut slot))?;
@@ -295,11 +289,15 @@ pub(crate) fn add_linker_with<E>(
     mut loader_root_name: impl FnMut(*mut c_void) -> Result<i32, E>,
     mut add_linker: impl FnMut(*mut c_void) -> Result<(), E>,
 ) -> Result<i32, E> {
-    if linker_flags(linker)? & 0x0004 != 0 { return Ok(-1); }
+    if linker_flags(linker)? & 0x0004 != 0 {
+        return Ok(-1);
+    }
     let root = linker_root(linker)?;
     let mut index = 0;
     while index < package_len()? {
-        if package_parent(index)? == root { return Ok(index); }
+        if package_parent(index)? == root {
+            return Ok(index);
+        }
         index += 1;
     }
     let index = package_len()?;
@@ -409,7 +407,9 @@ pub(crate) unsafe fn compute_with<O: ComputePackageMapOps>(ops: &mut O) -> Resul
     ops.reset_names(max_global_names)?;
     index = 0;
     while index < ops.names_len()? {
-        unsafe { ops.name_slot(index)?.write(-1); }
+        unsafe {
+            ops.name_slot(index)?.write(-1);
+        }
         index += 1;
     }
     ops.empty_linkers()?;
@@ -431,14 +431,20 @@ pub(crate) unsafe fn compute_with<O: ComputePackageMapOps>(ops: &mut O) -> Resul
         let mut remote_generation = unsafe { info.remote_generation.read_unaligned() };
         if remote_generation == 0 {
             remote_generation = local_generation;
-            unsafe { info.remote_generation.write_unaligned(remote_generation); }
+            unsafe {
+                info.remote_generation.write_unaligned(remote_generation);
+            }
         }
         if remote_generation < local_generation {
             let generation_index = remote_generation.wrapping_sub(1);
             let count = ops.generation_exports(info.linker, generation_index)?;
-            unsafe { info.object_count.write_unaligned(info.object_count.read_unaligned().min(count)); }
+            unsafe {
+                info.object_count.write_unaligned(info.object_count.read_unaligned().min(count));
+            }
             let count = ops.generation_names(info.linker, generation_index)?;
-            unsafe { info.name_count.write_unaligned(info.name_count.read_unaligned().min(count)); }
+            unsafe {
+                info.name_count.write_unaligned(info.name_count.read_unaligned().min(count));
+            }
         }
         let object_count = unsafe { info.object_count.read_unaligned() };
         let name_count = unsafe { info.name_count.read_unaligned() };
@@ -452,7 +458,9 @@ pub(crate) unsafe fn compute_with<O: ComputePackageMapOps>(ops: &mut O) -> Resul
             if unsafe { slot.read_unaligned() } == -1 {
                 global = ops.linker_name(info.linker, local)?;
                 let slot = ops.name_slot(global)?;
-                unsafe { slot.write_unaligned(name_base.wrapping_add(local)); }
+                unsafe {
+                    slot.write_unaligned(name_base.wrapping_add(local));
+                }
             }
             local += 1;
         }
@@ -567,10 +575,7 @@ impl ComputePackageMapOps for NativeComputeOps<'_> {
 /// original FPackageInfo reference. Generation indices and global name indices
 /// retain their legacy valid-index preconditions (negative generations are not
 /// repaired). Count arithmetic preserves the original 32-bit representation.
-pub unsafe fn compute(
-    map: &Hp2PackageMapBuildView,
-    s: &Hp2PackageMapBuildServices,
-) -> Result<(), i32> {
+pub unsafe fn compute(map: &Hp2PackageMapBuildView, s: &Hp2PackageMapBuildServices) -> Result<(), i32> {
     let mut ops = NativeComputeOps { map, services: s };
     unsafe { compute_with(&mut ops) }
 }
@@ -634,11 +639,7 @@ pub unsafe fn serialize_name(
         } else {
             *map.max_names
         };
-        check_status((s.serialize_int)(
-            archive,
-            &mut index,
-            (*map.max_names).wrapping_add(1),
-        ))?;
+        check_status((s.serialize_int)(archive, &mut index, (*map.max_names).wrapping_add(1)))?;
         if (s.is_loading)(archive) != 0 {
             (s.name_none)(name);
             if index < *map.max_names && (s.is_error)(archive) == 0 {
@@ -700,10 +701,7 @@ pub struct Hp2ClassNetCacheServices {
     pub add_rep_property: unsafe extern "C" fn(*mut c_void, i32) -> i32,
 }
 
-unsafe fn class_cache_view(
-    cache: *mut c_void,
-    s: &Hp2ClassNetCacheServices,
-) -> Hp2ClassNetCacheView {
+unsafe fn class_cache_view(cache: *mut c_void, s: &Hp2ClassNetCacheServices) -> Hp2ClassNetCacheView {
     unsafe {
         let mut view = std::mem::MaybeUninit::uninit();
         (s.cache_view)(cache, view.as_mut_ptr());
@@ -797,11 +795,7 @@ pub unsafe fn get_class_net_cache(
             if !property.is_null() {
                 if *field.condition_index == INDEX_NONE {
                     let mut condition = INDEX_NONE;
-                    check_status((s.owner_condition)(
-                        cache,
-                        (s.rep_owner)(property),
-                        &mut condition,
-                    ))?;
+                    check_status((s.owner_condition)(cache, (s.rep_owner)(property), &mut condition))?;
                     *field.condition_index = condition;
                 }
                 let mut native = 0;

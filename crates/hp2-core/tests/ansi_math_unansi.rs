@@ -56,11 +56,8 @@ const UNARY: [(&str, Unary); 8] = [
     ("sqrt", ansi_math::sqrt),
 ];
 
-const BINARY: [(&str, Binary); 3] = [
-    ("fmod", ansi_math::fmod),
-    ("atan2", ansi_math::atan2),
-    ("pow", ansi_math::pow),
-];
+const BINARY: [(&str, Binary); 3] =
+    [("fmod", ansi_math::fmod), ("atan2", ansi_math::atan2), ("pow", ansi_math::pow)];
 
 /// Value of `key=` among the `|`-separated fields of a record.
 fn field<'a>(fields: &[&'a str], key: &str) -> &'a str {
@@ -107,9 +104,7 @@ fn decode_bytes(s: &str) -> Vec<u8> {
     }
     s.as_bytes()
         .chunks(2)
-        .map(|pair| {
-            u8::from_str_radix(std::str::from_utf8(pair).expect("ascii"), 16).expect("hex byte")
-        })
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).expect("ascii"), 16).expect("hex byte"))
         .collect()
 }
 
@@ -120,39 +115,22 @@ fn replay(line: &str) -> String {
 
     if let Some((_, f)) = UNARY.iter().find(|(name, _)| *name == op) {
         let input = hex_f64(field(&fields, "in"));
-        return format!(
-            "case|{op}|in={}|out={}",
-            encode_f64(input),
-            encode_f64(f(input))
-        );
+        return format!("case|{op}|in={}|out={}", encode_f64(input), encode_f64(f(input)));
     }
     if let Some((_, f)) = BINARY.iter().find(|(name, _)| *name == op) {
         let a = hex_f64(field(&fields, "a"));
         let b = hex_f64(field(&fields, "b"));
-        return format!(
-            "case|{op}|a={}|b={}|out={}",
-            encode_f64(a),
-            encode_f64(b),
-            encode_f64(f(a, b))
-        );
+        return format!("case|{op}|a={}|b={}|out={}", encode_f64(a), encode_f64(b), encode_f64(f(a, b)));
     }
 
     match op {
         "is_nan" => {
             let input = hex_f64(field(&fields, "in"));
-            format!(
-                "case|is_nan|in={}|out={}",
-                encode_f64(input),
-                ansi_math::is_nan(input)
-            )
+            format!("case|is_nan|in={}|out={}", encode_f64(input), ansi_math::is_nan(input))
         }
         "ceil" => {
             let input = hex_f32(field(&fields, "in"));
-            format!(
-                "case|ceil|in={}|out={}",
-                encode_f32(input),
-                ansi_math::ceil(input)
-            )
+            format!("case|ceil|in={}|out={}", encode_f32(input), ansi_math::ceil(input))
         }
         "memcmp" => {
             let a = decode_bytes(field(&fields, "a"));
@@ -160,11 +138,7 @@ fn replay(line: &str) -> String {
             let n = num::<i32>(field(&fields, "n"));
             // SAFETY: both buffers hold 16 bytes and `n` is at most 16 in every record.
             let out = unsafe { ansi_math::memcmp(a.as_ptr().cast(), b.as_ptr().cast(), n) };
-            format!(
-                "case|memcmp|a={}|b={}|n={n}|out={out}",
-                encode_bytes(&a),
-                encode_bytes(&b)
-            )
+            format!("case|memcmp|a={}|b={}|n={n}|out={out}", encode_bytes(&a), encode_bytes(&b))
         }
         "mem_is_zero" => {
             let v = decode_bytes(field(&fields, "v"));
@@ -181,9 +155,8 @@ fn replay(line: &str) -> String {
             let mut buf = before.clone();
             let base = buf.as_mut_ptr();
             // SAFETY: `dst`, `src` and `n` keep both regions inside the 16-byte buffer.
-            let ret = unsafe {
-                ansi_math::memmove(base.add(dst).cast(), base.add(src).cast_const().cast(), n)
-            };
+            let ret =
+                unsafe { ansi_math::memmove(base.add(dst).cast(), base.add(src).cast_const().cast(), n) };
             let ret_off = (ret as usize) - (base as usize);
             format!(
                 "case|memmove|before={}|dst={dst}|src={src}|n={n}|after={}|ret={ret_off}",
@@ -255,11 +228,7 @@ fn ansi_math_replays_fixture_record_by_record() {
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut total = 0;
     for (index, line) in FIXTURE.lines().enumerate() {
-        assert!(
-            line.starts_with("case|"),
-            "fixture line {} is not a case record",
-            index + 1
-        );
+        assert!(line.starts_with("case|"), "fixture line {} is not a case record", index + 1);
         let op = line.split('|').nth(1).expect("op field");
         *counts.entry(op.to_owned()).or_default() += 1;
         total += 1;
@@ -269,10 +238,6 @@ fn ansi_math_replays_fixture_record_by_record() {
     assert_eq!(total, EXPECTED_TOTAL, "total case records");
     assert_eq!(counts.len(), EXPECTED_COUNTS.len(), "distinct ops");
     for (op, expected) in EXPECTED_COUNTS {
-        assert_eq!(
-            counts.get(op).copied().unwrap_or(0),
-            expected,
-            "record count for `{op}`"
-        );
+        assert_eq!(counts.get(op).copied().unwrap_or(0), expected, "record count for `{op}`");
     }
 }

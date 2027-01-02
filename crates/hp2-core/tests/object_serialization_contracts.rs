@@ -1,5 +1,5 @@
 use hp2_core::object_serialization::{
-    serialize, Hp2ObjectSerializationLeaf as Leaf, Hp2ObjectSerializationServices,
+    Hp2ObjectSerializationLeaf as Leaf, Hp2ObjectSerializationServices, serialize,
 };
 use hp2_core::script_state;
 use std::ffi::c_void;
@@ -39,16 +39,7 @@ impl State {
     fn run(&mut self) -> (Result<(), i32>, i32) {
         let services = Hp2ObjectSerializationServices { call };
         let mut guard = -1;
-        let result = unsafe {
-            serialize(
-                (self as *mut Self).cast(),
-                &services,
-                2,
-                1,
-                true,
-                &mut guard,
-            )
-        };
+        let result = unsafe { serialize((self as *mut Self).cast(), &services, 2, 1, true, &mut guard) };
         (result, guard)
     }
 }
@@ -59,13 +50,7 @@ impl Drop for State {
     }
 }
 
-unsafe extern "C" fn call(
-    context: *mut c_void,
-    leaf: Leaf,
-    a: usize,
-    b: usize,
-    result: *mut usize,
-) -> i32 {
+unsafe extern "C" fn call(context: *mut c_void, leaf: Leaf, a: usize, b: usize, result: *mut usize) -> i32 {
     let state = unsafe { &mut *context.cast::<State>() };
     let value = match leaf {
         Leaf::SetFlags => {
@@ -131,14 +116,7 @@ fn cross_node_load_reconstructs_code_from_wire_not_the_previous_script() {
         assert!(state.code < state.script_base(2));
         assert_eq!(state.run(), (Ok(()), 0));
         assert_eq!(state.node, 2);
-        assert_eq!(
-            state.code,
-            if offset == -1 {
-                0
-            } else {
-                state.script_base(2) + offset as usize
-            }
-        );
+        assert_eq!(state.code, if offset == -1 { 0 } else { state.script_base(2) + offset as usize });
         assert_eq!(state.flags, 3);
     }
 }

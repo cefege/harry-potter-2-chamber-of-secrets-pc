@@ -24,14 +24,8 @@ pub struct Hp2VmObjectServices {
     /// kind: 0 forbidden new flags, 1 missing label, 2 missing state, 3 bad probe.
     pub warning: unsafe extern "C" fn(*mut c_void, u32, u32, i32) -> i32,
     pub transient: unsafe extern "C" fn(*mut *mut c_void) -> i32,
-    pub construct: unsafe extern "C" fn(
-        *mut c_void,
-        *mut c_void,
-        *mut c_void,
-        i32,
-        u32,
-        *mut *mut c_void,
-    ) -> i32,
+    pub construct:
+        unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, i32, u32, *mut *mut c_void) -> i32,
     pub random: unsafe extern "C" fn(*mut i32) -> i32,
     pub trace_range: unsafe extern "C" fn(*mut c_void, i32, f32, f32, f32) -> i32,
     pub super_class: unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> i32,
@@ -49,8 +43,7 @@ pub struct Hp2VmObjectServices {
     pub enum_name: unsafe extern "C" fn(*mut c_void, i32, *mut i32) -> i32,
     pub load: unsafe extern "C" fn(*mut c_void, *const c_void, u32, *mut *mut c_void) -> i32,
     pub log_event: unsafe extern "C" fn(i32, *const c_void) -> i32,
-    pub localize:
-        unsafe extern "C" fn(*const c_void, *const c_void, *const c_void, *mut c_void) -> i32,
+    pub localize: unsafe extern "C" fn(*const c_void, *const c_void, *const c_void, *mut c_void) -> i32,
     pub get_language: unsafe extern "C" fn(*mut c_void) -> i32,
     pub save_config: unsafe extern "C" fn(*mut c_void) -> i32,
     pub reset_config: unsafe extern "C" fn(*mut c_void) -> i32,
@@ -99,14 +92,7 @@ pub unsafe fn new_object(
             status((s.transient)(&mut outer))?;
         }
         let mut object = null_mut();
-        status((s.construct)(
-            context,
-            class,
-            outer,
-            name,
-            flags & s.script_mask,
-            &mut object,
-        ))?;
+        status((s.construct)(context, class, outer, name, flags & s.script_mask, &mut object))?;
         result.write(object);
         Ok(())
     }
@@ -472,11 +458,7 @@ pub unsafe fn query(
             }
         };
         if matches!(op, Hp2VmObjectQuery::GetStateName) {
-            result.write(if node.is_null() {
-                NAME_NONE
-            } else {
-                (t.name)(node)
-            });
+            result.write(if node.is_null() { NAME_NONE } else { (t.name)(node) });
             return Ok(());
         }
         while !node.is_null() {
@@ -532,22 +514,9 @@ pub unsafe fn execute_new(
         vm_frame::step_argument(frame, (&raw mut flags).cast(), native_table)?;
         let mut class: *mut c_void = null_mut();
         vm_frame::step_argument(frame, (&raw mut class).cast(), native_table)?;
-        let context = ObjectContext {
-            state: StateContext {
-                object,
-                requested_name: NAME_NONE,
-            },
-            stack: frame.cast(),
-        };
-        new_object(
-            (&raw const context).cast_mut().cast(),
-            class,
-            outer,
-            name,
-            flags,
-            result,
-            s,
-        )
+        let context =
+            ObjectContext { state: StateContext { object, requested_name: NAME_NONE }, stack: frame.cast() };
+        new_object((&raw const context).cast_mut().cast(), class, outer, name, flags, result, s)
     }
 }
 

@@ -19,12 +19,7 @@ struct Property {
 }
 impl Property {
     fn scalar(offset: i32) -> Box<Self> {
-        Box::new(Self {
-            offset,
-            dim: 1,
-            size: 4,
-            ..Self::default()
-        })
+        Box::new(Self { offset, dim: 1, size: 4, ..Self::default() })
     }
     fn object(&mut self) -> Object {
         (self as *mut Self).cast()
@@ -237,11 +232,7 @@ unsafe extern "C" fn copy(p: Object, out: Object, source: *mut u8, kind: Hp2VmVa
         }
         let property = &*p.cast::<Property>();
         let size = property.size
-            * if matches!(kind, Hp2VmVariableCopy::VmVariableCopySingle) {
-                1
-            } else {
-                property.dim
-            };
+            * if matches!(kind, Hp2VmVariableCopy::VmVariableCopySingle) { 1 } else { property.dim };
         ptr::copy_nonoverlapping(source, out.cast(), size as usize);
     }
     0
@@ -270,12 +261,7 @@ unsafe extern "C" fn default_address(object: Object, offset: i32, out: *mut *mut
             return status;
         }
         assert_eq!(object, (*f).locals.as_mut_ptr().cast());
-        out.write(
-            (*f).defaults
-                .as_mut_ptr()
-                .cast::<u8>()
-                .offset(offset as isize),
-        );
+        out.write((*f).defaults.as_mut_ptr().cast::<u8>().offset(offset as isize));
     }
     0
 }
@@ -337,26 +323,14 @@ unsafe extern "C" fn scratch_leaf(
     unsafe {
         assert!(size <= 64 && second_size <= 64);
         let s = (*active()).services();
-        scratch(
-            op,
-            &*e,
-            p,
-            structure,
-            first.as_mut_ptr().cast(),
-            second.as_mut_ptr().cast(),
-            out,
-            &s,
-        )
-        .err()
-        .unwrap_or(0)
+        scratch(op, &*e, p, structure, first.as_mut_ptr().cast(), second.as_mut_ptr().cast(), out, &s)
+            .err()
+            .unwrap_or(0)
     }
 }
 unsafe extern "C" fn destroy(p: Object, address: *mut u8) -> i32 {
     unsafe {
-        let status = event(
-            active(),
-            &format!("destroy:{}", (*p.cast::<Property>()).offset),
-        );
+        let status = event(active(), &format!("destroy:{}", (*p.cast::<Property>()).offset));
         if status != 0 {
             return status;
         }
@@ -494,10 +468,7 @@ fn defaults_use_class_storage_and_trace_original_callsite() {
         let mut out = 0;
         f.run(VmVariableDefault, ptr_out(&mut out)).unwrap();
         assert_eq!(out, 51);
-        assert_eq!(
-            f.events,
-            ["resolve:0", "default_address", "trace:-1", "copy"]
-        );
+        assert_eq!(f.events, ["resolve:0", "default_address", "trace:-1", "copy"]);
     }
 }
 #[test]
@@ -585,11 +556,7 @@ fn successful_context_uses_receiver_and_default_failure_keeps_header_advance() {
             f.step(move |f, receiver, out| {
                 assert_eq!(
                     receiver,
-                    if op == VmVariableContext {
-                        (*f).locals.as_mut_ptr().cast()
-                    } else {
-                        (*f).receiver
-                    }
+                    if op == VmVariableContext { (*f).locals.as_mut_ptr().cast() } else { (*f).receiver }
                 );
                 out.cast::<Object>().write(target);
                 0
@@ -650,20 +617,14 @@ fn dynamic_array_negative_does_not_grow_and_positive_growth_uses_saved_array() {
             p.is_array = true;
             p.size = std::mem::size_of::<hp2_abi::engine::generated::TArrayRaw>() as i32;
             p.inner = inner.object();
-            let mut array = Array {
-                count: 1,
-                data: [91; 16],
-            };
+            let mut array = Array { count: 1, data: [91; 16] };
             index_step(&mut f, index);
             variable(&mut f, p.object(), (&raw mut array).cast());
             let mut out = 77;
             f.run(VmVariableDynArrayElement, ptr_out(&mut out)).unwrap();
             assert_eq!(out, if index < 0 { 91 } else { 0 });
             assert_eq!(array.count, if index < 0 { 1 } else { 4 });
-            assert_eq!(
-                f.address,
-                array.data.as_mut_ptr().add(index.max(0) as usize).cast()
-            );
+            assert_eq!(f.address, array.data.as_mut_ptr().add(index.max(0) as usize).cast());
             if index >= 0 {
                 assert!(f.property.is_null());
                 assert!(f.events.iter().any(|e| e == "grow:4:3"));
@@ -680,10 +641,7 @@ fn array_growth_error_preserves_base_and_never_copies() {
         p.is_array = true;
         p.size = std::mem::size_of::<hp2_abi::engine::generated::TArrayRaw>() as i32;
         p.inner = inner.object();
-        let mut array = Array {
-            count: 1,
-            data: [4; 16],
-        };
+        let mut array = Array { count: 1, data: [4; 16] };
         index_step(&mut f, 2);
         let base = (&raw mut array).cast();
         variable(&mut f, p.object(), base);
@@ -700,10 +658,7 @@ fn dynamic_count_requires_both_live_slots_and_self_returns_actual_receiver() {
     unsafe {
         let mut f = Fixture::new();
         let mut p = Property::scalar(0);
-        let mut array = Array {
-            count: 7,
-            data: [0; 16],
-        };
+        let mut array = Array { count: 7, data: [0; 16] };
         variable(&mut f, p.object(), (&raw mut array).cast());
         let mut out = 99;
         f.run(VmVariableDynArrayCount, ptr_out(&mut out)).unwrap();
@@ -886,17 +841,7 @@ fn struct_member_copies_scratch_not_lvalue_and_follows_live_destructor_links() {
         assert_eq!(out, 71);
         assert_eq!(f.address, f.locals.as_mut_ptr().add(1).cast());
         assert_eq!(f.property, member.object());
-        assert_eq!(
-            f.events,
-            [
-                "resolve:0",
-                "outer",
-                "step",
-                "copy",
-                "destroy:0",
-                "destroy:8"
-            ]
-        );
+        assert_eq!(f.events, ["resolve:0", "outer", "step", "copy", "destroy:0", "destroy:8"]);
     }
 }
 #[test]
@@ -952,11 +897,9 @@ fn struct_member_null_result_still_destroys_and_step_error_does_not_publish_prop
 #[test]
 fn struct_comparisons_preserve_native_truth_value_and_never_destroy_scratch() {
     unsafe {
-        for (op, comparison, expected) in [
-            (VmVariableStructCmpEq, 7, 7),
-            (VmVariableStructCmpNe, 7, 0),
-            (VmVariableStructCmpNe, 0, 1),
-        ] {
+        for (op, comparison, expected) in
+            [(VmVariableStructCmpEq, 7, 7), (VmVariableStructCmpNe, 7, 0), (VmVariableStructCmpNe, 0, 1)]
+        {
             let mut f = Fixture::new();
             let mut structure = Property::scalar(0);
             f.table.push(structure.object());

@@ -1,14 +1,19 @@
 //! Rust raw-storage contracts over compiler-probed fields, not live C++ objects.
 //! Native typed construction/virtual dispatch is covered by the SDK consumer.
 use hp2_abi::engine::generated::{
-    UBoolProperty, UByteProperty, UClassProperty, UField, UObject, UObjectProperty, UProperty,
-    UStruct, UStructProperty,
+    UBoolProperty, UByteProperty, UClassProperty, UField, UObject, UObjectProperty, UProperty, UStruct,
+    UStructProperty,
 };
 use hp2_core::native_property_offsets::{
     self as construction, Hp2NativePropertyInteger, Hp2NativePropertyServices, Hp2NativePropertyWire,
     Hp2PropertyConstructionServices,
 };
-use std::{cell::Cell, ffi::c_void, mem::{MaybeUninit, offset_of, size_of}, ptr};
+use std::{
+    cell::Cell,
+    ffi::c_void,
+    mem::{MaybeUninit, offset_of, size_of},
+    ptr,
+};
 
 type Object = *mut c_void;
 
@@ -21,8 +26,12 @@ impl<T> Storage<T> {
         unsafe { storage.as_ptr().cast::<u8>().write_bytes(0xa5, size_of::<T>()) };
         storage
     }
-    fn as_ptr(&mut self) -> *mut T { self.0.cast() }
-    fn bytes(&mut self) -> Vec<u8> { unsafe { bytes(self.as_ptr()) } }
+    fn as_ptr(&mut self) -> *mut T {
+        self.0.cast()
+    }
+    fn bytes(&mut self) -> Vec<u8> {
+        unsafe { bytes(self.as_ptr()) }
+    }
 }
 impl<T> Drop for Storage<T> {
     fn drop(&mut self) {
@@ -52,11 +61,15 @@ fn base_prefixes<T>() {
         assert_eq!(ptr::addr_of!((*p).offset).read_unaligned(), 0);
         assert_eq!(ptr::addr_of!((*p).cpp_property).read_unaligned(), 0);
     }
-    untouched(&before, &storage.bytes(), &[
-        (offset_of!(UProperty, array_dim), 4),
-        (offset_of!(UProperty, offset), 4),
-        (offset_of!(UProperty, cpp_property), 4),
-    ]);
+    untouched(
+        &before,
+        &storage.bytes(),
+        &[
+            (offset_of!(UProperty, array_dim), 4),
+            (offset_of!(UProperty, offset), 4),
+            (offset_of!(UProperty, cpp_property), 4),
+        ],
+    );
 
     // A separate CPP path must leave even Offset/CppProperty uncommitted until
     // the typed Category constructor has completed. Flags precede that leaf.
@@ -68,10 +81,11 @@ fn base_prefixes<T>() {
         assert_eq!(ptr::addr_of!((*p).array_dim).read_unaligned(), 1);
         assert_eq!(ptr::addr_of!((*p).property_flags).read_unaligned(), 0x8040_0020);
     }
-    untouched(&before, &cpp.bytes(), &[
-        (offset_of!(UProperty, array_dim), 4),
-        (offset_of!(UProperty, property_flags), 4),
-    ]);
+    untouched(
+        &before,
+        &cpp.bytes(),
+        &[(offset_of!(UProperty, array_dim), 4), (offset_of!(UProperty, property_flags), 4)],
+    );
 }
 
 #[test]
@@ -108,7 +122,11 @@ fn subtype_initializers_preserve_bases_links_padding_and_alias_inputs() {
         let before = object.bytes();
         construction::initialize_object_data(p, p.cast());
         assert_eq!(ptr::addr_of!((*p).property_class).read_unaligned(), p.cast());
-        untouched(&before, &object.bytes(), &[(offset_of!(UObjectProperty, property_class), size_of::<Object>())]);
+        untouched(
+            &before,
+            &object.bytes(),
+            &[(offset_of!(UObjectProperty, property_class), size_of::<Object>())],
+        );
 
         let mut class = Storage::<UClassProperty>::new();
         let p = class.as_ptr();
@@ -118,7 +136,10 @@ fn subtype_initializers_preserve_bases_links_padding_and_alias_inputs() {
         let before = class.bytes();
         construction::initialize_class_data(p, p.cast());
         assert_eq!(ptr::addr_of!((*p).meta_class).read_unaligned(), p.cast());
-        assert_eq!(ptr::addr_of!((*p.cast::<UObjectProperty>()).property_class).read_unaligned(), object.as_ptr().cast());
+        assert_eq!(
+            ptr::addr_of!((*p.cast::<UObjectProperty>()).property_class).read_unaligned(),
+            object.as_ptr().cast()
+        );
         untouched(&before, &class.bytes(), &[(offset_of!(UClassProperty, meta_class), size_of::<Object>())]);
 
         let mut structure = Storage::<UStructProperty>::new();
@@ -127,7 +148,11 @@ fn subtype_initializers_preserve_bases_links_padding_and_alias_inputs() {
             let before = structure.bytes();
             construction::initialize_struct_data(p, value);
             assert_eq!(ptr::addr_of!((*p).r#struct).read_unaligned(), value);
-            untouched(&before, &structure.bytes(), &[(offset_of!(UStructProperty, r#struct), size_of::<Object>())]);
+            untouched(
+                &before,
+                &structure.bytes(),
+                &[(offset_of!(UStructProperty, r#struct), size_of::<Object>())],
+            );
         }
     }
 }
@@ -184,7 +209,9 @@ struct Host {
 thread_local! { static ACTIVE: Cell<*mut Host> = const { Cell::new(ptr::null_mut()) }; }
 struct Active(*mut Host);
 impl Drop for Active {
-    fn drop(&mut self) { ACTIVE.with(|active| active.set(self.0)); }
+    fn drop(&mut self) {
+        ACTIVE.with(|active| active.set(self.0));
+    }
 }
 const SERVICES: Hp2PropertyConstructionServices = Hp2PropertyConstructionServices {
     add_cpp_property: add,
@@ -200,7 +227,9 @@ unsafe fn set_identity(p: *mut UProperty, owner: Object, name: i32) {
         ptr::addr_of_mut!((*p.cast::<UObject>()).name).write_unaligned(name.to_ne_bytes());
     }
 }
-unsafe extern "C" fn poison_key(_: Object, _: *mut Object, _: *mut i32) -> i32 { 819 }
+unsafe extern "C" fn poison_key(_: Object, _: *mut Object, _: *mut i32) -> i32 {
+    819
+}
 unsafe extern "C" fn add(p: Object) -> i32 {
     let h = ACTIVE.with(Cell::get);
     unsafe {
@@ -262,8 +291,12 @@ unsafe extern "C" fn owner(p: Object, out: *mut Object) -> i32 {
     unsafe { out.write(ptr::addr_of!((*p.cast::<UObject>()).outer).read_unaligned()) };
     0
 }
-unsafe extern "C" fn archive(_: Object, _: Object, _: Hp2NativePropertyWire) -> i32 { 0 }
-unsafe extern "C" fn flags(_: Object, _: u32) -> i32 { 0 }
+unsafe extern "C" fn archive(_: Object, _: Object, _: Hp2NativePropertyWire) -> i32 {
+    0
+}
+unsafe extern "C" fn flags(_: Object, _: u32) -> i32 {
+    0
+}
 unsafe extern "C" fn publish(p: Object, offset: i32, cpp: i32) -> i32 {
     unsafe {
         ptr::addr_of_mut!((*p.cast::<UProperty>()).offset).write_unaligned(offset);
@@ -279,9 +312,11 @@ unsafe fn registered_offset(p: *mut UProperty) -> (i32, i32) {
         let before = bytes(p);
         let services = Hp2NativePropertyServices { integer, owner, archive, set_flags: flags, publish };
         assert_eq!(construction::serialize(p.cast(), ptr::null_mut(), &services), Ok(()));
-        untouched(&before, &bytes(p), &[
-            (offset_of!(UProperty, offset), 4), (offset_of!(UProperty, cpp_property), 4),
-        ]);
+        untouched(
+            &before,
+            &bytes(p),
+            &[(offset_of!(UProperty, offset), 4), (offset_of!(UProperty, cpp_property), 4)],
+        );
         (ptr::addr_of!((*p).offset).read_unaligned(), ptr::addr_of!((*p).cpp_property).read_unaligned())
     }
 }
@@ -296,9 +331,15 @@ fn checked_finish_preserves_prefixes_reentry_original_offsets_and_capacity_order
     let owner = owner_storage.as_ptr();
     let replacement = replacement_storage.as_ptr();
     let mut host = Box::new(Host {
-        events: vec![], replacement: replacement.cast(), mutate: true,
-        add_status: 0, key_status: 0, capacity_status: -93,
-        nested: ptr::null_mut(), nested_result: None, services: SERVICES,
+        events: vec![],
+        replacement: replacement.cast(),
+        mutate: true,
+        add_status: 0,
+        key_status: 0,
+        capacity_status: -93,
+        nested: ptr::null_mut(),
+        nested_result: None,
+        services: SERVICES,
     });
     let _active = Active(ACTIVE.with(|active| active.replace(&mut *host)));
     unsafe {
@@ -317,19 +358,33 @@ fn checked_finish_preserves_prefixes_reentry_original_offsets_and_capacity_order
         assert_eq!(host.events.len(), 2);
         let Event::Add(seen, prefix) = &host.events[0] else { panic!("missing publication leaf") };
         assert_eq!(*seen, p.cast());
-        untouched(&before, prefix, &[
-            (offset_of!(UProperty, offset), 4), (offset_of!(UProperty, cpp_property), 4),
-        ]);
-        assert_eq!(&prefix[offset_of!(UProperty, offset)..offset_of!(UProperty, offset) + 4], &(-37i32).to_ne_bytes());
-        assert_eq!(&prefix[offset_of!(UProperty, cpp_property)..offset_of!(UProperty, cpp_property) + 4], &1i32.to_ne_bytes());
+        untouched(
+            &before,
+            prefix,
+            &[(offset_of!(UProperty, offset), 4), (offset_of!(UProperty, cpp_property), 4)],
+        );
+        assert_eq!(
+            &prefix[offset_of!(UProperty, offset)..offset_of!(UProperty, offset) + 4],
+            &(-37i32).to_ne_bytes()
+        );
+        assert_eq!(
+            &prefix[offset_of!(UProperty, cpp_property)..offset_of!(UProperty, cpp_property) + 4],
+            &1i32.to_ne_bytes()
+        );
         assert_eq!(host.events[1], Event::Key(p.cast(), replacement.cast(), 1011));
         assert_eq!(ptr::addr_of!((*p).offset).read_unaligned(), -777);
         assert_eq!(ptr::addr_of!((*owner).children).read_unaligned(), p.cast());
-        untouched(&before, &property.bytes(), &[
-            (offset_of!(UProperty, offset), 4), (offset_of!(UProperty, cpp_property), 4),
-            (offset_of!(UField, next), size_of::<Object>()),
-            (offset_of!(UObject, outer), size_of::<Object>()), (offset_of!(UObject, name), 4),
-        ]);
+        untouched(
+            &before,
+            &property.bytes(),
+            &[
+                (offset_of!(UProperty, offset), 4),
+                (offset_of!(UProperty, cpp_property), 4),
+                (offset_of!(UField, next), size_of::<Object>()),
+                (offset_of!(UObject, outer), size_of::<Object>()),
+                (offset_of!(UObject, name), 4),
+            ],
+        );
         assert_eq!(registered_offset(p), (-37, 1));
         // A second construction at the same key is append-only/first-match.
         host.mutate = false;
@@ -348,7 +403,9 @@ fn checked_finish_preserves_prefixes_reentry_original_offsets_and_capacity_order
         host.services = SERVICES;
         assert_eq!(construction::finish_cpp_construction(p, -52, host.services), Ok(()));
         assert_eq!(host.nested_result, Some(Ok(())));
-        assert!(matches!(&host.events[..], [Event::Add(a, _), Event::Add(b, _), Event::Key(c, _, 12), Event::Key(d, _, 12)] if *a == p.cast() && *b == n.cast() && *c == n.cast() && *d == p.cast()));
+        assert!(
+            matches!(&host.events[..], [Event::Add(a, _), Event::Add(b, _), Event::Key(c, _, 12), Event::Key(d, _, 12)] if *a == p.cast() && *b == n.cast() && *c == n.cast() && *d == p.cast())
+        );
         assert_eq!(ptr::addr_of!((*owner).children).read_unaligned(), n.cast());
         assert_eq!(ptr::addr_of!((*n.cast::<UField>()).next).read_unaligned(), p.cast());
         assert_eq!(registered_offset(p), (-91, 1));
@@ -369,11 +426,17 @@ fn checked_finish_preserves_prefixes_reentry_original_offsets_and_capacity_order
             assert_eq!(ptr::addr_of!((*p).cpp_property).read_unaligned(), 1);
             assert_eq!(ptr::addr_of!((*owner).children).read_unaligned(), p.cast());
             assert_eq!(host.events.len(), if add_status != 0 { 1 } else { 2 });
-            untouched(&before, &property.bytes(), &[
-                (offset_of!(UProperty, offset), 4), (offset_of!(UProperty, cpp_property), 4),
-                (offset_of!(UField, next), size_of::<Object>()),
-                (offset_of!(UObject, outer), size_of::<Object>()), (offset_of!(UObject, name), 4),
-            ]);
+            untouched(
+                &before,
+                &property.bytes(),
+                &[
+                    (offset_of!(UProperty, offset), 4),
+                    (offset_of!(UProperty, cpp_property), 4),
+                    (offset_of!(UField, next), size_of::<Object>()),
+                    (offset_of!(UObject, outer), size_of::<Object>()),
+                    (offset_of!(UObject, name), 4),
+                ],
+            );
             assert_eq!(registered_offset(p), (0, 0));
         }
 
@@ -399,8 +462,12 @@ fn checked_finish_preserves_prefixes_reentry_original_offsets_and_capacity_order
             assert_eq!(construction::finish_cpp_construction(p, -107, SERVICES), expected);
             assert_eq!(host.events.len(), count);
             assert!(matches!(host.events.first(), Some(Event::Add(_, _))));
-            if count >= 2 { assert_eq!(host.events[1], Event::Key(p.cast(), owner.cast(), name)); }
-            if count == 3 { assert_eq!(host.events[2], Event::Capacity); }
+            if count >= 2 {
+                assert_eq!(host.events[1], Event::Key(p.cast(), owner.cast(), name));
+            }
+            if count == 3 {
+                assert_eq!(host.events[2], Event::Capacity);
+            }
             assert_eq!(ptr::addr_of!((*owner).children).read_unaligned(), p.cast());
             assert_eq!(ptr::addr_of!((*p).offset).read_unaligned(), -107);
             assert_eq!(ptr::addr_of!((*p).cpp_property).read_unaligned(), 1);

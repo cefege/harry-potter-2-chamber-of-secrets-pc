@@ -30,7 +30,9 @@ fn capture(access: CoreAccess<'_>, category: i32, units: &[u32]) -> RuntimeResul
         if count == RESET_AT.get() {
             // SAFETY: the whole fixture is serialized; this is the public legacy reset,
             // invoked synchronously while the real script entries remain active.
-            unsafe { hp2_core::vm_guard::reset(1); }
+            unsafe {
+                hp2_core::vm_guard::reset(1);
+            }
         }
         if count > LIMIT + 2 {
             return Err(RuntimeError::new("recursion test escape"));
@@ -38,7 +40,9 @@ fn capture(access: CoreAccess<'_>, category: i32, units: &[u32]) -> RuntimeResul
         if count < REQUESTED.get() {
             let mut value = 7_i32;
             // SAFETY: receiver, saved function and parameter slot remain live through reentry.
-            let result = unsafe { access.execute_event(RECEIVER.get(), TARGET.get(), (&raw mut value).cast(), ptr::null_mut()) };
+            let result = unsafe {
+                access.execute_event(RECEIVER.get(), TARGET.get(), (&raw mut value).cast(), ptr::null_mut())
+            };
             VALUES.with(|values| values.borrow_mut().push(value));
             result?;
         }
@@ -48,15 +52,21 @@ fn capture(access: CoreAccess<'_>, category: i32, units: &[u32]) -> RuntimeResul
         let count = CRITICALS.get() + 1;
         CRITICALS.set(count);
         // Bound even a broken recursively logging implementation without overflowing the test stack.
-        if count > 3 { return Err(RuntimeError::new("critical callback storm")); }
+        if count > 3 {
+            return Err(RuntimeError::new("critical callback storm"));
+        }
         if RESET_AT.get() == LIMIT + 1 {
             // SAFETY: resetting legacy diagnostics cannot discard outstanding live entries.
-            unsafe { hp2_core::vm_guard::reset(1); }
+            unsafe {
+                hp2_core::vm_guard::reset(1);
+            }
         }
         if REENTER_CRITICAL.get() {
             let mut value = 7_i32;
             // SAFETY: this synchronous diagnostic reentry uses separate parameter storage.
-            let result = unsafe { access.execute_event(RECEIVER.get(), TARGET.get(), (&raw mut value).cast(), ptr::null_mut()) };
+            let result = unsafe {
+                access.execute_event(RECEIVER.get(), TARGET.get(), (&raw mut value).cast(), ptr::null_mut())
+            };
             let detail = match result {
                 Ok(()) => "unexpected success".to_owned(),
                 Err(error) => error.to_string(),
@@ -64,22 +74,48 @@ fn capture(access: CoreAccess<'_>, category: i32, units: &[u32]) -> RuntimeResul
             REENTRY.with(|reentry| *reentry.borrow_mut() = Some((detail, value)));
             OUTPUT.with(|output| output.borrow_mut().push("reentry-returned"));
         }
-        if FAIL_CRITICAL.get() { return Err(RuntimeError::new("critical output failure")); }
+        if FAIL_CRITICAL.get() {
+            return Err(RuntimeError::new("critical output failure"));
+        }
     }
     Ok(())
 }
 
 fn logging_owner(root: &Path) -> CoreOwner {
     // SAFETY: fixture bytecode and reflected records are built by Core's saver below.
-    let owner = unsafe { CoreOwner::new_for_script_fixtures(CoreOptions {
-        content_profile: None,
-        data_root: root.to_owned(), system_ini: root.join("System/System.ini"),
-        user_ini: root.join("System/User.ini"), command_line: Vec::new(), output: capture, log_file: None,
-    }, &[], None) }.unwrap();
+    let owner = unsafe {
+        CoreOwner::new_for_script_fixtures(
+            CoreOptions {
+                content_profile: None,
+                data_root: root.to_owned(),
+                system_ini: root.join("System/System.ini"),
+                user_ini: root.join("System/User.ini"),
+                command_line: Vec::new(),
+                output: capture,
+                log_file: None,
+            },
+            &[],
+            None,
+        )
+    }
+    .unwrap();
     let access = owner.access();
-    access.set_process_mode(CoreProcessMode { is_client: true, is_scriptable: true, ..CoreProcessMode::default() });
+    access.set_process_mode(CoreProcessMode {
+        is_client: true,
+        is_scriptable: true,
+        ..CoreProcessMode::default()
+    });
     // SAFETY: load Core's canonical metadata before constructing or loading the fixture.
-    unsafe { access.static_load_class(access.native_class("Commandlet").unwrap(), ptr::null_mut(), &text("Core.SimpleCommandlet"), 1).unwrap(); }
+    unsafe {
+        access
+            .static_load_class(
+                access.native_class("Commandlet").unwrap(),
+                ptr::null_mut(),
+                &text("Core.SimpleCommandlet"),
+                1,
+            )
+            .unwrap();
+    }
     owner
 }
 
@@ -88,26 +124,64 @@ fn save(root: &Path) -> [u8; 32] {
     let access = owner.access();
     // SAFETY: the source metadata and borrowed bytecode stay live through package save.
     let digest = unsafe {
-        let logger = access.static_load_object(access.native_class("Function").unwrap(), ptr::null_mut(),
-            &text("Core.Object.Log"), 1).unwrap().cast::<UFunction>();
+        let logger = access
+            .static_load_object(
+                access.native_class("Function").unwrap(),
+                ptr::null_mut(),
+                &text("Core.Object.Log"),
+                1,
+            )
+            .unwrap()
+            .cast::<UFunction>();
         assert!(!logger.is_null());
-        let package = access.construct_object(access.native_class("Package").unwrap(), ptr::null_mut(),
-            access.intern_str("RecursionSafetyFixture", FindName::Add).unwrap(), 4, ptr::null_mut()).unwrap();
-        let suite = access.construct_object(access.native_class("State").unwrap(), package,
-            access.intern_str("Suite", FindName::Add).unwrap(), 4, ptr::null_mut()).unwrap().cast::<UStruct>();
-        let function = access.construct_object(access.native_class("Function").unwrap(), suite.cast(),
-            access.intern_str("Work", FindName::Add).unwrap(), 4, ptr::null_mut()).unwrap().cast::<UFunction>();
+        let package = access
+            .construct_object(
+                access.native_class("Package").unwrap(),
+                ptr::null_mut(),
+                access.intern_str("RecursionSafetyFixture", FindName::Add).unwrap(),
+                4,
+                ptr::null_mut(),
+            )
+            .unwrap();
+        let suite = access
+            .construct_object(
+                access.native_class("State").unwrap(),
+                package,
+                access.intern_str("Suite", FindName::Add).unwrap(),
+                4,
+                ptr::null_mut(),
+            )
+            .unwrap()
+            .cast::<UStruct>();
+        let function = access
+            .construct_object(
+                access.native_class("Function").unwrap(),
+                suite.cast(),
+                access.intern_str("Work", FindName::Add).unwrap(),
+                4,
+                ptr::null_mut(),
+            )
+            .unwrap()
+            .cast::<UFunction>();
         let value = int_out_parameter(access, function, "Value", 0, ptr::null_mut());
-        (*suite).properties_align = 4; (*suite).children = function.cast();
+        (*suite).properties_align = 4;
+        (*suite).children = function.cast();
         (*function.cast::<UStruct>()).children = value.cast();
-        (*function.cast::<UStruct>()).properties_size = 4; (*function.cast::<UStruct>()).properties_align = 4;
-        (*function).function_flags = 2; (*function).num_parms = 1; (*function).parms_size = 4;
+        (*function.cast::<UStruct>()).properties_size = 4;
+        (*function.cast::<UStruct>()).properties_align = 4;
+        (*function).function_flags = 2;
+        (*function).num_parms = 1;
+        (*function).parms_size = 4;
         (*function).return_value_offset = u16::MAX;
         let mut code = vec![generated::EX_Let as u8, generated::EX_LocalVariable as u8];
         code.extend((*value.cast::<UObject>()).index.to_le_bytes());
-        code.push(generated::EX_IntConst as u8); code.extend(42_i32.to_le_bytes());
-        code.push(generated::EX_FinalFunction as u8); code.extend((*logger.cast::<UObject>()).index.to_le_bytes());
-        code.push(generated::EX_StringConst as u8); code.extend(BODY_MESSAGE.bytes()); code.push(0);
+        code.push(generated::EX_IntConst as u8);
+        code.extend(42_i32.to_le_bytes());
+        code.push(generated::EX_FinalFunction as u8);
+        code.extend((*logger.cast::<UObject>()).index.to_le_bytes());
+        code.push(generated::EX_StringConst as u8);
+        code.extend(BODY_MESSAGE.bytes());
+        code.push(0);
         code.push(generated::EX_EndFunctionParms as u8);
         code.extend([hp2_core::expression_archive::token::RETURN, generated::EX_Nothing as u8]);
         let digest = hash(&code);
@@ -115,9 +189,15 @@ fn save(root: &Path) -> [u8; 32] {
         let mut scripts = Scripts(vec![(function, code)]);
         let bytes = &mut scripts.0[0].1;
         (*function.cast::<UStruct>()).script = TArrayRaw {
-            data: bytes.as_mut_ptr().cast(), num: bytes.len().try_into().unwrap(), max: bytes.len().try_into().unwrap(),
+            data: bytes.as_mut_ptr().cast(),
+            num: bytes.len().try_into().unwrap(),
+            max: bytes.len().try_into().unwrap(),
         };
-        assert!(access.save_package(package, suite.cast(), 4, &root.join("System/RecursionSafetyFixture.u"), None).unwrap());
+        assert!(
+            access
+                .save_package(package, suite.cast(), 4, &root.join("System/RecursionSafetyFixture.u"), None)
+                .unwrap()
+        );
         drop(scripts);
         digest
     };
@@ -125,7 +205,12 @@ fn save(root: &Path) -> [u8; 32] {
     digest
 }
 
-unsafe fn body(access: CoreAccess<'_>, _: *mut UObject, _: *mut UFunction, call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+unsafe fn body(
+    access: CoreAccess<'_>,
+    _: *mut UObject,
+    _: *mut UFunction,
+    call: &mut NativeCall<'_>,
+) -> RuntimeResult<()> {
     call.set_int(CallValue::Argument(0), 0, 42)?;
     let category = access.intern_str("ScriptLog", FindName::Find)?;
     let units = text(BODY_MESSAGE);
@@ -133,8 +218,12 @@ unsafe fn body(access: CoreAccess<'_>, _: *mut UObject, _: *mut UFunction, call:
 }
 
 fn clear_case(requested: usize, reset_at: usize, reenter: bool, fail: bool) {
-    REQUESTED.set(requested); RESET_AT.set(reset_at); REENTER_CRITICAL.set(reenter); FAIL_CRITICAL.set(fail);
-    BODIES.set(0); CRITICALS.set(0);
+    REQUESTED.set(requested);
+    RESET_AT.set(reset_at);
+    REENTER_CRITICAL.set(reenter);
+    FAIL_CRITICAL.set(fail);
+    BODIES.set(0);
+    CRITICALS.set(0);
     REENTRY.with(|value| *value.borrow_mut() = None);
     VALUES.with(|values| values.borrow_mut().clear());
     OUTPUT.with(|output| output.borrow_mut().clear());

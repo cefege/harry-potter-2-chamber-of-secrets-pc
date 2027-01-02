@@ -22,11 +22,7 @@ pub fn system_path<'p>(access: CoreAccess<'_>, path: &'p Path) -> Cow<'p, Path> 
 
 /// The native platform's package-excluded dynamic-library suffix, including NUL.
 pub fn dll_extension() -> &'static [u32] {
-    if cfg!(target_os = "macos") {
-        crate::lit!(".dylib")
-    } else {
-        crate::lit!(".so")
-    }
+    if cfg!(target_os = "macos") { crate::lit!(".dylib") } else { crate::lit!(".so") }
 }
 
 struct Context<'a> {
@@ -58,8 +54,7 @@ pub(crate) fn find_package_path(
     if !found {
         return Ok(None);
     }
-    path.map(Some)
-        .ok_or_else(|| RuntimeError::new("Package lookup found no resolved filesystem path"))
+    path.map(Some).ok_or_else(|| RuntimeError::new("Package lookup found no resolved filesystem path"))
 }
 
 fn find_package_file_impl(
@@ -114,8 +109,7 @@ fn find_package_file_impl(
         const HEX: &[u8; 16] = b"0123456789ABCDEF";
         for (word, value) in guid.iter().enumerate() {
             for digit in 0..8 {
-                context.guid[word * 8 + digit] =
-                    u32::from(HEX[((value >> ((7 - digit) * 4)) & 15) as usize]);
+                context.guid[word * 8 + digit] = u32::from(HEX[((value >> ((7 - digit) * 4)) & 15) as usize]);
             }
         }
     }
@@ -132,8 +126,7 @@ fn find_package_file_impl(
     match result {
         Ok(found) => Ok((found, context.resolved_path)),
         Err(status) => Err(context.failure.take().unwrap_or_else(|| {
-            RuntimeError::new("Canonical package file lookup failed")
-                .with_context(&status.to_string())
+            RuntimeError::new("Canonical package file lookup failed").with_context(&status.to_string())
         })),
     }
 }
@@ -160,12 +153,7 @@ fn status(raw: *mut c_void, result: RuntimeResult<()>) -> i32 {
     }
 }
 
-unsafe extern "C" fn string(
-    raw: *mut c_void,
-    kind: i32,
-    index: i32,
-    out: *mut *const c_void,
-) -> i32 {
+unsafe extern "C" fn string(raw: *mut c_void, kind: i32, index: i32, out: *mut *const c_void) -> i32 {
     let context = unsafe { context(raw) };
     let system = context.system;
     let value = match kind {
@@ -174,10 +162,7 @@ unsafe extern "C" fn string(
         2 => {
             let paths = unsafe { ptr::read_unaligned(ptr::addr_of!((*system).paths)) };
             if index < 0 || index >= paths.num {
-                return status(
-                    raw,
-                    Err(RuntimeError::new("Core.System.Paths index is out of range")),
-                );
+                return status(raw, Err(RuntimeError::new("Core.System.Paths index is out of range")));
             }
             unsafe { native_text::fstring_text(paths.data.cast::<TArrayRaw>().add(index as usize)) }
         }
@@ -187,10 +172,7 @@ unsafe extern "C" fn string(
         6 => dll_extension().as_ptr(),
         7 => crate::lit!("/").as_ptr(),
         _ => {
-            return status(
-                raw,
-                Err(RuntimeError::new("Invalid package file string operation")),
-            );
+            return status(raw, Err(RuntimeError::new("Invalid package file string operation")));
         }
     };
     unsafe {
@@ -281,20 +263,14 @@ unsafe extern "C" fn touch(raw: *mut c_void, path: *const c_void) -> i32 {
     status(raw, result)
 }
 
-unsafe extern "C" fn diagnostic(
-    raw: *mut c_void,
-    input: *const c_void,
-    output: *const c_void,
-) -> i32 {
+unsafe extern "C" fn diagnostic(raw: *mut c_void, input: *const c_void, output: *const c_void) -> i32 {
     let access = unsafe { context(raw) }.access;
     let result = (|| {
         let input = native_path::from_utf32(unsafe { units(input) })?;
         let output = native_path::from_utf32(unsafe { units(output) })?;
         let category = access.intern_str("Log", FindName::Add)?;
-        let message: Vec<u32> = format!("Case-insensitive search: {input} -> {output}")
-            .chars()
-            .map(u32::from)
-            .collect();
+        let message: Vec<u32> =
+            format!("Case-insensitive search: {input} -> {output}").chars().map(u32::from).collect();
         access.emit_log(category, &message)
     })();
     status(raw, result)
@@ -305,12 +281,11 @@ unsafe extern "C" fn too_long(raw: *mut c_void, path: *const c_void, capacity: i
     let result = (|| {
         let path = native_path::from_utf32(unsafe { units(path) })?;
         let category = access.intern_str("Warning", FindName::Add)?;
-        let message: Vec<u32> = format!(
-            "appFindPackageFile: found {path}, which needs more than {capacity} characters"
-        )
-        .chars()
-        .map(u32::from)
-        .collect();
+        let message: Vec<u32> =
+            format!("appFindPackageFile: found {path}, which needs more than {capacity} characters")
+                .chars()
+                .map(u32::from)
+                .collect();
         access.emit_log(category, &message)
     })();
     status(raw, result)
@@ -344,20 +319,14 @@ mod tests {
         fs::write(root.join("System/Default.ini"),
             "[Core.System]\nPaths=../Textures/*.utx\nPaths=../Maps/*.unr\nCachePath=../Cache\nCacheExt=.uxx\n").unwrap();
         fs::write(root.join("System/DefUser.ini"), "").unwrap();
-        fs::write(
-            root.join("Textures/NativeProbe.utx"),
-            b"actual asset candidate",
-        )
-        .unwrap();
+        fs::write(root.join("Textures/NativeProbe.utx"), b"actual asset candidate").unwrap();
         fs::write(root.join("Maps/NativeProbe.unr"), b"later map candidate").unwrap();
         // Exercise the public relative-data-root entry, without changing global CWD.
         let current_dir = std::env::current_dir().unwrap();
         let (relative_root, suffix) = current_dir
             .ancestors()
             .enumerate()
-            .find_map(|(levels, ancestor)| {
-                root.strip_prefix(ancestor).ok().map(|suffix| (levels, suffix))
-            })
+            .find_map(|(levels, ancestor)| root.strip_prefix(ancestor).ok().map(|suffix| (levels, suffix)))
             .expect("working directory and isolated artifacts must share a filesystem root");
         let mut relative_root: PathBuf = std::iter::repeat_n("..", relative_root).collect();
         relative_root.push(suffix);
@@ -380,52 +349,26 @@ mod tests {
             access.config_section_units(crate::lit!("Core.System"), None)
         );
         let path = native_path::path_from_units(&filename).unwrap();
-        assert_eq!(
-            fs::read(system_path(access, &path)).unwrap(),
-            b"actual asset candidate"
-        );
-        assert!(
-            find_package_file(access, crate::lit!("NativeProbe.unr"), None, &mut filename).unwrap()
-        );
+        assert_eq!(fs::read(system_path(access, &path)).unwrap(), b"actual asset candidate");
+        assert!(find_package_file(access, crate::lit!("NativeProbe.unr"), None, &mut filename).unwrap());
         let path = native_path::path_from_units(&filename).unwrap();
-        assert_eq!(
-            fs::read(system_path(access, &path)).unwrap(),
-            b"later map candidate"
-        );
-        let recovered = find_package_path(access, crate::lit!("nAtIvEpRoBe.uNr"))
-            .unwrap()
-            .unwrap();
+        assert_eq!(fs::read(system_path(access, &path)).unwrap(), b"later map candidate");
+        let recovered = find_package_path(access, crate::lit!("nAtIvEpRoBe.uNr")).unwrap().unwrap();
         assert_eq!(fs::read(recovered).unwrap(), b"later map candidate");
 
-        fs::write(
-            root.join("Textures/NativeLocale.frt_utx"),
-            b"localized package",
-        )
-        .unwrap();
-        fs::write(
-            root.join("Textures/NativeLocale.utx"),
-            b"international package",
-        )
-        .unwrap();
+        fs::write(root.join("Textures/NativeLocale.frt_utx"), b"localized package").unwrap();
+        fs::write(root.join("Textures/NativeLocale.utx"), b"international package").unwrap();
         access.set_language(crate::lit!("frt")).unwrap();
-        let localized = find_package_path(access, crate::lit!("NativeLocale"))
-            .unwrap()
-            .unwrap();
+        let localized = find_package_path(access, crate::lit!("NativeLocale")).unwrap().unwrap();
         assert_eq!(fs::read(localized).unwrap(), b"localized package");
         access.set_language(crate::lit!("int")).unwrap();
-        let international = find_package_path(access, crate::lit!("NativeLocale"))
-            .unwrap()
-            .unwrap();
+        let international = find_package_path(access, crate::lit!("NativeLocale")).unwrap().unwrap();
         assert_eq!(fs::read(international).unwrap(), b"international package");
 
         // A real filesystem hit beyond native's 256-TCHAR output is rejected,
         // not truncated into a different package filename.
         let long_name = "x".repeat(242);
-        fs::write(
-            root.join("Textures").join(format!("{long_name}.utx")),
-            b"long asset",
-        )
-        .unwrap();
+        fs::write(root.join("Textures").join(format!("{long_name}.utx")), b"long asset").unwrap();
         let long_name: Vec<u32> = long_name.chars().map(u32::from).collect();
         filename.fill(0x7e);
         assert!(!find_package_file(access, &long_name, None, &mut filename).unwrap());
@@ -435,43 +378,20 @@ mod tests {
         let system = access.system().unwrap();
         let paths = unsafe { ptr::read_unaligned(ptr::addr_of!((*system).paths)) };
         unsafe {
-            access
-                .assign_fstring(paths.data.cast(), crate::lit!("../Maps/*.unr"))
-                .unwrap();
+            access.assign_fstring(paths.data.cast(), crate::lit!("../Maps/*.unr")).unwrap();
         }
-        assert!(
-            find_package_file(access, crate::lit!("NativeProbe"), None, &mut filename).unwrap()
-        );
+        assert!(find_package_file(access, crate::lit!("NativeProbe"), None, &mut filename).unwrap());
         let path = native_path::path_from_units(&filename).unwrap();
-        assert_eq!(
-            fs::read(system_path(access, &path)).unwrap(),
-            b"later map candidate"
-        );
+        assert_eq!(fs::read(system_path(access, &path)).unwrap(), b"later map candidate");
 
         let cache = root.join("Cache/0123456789ABCDEF0000000000000001.uxx");
         fs::write(&cache, b"cache bytes must survive append-open touch").unwrap();
         let guid = [0x01234567, 0x89abcdef, 0, 1];
-        assert!(
-            find_package_file(
-                access,
-                crate::lit!("CachedOnly"),
-                Some(&guid),
-                &mut filename
-            )
-            .unwrap()
-        );
+        assert!(find_package_file(access, crate::lit!("CachedOnly"), Some(&guid), &mut filename).unwrap());
         let path = native_path::path_from_units(&filename).unwrap();
-        assert_eq!(
-            fs::canonicalize(system_path(access, &path)).unwrap(),
-            fs::canonicalize(&cache).unwrap()
-        );
-        assert_eq!(
-            fs::read(cache).unwrap(),
-            b"cache bytes must survive append-open touch"
-        );
-        assert!(
-            !find_package_file(access, crate::lit!("CachedOnly"), None, &mut filename).unwrap()
-        );
+        assert_eq!(fs::canonicalize(system_path(access, &path)).unwrap(), fs::canonicalize(&cache).unwrap());
+        assert_eq!(fs::read(cache).unwrap(), b"cache bytes must survive append-open touch");
+        assert!(!find_package_file(access, crate::lit!("CachedOnly"), None, &mut filename).unwrap());
         owner.shutdown().unwrap();
     }
 }

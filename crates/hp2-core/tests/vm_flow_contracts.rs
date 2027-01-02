@@ -65,16 +65,7 @@ impl Frame {
         let p = self as *mut Self;
         let previous = ACTIVE.with(|a| a.replace(p));
         let answer = unsafe {
-            execute(
-                op,
-                p.cast(),
-                p.cast(),
-                &raw mut (*p).code,
-                result,
-                first,
-                second,
-                &services(),
-            )
+            execute(op, p.cast(), p.cast(), &raw mut (*p).code, result, first, second, &services())
         };
         ACTIVE.with(|a| a.set(previous));
         answer
@@ -123,18 +114,9 @@ unsafe extern "C" fn step(frame: Object, result: Object) -> i32 {
             4 => VmFlowEndFunctionParms,
             _ => return 91,
         };
-        execute(
-            op,
-            frame,
-            frame,
-            &raw mut (*f).code,
-            result,
-            ptr::null_mut(),
-            ptr::null_mut(),
-            &services(),
-        )
-        .err()
-        .unwrap_or(0)
+        execute(op, frame, frame, &raw mut (*f).code, result, ptr::null_mut(), ptr::null_mut(), &services())
+            .err()
+            .unwrap_or(0)
     }
 }
 unsafe extern "C" fn script_base(frame: Object, out: *mut *mut u8) -> i32 {
@@ -142,11 +124,7 @@ unsafe extern "C" fn script_base(frame: Object, out: *mut *mut u8) -> i32 {
         let f = frame.cast::<Frame>();
         let status = event("base", vec![]);
         if status == 0 {
-            out.write(if (*f).no_node {
-                ptr::null_mut()
-            } else {
-                (*f).script.as_mut_ptr()
-            });
+            out.write(if (*f).no_node { ptr::null_mut() } else { (*f).script.as_mut_ptr() });
         }
         status
     }
@@ -155,12 +133,7 @@ unsafe extern "C" fn script_at(frame: Object, offset: u32, out: *mut *mut u8) ->
     unsafe {
         let status = event("jump", vec![offset as i32]);
         if status == 0 {
-            out.write(
-                (*frame.cast::<Frame>())
-                    .script
-                    .as_mut_ptr()
-                    .add(offset as usize),
-            );
+            out.write((*frame.cast::<Frame>()).script.as_mut_ptr().add(offset as usize));
         }
         status
     }
@@ -171,14 +144,7 @@ unsafe extern "C" fn bad_case() -> i32 {
     }
     92
 }
-unsafe extern "C" fn branch(
-    _: Object,
-    _: Object,
-    opcode: i32,
-    target: i32,
-    next: i32,
-    value: i32,
-) -> i32 {
+unsafe extern "C" fn branch(_: Object, _: Object, opcode: i32, target: i32, next: i32, value: i32) -> i32 {
     unsafe {
         let status = event("branch", vec![opcode, target, next, value]);
         let f = active();
@@ -234,8 +200,7 @@ unsafe extern "C" fn strings_equal(a: Object, b: Object, out: *mut i32) -> i32 {
         }
         let a = a.cast::<Text>().read();
         let b = b.cast::<Text>().read();
-        let equal =
-            a.len == b.len && (0..a.len).all(|i| a.data.add(i).read() == b.data.add(i).read());
+        let equal = a.len == b.len && (0..a.len).all(|i| a.data.add(i).read() == b.data.add(i).read());
         out.write(i32::from(equal));
         0
     }
@@ -244,10 +209,7 @@ unsafe extern "C" fn destroy_string(text: Object) -> i32 {
     unsafe {
         let status = event("destroy", vec![text.cast::<Text>().read().len as i32]);
         if status == 0 {
-            text.cast::<Text>().write(Text {
-                data: ptr::null(),
-                len: 0,
-            });
+            text.cast::<Text>().write(Text { data: ptr::null(), len: 0 });
         }
         status
     }
@@ -259,9 +221,7 @@ unsafe extern "C" fn is_return(text: Object, out: *mut i32) -> i32 {
             return status;
         }
         let text = text.cast::<Text>().read();
-        out.write(i32::from(
-            text.len == 6 && (0..6).all(|i| text.data.add(i).read() == b"RETURN"[i]),
-        ));
+        out.write(i32::from(text.len == 6 && (0..6).all(|i| text.data.add(i).read() == b"RETURN"[i])));
         0
     }
 }
@@ -269,22 +229,9 @@ unsafe extern "C" fn trace_return(_: Object, line: i32) -> i32 {
     unsafe { event("return", vec![line]) }
 }
 unsafe extern "C" fn debugger() -> Object {
-    unsafe {
-        if (*active()).debugger_live {
-            active().cast()
-        } else {
-            ptr::null_mut()
-        }
-    }
+    unsafe { if (*active()).debugger_live { active().cast() } else { ptr::null_mut() } }
 }
-unsafe extern "C" fn debug_info(
-    _: Object,
-    _: Object,
-    _: Object,
-    _: Object,
-    line: i32,
-    input: i32,
-) -> i32 {
+unsafe extern "C" fn debug_info(_: Object, _: Object, _: Object, _: Object, line: i32, input: i32) -> i32 {
     unsafe { event("debugger", vec![line, input]) }
 }
 unsafe extern "C" fn runaway_suppressed(out: *mut i32) -> i32 {
@@ -325,19 +272,8 @@ fn services() -> Hp2VmFlowServices {
 unsafe fn no_result(f: &mut Frame, op: Hp2VmFlowOp) -> Result<(), i32> {
     unsafe { f.run(op, ptr::null_mut(), ptr::null_mut(), ptr::null_mut()) }
 }
-unsafe fn switch(
-    f: &mut Frame,
-    first: &mut [u64; 128],
-    second: &mut [u64; 128],
-) -> Result<(), i32> {
-    unsafe {
-        f.run(
-            VmFlowSwitch,
-            ptr::null_mut(),
-            first.as_mut_ptr().cast(),
-            second.as_mut_ptr().cast(),
-        )
-    }
+unsafe fn switch(f: &mut Frame, first: &mut [u64; 128], second: &mut [u64; 128]) -> Result<(), i32> {
+    unsafe { f.run(VmFlowSwitch, ptr::null_mut(), first.as_mut_ptr().cast(), second.as_mut_ptr().cast()) }
 }
 fn debug_bytes(text: &[u8]) -> Vec<u8> {
     [
@@ -354,42 +290,16 @@ fn debug_bytes(text: &[u8]) -> Vec<u8> {
 fn scalar_constants_keep_exact_width_and_unaligned_bits() {
     unsafe {
         for (op, bytes, expected, width) in [
-            (
-                VmFlowIntConst,
-                vec![0xff, 0xff, 0xff, 0x80],
-                vec![0xff, 0xff, 0xff, 0x80],
-                4,
-            ),
-            (
-                VmFlowFloatConst,
-                0x7fc12345u32.to_ne_bytes().to_vec(),
-                0x7fc12345u32.to_ne_bytes().to_vec(),
-                4,
-            ),
-            (
-                VmFlowNameConst,
-                i32::MAX.to_ne_bytes().to_vec(),
-                i32::MAX.to_ne_bytes().to_vec(),
-                4,
-            ),
+            (VmFlowIntConst, vec![0xff, 0xff, 0xff, 0x80], vec![0xff, 0xff, 0xff, 0x80], 4),
+            (VmFlowFloatConst, 0x7fc12345u32.to_ne_bytes().to_vec(), 0x7fc12345u32.to_ne_bytes().to_vec(), 4),
+            (VmFlowNameConst, i32::MAX.to_ne_bytes().to_vec(), i32::MAX.to_ne_bytes().to_vec(), 4),
             (VmFlowByteConst, vec![255], vec![255], 1),
-            (
-                VmFlowIntConstByte,
-                vec![255],
-                255i32.to_ne_bytes().to_vec(),
-                1,
-            ),
+            (VmFlowIntConstByte, vec![255], 255i32.to_ne_bytes().to_vec(), 1),
         ] {
             let mut f = Frame::new(&[vec![0x5a], bytes].concat());
             f.code = f.code.add(1);
             let mut out = [0xa5u8; 12];
-            f.run(
-                op,
-                out.as_mut_ptr().add(1).cast(),
-                ptr::null_mut(),
-                ptr::null_mut(),
-            )
-            .unwrap();
+            f.run(op, out.as_mut_ptr().add(1).cast(), ptr::null_mut(), ptr::null_mut()).unwrap();
             assert_eq!(&out[1..1 + expected.len()], expected);
             assert_eq!(out[0], 0xa5);
             assert!(out[1 + expected.len()..].iter().all(|&b| b == 0xa5));
@@ -400,21 +310,10 @@ fn scalar_constants_keep_exact_width_and_unaligned_bits() {
 #[test]
 fn implicit_constants_do_not_consume_code_or_overwrite_adjacent_storage() {
     unsafe {
-        for (op, value) in [
-            (VmFlowIntZero, 0u32),
-            (VmFlowFalse, 0),
-            (VmFlowIntOne, 1),
-            (VmFlowTrue, 1),
-        ] {
+        for (op, value) in [(VmFlowIntZero, 0u32), (VmFlowFalse, 0), (VmFlowIntOne, 1), (VmFlowTrue, 1)] {
             let mut f = Frame::new(&[255]);
             let mut out = [0xa5u8; 12];
-            f.run(
-                op,
-                out.as_mut_ptr().add(1).cast(),
-                ptr::null_mut(),
-                ptr::null_mut(),
-            )
-            .unwrap();
+            f.run(op, out.as_mut_ptr().add(1).cast(), ptr::null_mut(), ptr::null_mut()).unwrap();
             assert_eq!(&out[1..5], value.to_ne_bytes());
             assert_eq!(out[0], 0xa5);
             assert_eq!(out[5], 0xa5);
@@ -422,13 +321,7 @@ fn implicit_constants_do_not_consume_code_or_overwrite_adjacent_storage() {
         }
         let mut f = Frame::new(&[255]);
         let mut out = [0xa5u8; 32];
-        f.run(
-            VmFlowNoObject,
-            out.as_mut_ptr().add(1).cast(),
-            ptr::null_mut(),
-            ptr::null_mut(),
-        )
-        .unwrap();
+        f.run(VmFlowNoObject, out.as_mut_ptr().add(1).cast(), ptr::null_mut(), ptr::null_mut()).unwrap();
         assert!(out[1..1 + size_of::<Object>()].iter().all(|&b| b == 0));
         assert_eq!(out[1 + size_of::<Object>()], 0xa5);
         assert_eq!(f.position(), 0);
@@ -439,13 +332,7 @@ fn scalar_publication_may_alias_operand_bytes() {
     unsafe {
         let mut f = Frame::new(&[0xff, 0xaa, 0xbb, 0xcc, 0xdd]);
         let result = f.code;
-        f.run(
-            VmFlowIntConstByte,
-            result.cast(),
-            ptr::null_mut(),
-            ptr::null_mut(),
-        )
-        .unwrap();
+        f.run(VmFlowIntConstByte, result.cast(), ptr::null_mut(), ptr::null_mut()).unwrap();
         assert_eq!(&f.script[..4], 255i32.to_ne_bytes());
         assert_eq!(f.script[4], 0xdd);
         assert_eq!(f.position(), 1);
@@ -457,7 +344,10 @@ unsafe extern "C" fn object_storage_check(kind: i32, condition: i32) -> i32 {
 
 #[test]
 fn object_literals_resolve_live_slots_and_publish_only_a_pointer() {
-    use hp2_core::{object_storage::{self, Hp2ObjectStorageServices, ObjectStorage}, vm_flow::execute_object_constant};
+    use hp2_core::{
+        object_storage::{self, Hp2ObjectStorageServices, ObjectStorage},
+        vm_flow::execute_object_constant,
+    };
     unsafe {
         let mut storage = ObjectStorage::new();
         let mut object: hp2_abi::engine::generated::UObject = std::mem::zeroed();
@@ -471,7 +361,12 @@ fn object_literals_resolve_live_slots_and_publish_only_a_pointer() {
             execute_object_constant(&raw mut cursor, guarded.as_mut_ptr().add(8).cast(), &raw const storage);
             assert_eq!(cursor, bytes.as_mut_ptr().add(4));
             assert_eq!(guarded.as_ptr().add(8).cast::<Object>().read_unaligned(), expected);
-            assert!(guarded[..8].iter().chain(guarded[8 + size_of::<Object>()..].iter()).all(|&byte| byte == 0xa5));
+            assert!(
+                guarded[..8]
+                    .iter()
+                    .chain(guarded[8 + size_of::<Object>()..].iter())
+                    .all(|&byte| byte == 0xa5)
+            );
         }
         let bucket = object_storage::hash_bucket(0, 0);
         object_storage::unhash(&raw mut storage, handle, bucket, &services).unwrap();
@@ -486,7 +381,10 @@ fn object_literals_resolve_live_slots_and_publish_only_a_pointer() {
 
 #[test]
 fn object_literal_publication_can_alias_the_code_slot() {
-    use hp2_core::{object_storage::{self, Hp2ObjectStorageServices, ObjectStorage}, vm_flow::execute_object_constant};
+    use hp2_core::{
+        object_storage::{self, Hp2ObjectStorageServices, ObjectStorage},
+        vm_flow::execute_object_constant,
+    };
     unsafe {
         let mut storage = ObjectStorage::new();
         let mut object: hp2_abi::engine::generated::UObject = std::mem::zeroed();
@@ -500,8 +398,13 @@ fn object_literal_publication_can_alias_the_code_slot() {
     }
 }
 unsafe extern "C" fn literal_realloc(
-    _context: Object, data: Object, bytes: usize, max: *const i32,
-    width: i32, tag: *const c_void, out: *mut Object,
+    _context: Object,
+    data: Object,
+    bytes: usize,
+    max: *const i32,
+    width: i32,
+    tag: *const c_void,
+    out: *mut Object,
 ) -> i32 {
     unsafe {
         let status = event("realloc", vec![]);
@@ -519,10 +422,8 @@ unsafe extern "C" fn literal_realloc(
 
 unsafe fn run_literal(frame: *mut Frame, unicode: bool, result: *mut TArrayRaw) -> Result<(), i32> {
     let previous = ACTIVE.with(|a| a.replace(frame));
-    let arrays = Hp2ArrayServices {
-        realloc: literal_realloc,
-        ..runtime_archive::array_services(ptr::null_mut())
-    };
+    let arrays =
+        Hp2ArrayServices { realloc: literal_realloc, ..runtime_archive::array_services(ptr::null_mut()) };
     let answer = unsafe { execute_string_constant(unicode, &raw mut (*frame).code, result, arrays) };
     ACTIVE.with(|a| a.set(previous));
     answer
@@ -553,7 +454,8 @@ fn string_assignment_precedes_scan_of_reentered_live_cursor() {
             text.data.cast::<hp2_core::ansi::Tchar>().write(90);
             text.data.cast::<hp2_core::ansi::Tchar>().add(1).write(0);
             run_literal(&raw mut *f, unicode, &raw mut text).unwrap();
-            let actual = std::slice::from_raw_parts(text.data.cast::<hp2_core::ansi::Tchar>(), text.num as usize);
+            let actual =
+                std::slice::from_raw_parts(text.data.cast::<hp2_core::ansi::Tchar>(), text.num as usize);
             assert_eq!(actual, expected);
             assert_eq!(f.events[0].1, 0);
             assert_eq!(f.position(), end);
@@ -588,8 +490,13 @@ fn string_assignment_error_does_not_scan_or_replace_data() {
 fn string_literals_share_reentrant_conversion_ring_and_legacy_width_limits() {
     let _ring = LITERAL_RING.lock().unwrap();
     unsafe extern "C" fn wrap_ring(
-        context: Object, data: Object, bytes: usize, max: *const i32,
-        width: i32, tag: *const c_void, out: *mut Object,
+        context: Object,
+        data: Object,
+        bytes: usize,
+        max: *const i32,
+        width: i32,
+        tag: *const c_void,
+        out: *mut Object,
     ) -> i32 {
         unsafe {
             let arrays = runtime_archive::array_services(ptr::null_mut());
@@ -608,10 +515,17 @@ fn string_literals_share_reentrant_conversion_ring_and_legacy_width_limits() {
         let slots = runtime_archive::array_slots(&raw mut text);
         let mut bytes = *b"old\0";
         let mut cursor = bytes.as_mut_ptr();
-        execute_string_constant(false, &raw mut cursor, &raw mut text,
-            Hp2ArrayServices { realloc: wrap_ring, ..arrays }).unwrap();
-        assert_eq!(std::slice::from_raw_parts(text.data.cast::<hp2_core::ansi::Tchar>(), 4),
-            &[110, 101, 119, 0]);
+        execute_string_constant(
+            false,
+            &raw mut cursor,
+            &raw mut text,
+            Hp2ArrayServices { realloc: wrap_ring, ..arrays },
+        )
+        .unwrap();
+        assert_eq!(
+            std::slice::from_raw_parts(text.data.cast::<hp2_core::ansi::Tchar>(), 4),
+            &[110, 101, 119, 0]
+        );
         assert_eq!(cursor, bytes.as_mut_ptr().add(4));
 
         let mut long = vec![0xffu8; 1100];
@@ -626,12 +540,13 @@ fn string_literals_share_reentrant_conversion_ring_and_legacy_width_limits() {
         // WORD bytecode is allowed at an odd address. Decode pairs but replace
         // isolated surrogates; scan still consumes every original WORD.
         let mut words = vec![0xa5u8];
-        words.extend([0xd83du16, 0xde00, 0xd800, 65, 0xdc00, 0]
-            .into_iter().flat_map(u16::to_ne_bytes));
+        words.extend([0xd83du16, 0xde00, 0xd800, 65, 0xdc00, 0].into_iter().flat_map(u16::to_ne_bytes));
         cursor = words.as_mut_ptr().add(1);
         execute_string_constant(true, &raw mut cursor, &raw mut text, arrays).unwrap();
-        assert_eq!(std::slice::from_raw_parts(text.data.cast::<hp2_core::ansi::Tchar>(), text.num as usize),
-            &[0x1f600, 0xfffd, 65, 0xfffd, 0]);
+        assert_eq!(
+            std::slice::from_raw_parts(text.data.cast::<hp2_core::ansi::Tchar>(), text.num as usize),
+            &[0x1f600, 0xfffd, 65, 0xfffd, 0]
+        );
         assert_eq!(cursor, words.as_mut_ptr().add(words.len()));
         array_storage::release(slots, arrays).unwrap();
     }
@@ -664,17 +579,8 @@ fn debug_return_traces_before_live_debugger_lookup_and_preserves_signed_fields()
     unsafe {
         let mut f = Frame::new(&debug_bytes(b"RETURN"));
         f.debugger_live = true;
-        let mut text = Text {
-            data: ptr::null(),
-            len: 0,
-        };
-        f.run(
-            VmFlowDebugInfo,
-            ptr::null_mut(),
-            (&raw mut text).cast(),
-            ptr::null_mut(),
-        )
-        .unwrap();
+        let mut text = Text { data: ptr::null(), len: 0 };
+        f.run(VmFlowDebugInfo, ptr::null_mut(), (&raw mut text).cast(), ptr::null_mut()).unwrap();
         assert_eq!(f.names(), ["assign", "return?", "return", "debugger"]);
         assert_eq!(f.events[0].1, 12);
         assert!(f.events[1..].iter().all(|e| e.1 == 19));
@@ -685,17 +591,8 @@ fn debug_return_traces_before_live_debugger_lookup_and_preserves_signed_fields()
 fn debug_nonreturn_and_absent_debugger_skip_only_their_callbacks() {
     unsafe {
         let mut f = Frame::new(&debug_bytes(b"return"));
-        let mut text = Text {
-            data: ptr::null(),
-            len: 0,
-        };
-        f.run(
-            VmFlowDebugInfo,
-            ptr::null_mut(),
-            (&raw mut text).cast(),
-            ptr::null_mut(),
-        )
-        .unwrap();
+        let mut text = Text { data: ptr::null(), len: 0 };
+        f.run(VmFlowDebugInfo, ptr::null_mut(), (&raw mut text).cast(), ptr::null_mut()).unwrap();
         assert_eq!(f.names(), ["assign", "return?"]);
         assert_eq!(f.position(), 19);
     }
@@ -708,17 +605,9 @@ fn debug_first_error_stops_trace_chain_at_each_boundary() {
             let mut f = Frame::new(&debug_bytes(b"RETURN"));
             f.fail = fail;
             f.debugger_live = true;
-            let mut text = Text {
-                data: ptr::null(),
-                len: 0,
-            };
+            let mut text = Text { data: ptr::null(), len: 0 };
             assert_eq!(
-                f.run(
-                    VmFlowDebugInfo,
-                    ptr::null_mut(),
-                    (&raw mut text).cast(),
-                    ptr::null_mut()
-                ),
+                f.run(VmFlowDebugInfo, ptr::null_mut(), (&raw mut text).cast(), ptr::null_mut()),
                 Err(73)
             );
             assert_eq!(f.names(), order[..=i]);
@@ -734,10 +623,7 @@ fn unconditional_jump_publishes_target_only_after_lookup_success() {
             if fail {
                 f.fail = "jump";
             }
-            assert_eq!(
-                no_result(&mut f, VmFlowJump),
-                if fail { Err(73) } else { Ok(()) }
-            );
+            assert_eq!(no_result(&mut f, VmFlowJump), if fail { Err(73) } else { Ok(()) });
             assert_eq!(f.position(), if fail { 2 } else { 31 });
             assert_eq!(f.events, [Event("jump", 2, vec![31])]);
         }
@@ -748,13 +634,7 @@ fn branch_traces_post_expression_before_jump_and_respects_true_reentry() {
     unsafe {
         for value in [0i32, 1, -1] {
             let mut f = Frame::new(
-                &[
-                    vec![0x77],
-                    31u16.to_ne_bytes().to_vec(),
-                    vec![1],
-                    value.to_ne_bytes().to_vec(),
-                ]
-                .concat(),
+                &[vec![0x77], 31u16.to_ne_bytes().to_vec(), vec![1], value.to_ne_bytes().to_vec()].concat(),
             );
             f.code = f.code.add(1);
             f.branch_redirect = Some(50);
@@ -807,12 +687,7 @@ fn assertion_uses_unsigned_line_and_full_word_truth() {
     unsafe {
         for value in [0u32, 0x80000000, 2] {
             let mut f = Frame::new(
-                &[
-                    u16::MAX.to_ne_bytes().to_vec(),
-                    vec![1],
-                    value.to_ne_bytes().to_vec(),
-                ]
-                .concat(),
+                &[u16::MAX.to_ne_bytes().to_vec(), vec![1], value.to_ne_bytes().to_vec()].concat(),
             );
             no_result(&mut f, VmFlowAssert).unwrap();
             assert_eq!(f.position(), 7);
@@ -833,11 +708,7 @@ fn goto_label_decodes_name_and_reports_only_missing_label() {
             assert_eq!(f.events[1], Event("label", 5, vec![name]));
             assert_eq!(
                 f.names(),
-                if name == 7 {
-                    vec!["step", "label"]
-                } else {
-                    vec!["step", "label", "missing"]
-                }
+                if name == 7 { vec!["step", "label"] } else { vec!["step", "label", "missing"] }
             );
         }
         let mut f = Frame::new(&[4]);
@@ -860,23 +731,11 @@ fn case_default_skips_scratch_and_nondefault_evaluates_without_cleanup() {
     unsafe {
         for default in [false, true] {
             let mut f = Frame::new(
-                &[
-                    if default { u16::MAX } else { 12u16 }
-                        .to_ne_bytes()
-                        .to_vec(),
-                    vec![3],
-                    b"abc\0".to_vec(),
-                ]
-                .concat(),
+                &[if default { u16::MAX } else { 12u16 }.to_ne_bytes().to_vec(), vec![3], b"abc\0".to_vec()]
+                    .concat(),
             );
             let mut scratch = [0xa5a5a5a5a5a5a5a5u64; 128];
-            f.run(
-                VmFlowCase,
-                ptr::null_mut(),
-                scratch.as_mut_ptr().cast(),
-                ptr::null_mut(),
-            )
-            .unwrap();
+            f.run(VmFlowCase, ptr::null_mut(), scratch.as_mut_ptr().cast(), ptr::null_mut()).unwrap();
             assert_eq!(f.position(), if default { 2 } else { 7 });
             assert!(!f.names().contains(&"destroy"));
             if default {
@@ -919,24 +778,12 @@ fn switch_default_initializes_only_string_prefix_and_destroys_both_strings() {
 #[test]
 fn string_switch_compares_content_and_destroys_in_operand_order() {
     unsafe {
-        let mut f = Frame::new(
-            &[
-                vec![0, 3],
-                b"same\0".to_vec(),
-                vec![0x0a, 50, 0, 3],
-                b"same\0".to_vec(),
-            ]
-            .concat(),
-        );
+        let mut f =
+            Frame::new(&[vec![0, 3], b"same\0".to_vec(), vec![0x0a, 50, 0, 3], b"same\0".to_vec()].concat());
         let (mut a, mut b) = ([0u64; 128], [0u64; 128]);
         switch(&mut f, &mut a, &mut b).unwrap();
         assert_eq!(f.position(), 16);
-        assert_eq!(
-            f.names(),
-            [
-                "step", "assign", "step", "assign", "equal", "destroy", "destroy"
-            ]
-        );
+        assert_eq!(f.names(), ["step", "assign", "step", "assign", "equal", "destroy", "destroy"]);
         assert_eq!(a[0], 0);
         assert_eq!(b[0], 0);
     }
@@ -947,23 +794,9 @@ fn switch_first_error_does_not_invent_string_cleanup() {
         for (fail, occurrence, expected) in [
             ("step", 1, vec!["step"]),
             ("step", 2, vec!["step", "assign", "step"]),
-            (
-                "equal",
-                1,
-                vec!["step", "assign", "step", "assign", "equal"],
-            ),
-            (
-                "destroy",
-                1,
-                vec!["step", "assign", "step", "assign", "equal", "destroy"],
-            ),
-            (
-                "destroy",
-                2,
-                vec![
-                    "step", "assign", "step", "assign", "equal", "destroy", "destroy",
-                ],
-            ),
+            ("equal", 1, vec!["step", "assign", "step", "assign", "equal"]),
+            ("destroy", 1, vec!["step", "assign", "step", "assign", "equal", "destroy"]),
+            ("destroy", 2, vec!["step", "assign", "step", "assign", "equal", "destroy", "destroy"]),
         ] {
             let mut f = Frame::new(&[0, 3, b'a', 0, 0x0a, 50, 0, 3, b'a', 0]);
             f.fail = fail;
@@ -1031,17 +864,8 @@ fn debug_conversion_reentry_scans_live_code_but_retains_converted_info() {
         let mut f = Frame::new(&debug_bytes(b"RETURN"));
         f.script[40..44].copy_from_slice(b"xyz\0");
         f.assign_redirect = Some(40);
-        let mut text = Text {
-            data: ptr::null(),
-            len: 0,
-        };
-        f.run(
-            VmFlowDebugInfo,
-            ptr::null_mut(),
-            (&raw mut text).cast(),
-            ptr::null_mut(),
-        )
-        .unwrap();
+        let mut text = Text { data: ptr::null(), len: 0 };
+        f.run(VmFlowDebugInfo, ptr::null_mut(), (&raw mut text).cast(), ptr::null_mut()).unwrap();
         assert_eq!(text.data, f.script.as_ptr().add(12));
         assert_eq!(f.position(), 44);
         assert_eq!(f.events[2], Event("return", 44, vec![-12]));

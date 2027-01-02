@@ -39,22 +39,10 @@ unsafe fn data(s: Hp2ArraySlots) -> *mut Tchar {
     unsafe { s.data.read_unaligned().cast() }
 }
 unsafe fn text(s: Hp2ArraySlots) -> *const Tchar {
-    unsafe {
-        if s.num.read() == 0 {
-            EMPTY.as_ptr()
-        } else {
-            data(s)
-        }
-    }
+    unsafe { if s.num.read() == 0 { EMPTY.as_ptr() } else { data(s) } }
 }
 unsafe fn len(s: Hp2ArraySlots) -> i32 {
-    unsafe {
-        if s.num.read() == 0 {
-            0
-        } else {
-            s.num.read() - 1
-        }
-    }
+    unsafe { if s.num.read() == 0 { 0 } else { s.num.read() - 1 } }
 }
 unsafe fn terminated_len(p: *const Tchar, arrays: Hp2ArrayServices) -> Result<i32, i32> {
     let mut n = 0;
@@ -114,19 +102,13 @@ pub unsafe fn assign_with_allocator(
     string_tag: *const c_void,
 ) -> Result<(), i32> {
     unsafe {
-        if !construct
-            && source.map_or_else(|| data(dst).cast_const() == input, |s| s.data == dst.data)
-        {
+        if !construct && source.map_or_else(|| data(dst).cast_const() == input, |s| s.data == dst.data) {
             return Ok(());
         }
         let count = if let Some(s) = source {
             s.num.read()
         } else {
-            if input.read() == 0 {
-                0
-            } else {
-                terminated_len(input, arrays)?.wrapping_add(1)
-            }
+            if input.read() == 0 { 0 } else { terminated_len(input, arrays)?.wrapping_add(1) }
         };
         array::set_exact(dst, count, WIDTH, string_tag, arrays)?;
         if dst.num.read() != 0 {
@@ -225,19 +207,11 @@ unsafe fn range_value(
         } else {
             terminated_len(text(src).add(start as usize), svc.arrays)?
         };
-        let total = if length == 0 {
-            0
-        } else {
-            length.wrapping_add(1)
-        };
+        let total = if length == 0 { 0 } else { length.wrapping_add(1) };
         array::set_exact(dst, total, WIDTH, svc.string_tag, svc.arrays)?;
         if dst.num.read() != 0 {
             if count.is_some() {
-                ansi::strncpy(
-                    data(dst),
-                    text(src).add(start as usize),
-                    length.wrapping_add(1),
-                );
+                ansi::strncpy(data(dst), text(src).add(start as usize), length.wrapping_add(1));
             } else {
                 let bytes = checked_copy_size(dst, svc.arrays)?;
                 ptr::copy_nonoverlapping(
@@ -293,26 +267,12 @@ unsafe fn pad_value(
         let mut buffer = ptr::null_mut();
         let mut num = 0;
         let mut max = 0;
-        let spaces = Hp2ArraySlots {
-            data: &mut buffer,
-            num: &mut num,
-            max: &mut max,
-        };
-        array::set_exact(
-            spaces,
-            pad.wrapping_add(1),
-            WIDTH,
-            svc.string_tag,
-            svc.arrays,
-        )?;
+        let spaces = Hp2ArraySlots { data: &mut buffer, num: &mut num, max: &mut max };
+        array::set_exact(spaces, pad.wrapping_add(1), WIDTH, svc.string_tag, svc.arrays)?;
         let mut work_buffer = ptr::null_mut();
         let mut work_num = 0;
         let mut work_max = 0;
-        let work = Hp2ArraySlots {
-            data: &mut work_buffer,
-            num: &mut work_num,
-            max: &mut work_max,
-        };
+        let work = Hp2ArraySlots { data: &mut work_buffer, num: &mut work_num, max: &mut work_max };
         let mut work_constructed = false;
         let result = (|| {
             checked_copy_size(spaces, svc.arrays)?;
@@ -320,13 +280,7 @@ unsafe fn pad_value(
                 data(spaces).add(i as usize).write(b' ' as Tchar);
             }
             data(spaces).add(pad as usize).write(0);
-            assign(
-                work,
-                Some(if left { spaces } else { src }),
-                ptr::null(),
-                true,
-                svc,
-            )?;
+            assign(work, Some(if left { spaces } else { src }), ptr::null(), true, svc)?;
             work_constructed = true;
             append_live(work, if left { src } else { spaces }, svc)?;
             // operator+ returns its += lvalue by counted copy, not by moving
@@ -365,13 +319,7 @@ pub unsafe fn value(
         let length = len(src);
         match op {
             0 => range_value(dst, src, 0, Some(a.clamp(0, length)), svc),
-            1 => range_value(
-                dst,
-                src,
-                0,
-                Some(length.wrapping_sub(a).clamp(0, length)),
-                svc,
-            ),
+            1 => range_value(dst, src, 0, Some(length.wrapping_sub(a).clamp(0, length)), svc),
             2 => range_value(dst, src, length - a.clamp(0, length), None, svc),
             3 => {
                 let (start, count) = mid_bounds(length, a, b);
@@ -420,11 +368,7 @@ pub unsafe fn search(src: Hp2ArraySlots, needle: *const Tchar, right: bool) -> i
         let hay = text(src);
         if !right {
             let found = ansi::strstr(hay, needle);
-            return if found.is_null() {
-                -1
-            } else {
-                found.offset_from(hay) as i32
-            };
+            return if found.is_null() { -1 } else { found.offset_from(hay) as i32 };
         }
         let mut i = len(src) - 1;
         while i >= 0 {

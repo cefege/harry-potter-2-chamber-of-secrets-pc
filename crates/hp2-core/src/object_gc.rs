@@ -101,11 +101,7 @@ pub trait GcMarkInitializationOps: GcTableOps {
 pub trait GcRootOps<A>: GcTableOps {
     fn serialize_roots(&self, archive: &A) -> Result<(), Self::Error>;
     fn serialize_pending_localized(&self, archive: &A) -> Result<(), Self::Error>;
-    fn serialize_root_object(
-        &self,
-        archive: &A,
-        object: *mut c_void,
-    ) -> Result<(), Self::Error>;
+    fn serialize_root_object(&self, archive: &A, object: *mut c_void) -> Result<(), Self::Error>;
 }
 
 /// Serializes engine roots and then selects matching objects from the live table.
@@ -164,10 +160,7 @@ pub trait GcNameOps {
 ///
 /// # Safety
 /// `name` must be a valid mutable name-entry pointer for the duration of the call.
-pub unsafe fn mark_name_with<O: GcNameOps>(
-    name: *mut c_void,
-    ops: &O,
-) -> Result<(), O::Error> {
+pub unsafe fn mark_name_with<O: GcNameOps>(name: *mut c_void, ops: &O) -> Result<(), O::Error> {
     ops.clear_name_flags(name, RF_UNREACHABLE)
 }
 
@@ -237,12 +230,7 @@ pub unsafe fn mark_object_with<A, O: GcMarkOps<A>>(
 
 /// Operations needed by reference-archive recursion.
 pub trait ReferenceMarkOps<A>: GcObjectOps {
-    fn visit_roots(
-        &self,
-        archive: &A,
-        keep: u32,
-        required: u32,
-    ) -> Result<(), Self::Error>;
+    fn visit_roots(&self, archive: &A, keep: u32, required: u32) -> Result<(), Self::Error>;
     fn referencing(&self, archive: &A) -> *mut c_void;
 }
 /// Handles the synchronous recursive callback from a reference archive.
@@ -268,9 +256,7 @@ pub unsafe fn reference_marked_with<A, O: ReferenceMarkOps<A>>(
         unsafe { object_slot.write_unaligned(referencing) };
     }
     let object = unsafe { object_slot.read_unaligned() };
-    Ok(i32::from(
-        ops.object_flags(object)? & RF_UNREACHABLE == 0,
-    ))
+    Ok(i32::from(ops.object_flags(object)? & RF_UNREACHABLE == 0))
 }
 
 /// Opens the archive used by IsReferenced and runs its recursive reference walk.
@@ -313,21 +299,12 @@ pub unsafe fn is_referenced_with<O: ReferenceArchiveOps>(
 pub trait GcCollectOps<A> {
     type Error;
 
-    fn serialize_root_set(
-        &self,
-        archive: &A,
-        keep: u32,
-        required: u32,
-    ) -> Result<(), Self::Error>;
+    fn serialize_root_set(&self, archive: &A, keep: u32, required: u32) -> Result<(), Self::Error>;
     fn purge_garbage(&self) -> Result<(), Self::Error>;
 }
 
 /// Serializes collection roots before invoking purge, preserving first failure.
-pub fn collect_with<A, O: GcCollectOps<A>>(
-    archive: &A,
-    keep: u32,
-    ops: &O,
-) -> Result<(), O::Error> {
+pub fn collect_with<A, O: GcCollectOps<A>>(archive: &A, keep: u32, ops: &O) -> Result<(), O::Error> {
     ops.serialize_root_set(archive, keep, RF_TAG_GARBAGE)?;
     ops.purge_garbage()
 }
@@ -383,10 +360,7 @@ pub unsafe fn serialize_roots(
         &archive,
         keep,
         required,
-        &LegacyRootOps {
-            table: LegacyTable { objects, life },
-            services,
-        },
+        &LegacyRootOps { table: LegacyTable { objects, life }, services },
     )
 }
 
@@ -398,11 +372,7 @@ pub unsafe fn initialize_marks(
     life: &Hp2ObjectLifecycleServices,
     services: &Hp2ObjectGcMarkServices,
 ) -> Result<(), i32> {
-    initialize_marks_with(&LegacyInitOps {
-        table: LegacyTable { objects, life },
-        counter,
-        services,
-    })
+    initialize_marks_with(&LegacyInitOps { table: LegacyTable { objects, life }, counter, services })
 }
 
 /// # Safety
@@ -421,17 +391,8 @@ pub unsafe fn mark_object(
         mark_object_with(
             &archive,
             slot,
-            if slow != 0 {
-                MarkValidation::Slow
-            } else {
-                MarkValidation::Fast
-            },
-            &LegacyMarkOps {
-                life,
-                state,
-                counter,
-                services,
-            },
+            if slow != 0 { MarkValidation::Slow } else { MarkValidation::Fast },
+            &LegacyMarkOps { life, state, counter, services },
         )
     }
 }
@@ -466,15 +427,8 @@ pub unsafe fn is_referenced(
         is_referenced_with(
             slot,
             keep,
-            if ignore != 0 {
-                ReferencePolicy::IgnoreSlot
-            } else {
-                ReferencePolicy::IncludeSlot
-            },
-            &LegacyReferenceArchive {
-                services,
-                legacy_ignore: ignore,
-            },
+            if ignore != 0 { ReferencePolicy::IgnoreSlot } else { ReferencePolicy::IncludeSlot },
+            &LegacyReferenceArchive { services, legacy_ignore: ignore },
         )
     }
 }
@@ -497,11 +451,7 @@ pub unsafe fn reference_marked(
             original,
             slot,
             keep,
-            if ignore != 0 {
-                ReferencePolicy::IgnoreSlot
-            } else {
-                ReferencePolicy::IncludeSlot
-            },
+            if ignore != 0 { ReferencePolicy::IgnoreSlot } else { ReferencePolicy::IncludeSlot },
             &LegacyReferenceMarkOps { life, services },
         )
     }
@@ -520,16 +470,8 @@ pub unsafe fn attempt_delete(
         attempt_delete_with(
             slot,
             keep,
-            if ignore != 0 {
-                ReferencePolicy::IgnoreSlot
-            } else {
-                ReferencePolicy::IncludeSlot
-            },
-            &LegacyDecisionOps {
-                life,
-                services,
-                legacy_ignore: ignore,
-            },
+            if ignore != 0 { ReferencePolicy::IgnoreSlot } else { ReferencePolicy::IncludeSlot },
+            &LegacyDecisionOps { life, services, legacy_ignore: ignore },
         )
     }
 }
@@ -600,18 +542,11 @@ impl GcRootOps<*mut c_void> for LegacyRootOps<'_> {
         unsafe { status((self.services.roots)(*archive)) }
     }
 
-    fn serialize_pending_localized(
-        &self,
-        archive: &*mut c_void,
-    ) -> Result<(), Self::Error> {
+    fn serialize_pending_localized(&self, archive: &*mut c_void) -> Result<(), Self::Error> {
         unsafe { status((self.services.pending_localized)(*archive)) }
     }
 
-    fn serialize_root_object(
-        &self,
-        archive: &*mut c_void,
-        object: *mut c_void,
-    ) -> Result<(), Self::Error> {
+    fn serialize_root_object(&self, archive: &*mut c_void, object: *mut c_void) -> Result<(), Self::Error> {
         unsafe { status((self.services.object)(*archive, object)) }
     }
 }
@@ -710,11 +645,7 @@ impl GcMarkOps<*mut c_void> for LegacyMarkOps<'_> {
         unsafe { status((self.services.validate)(object)) }
     }
 
-    fn serialize_object(
-        &self,
-        archive: &*mut c_void,
-        object: *mut c_void,
-    ) -> Result<(), Self::Error> {
+    fn serialize_object(&self, archive: &*mut c_void, object: *mut c_void) -> Result<(), Self::Error> {
         unsafe { status((self.services.serialize)(*archive, object)) }
     }
 
@@ -722,11 +653,7 @@ impl GcMarkOps<*mut c_void> for LegacyMarkOps<'_> {
         unsafe { status((self.services.route_error)(object)) }
     }
 
-    fn referenced(
-        &self,
-        object: *mut c_void,
-        context: *mut c_void,
-    ) -> Result<(), Self::Error> {
+    fn referenced(&self, object: *mut c_void, context: *mut c_void) -> Result<(), Self::Error> {
         unsafe { status((self.services.referenced)(object, context)) }
     }
 }
@@ -751,12 +678,7 @@ struct LegacyCollectOps {
 impl GcCollectOps<*mut c_void> for LegacyCollectOps {
     type Error = i32;
 
-    fn serialize_root_set(
-        &self,
-        archive: &*mut c_void,
-        keep: u32,
-        required: u32,
-    ) -> Result<(), Self::Error> {
+    fn serialize_root_set(&self, archive: &*mut c_void, keep: u32, required: u32) -> Result<(), Self::Error> {
         unsafe { status((self.roots)(*archive, keep, required)) }
     }
 
@@ -815,12 +737,7 @@ impl GcObjectOps for LegacyReferenceMarkOps<'_> {
 }
 
 impl ReferenceMarkOps<*mut c_void> for LegacyReferenceMarkOps<'_> {
-    fn visit_roots(
-        &self,
-        archive: &*mut c_void,
-        keep: u32,
-        required: u32,
-    ) -> Result<(), Self::Error> {
+    fn visit_roots(&self, archive: &*mut c_void, keep: u32, required: u32) -> Result<(), Self::Error> {
         unsafe { status((self.services.roots)(*archive, keep, required)) }
     }
 
@@ -850,12 +767,7 @@ impl GcDecisionOps for LegacyDecisionOps<'_> {
     ) -> Result<i32, Self::Error> {
         let mut result = 0;
         unsafe {
-            status((self.services.is_referenced)(
-                slot,
-                keep,
-                self.legacy_ignore,
-                &mut result,
-            ))?;
+            status((self.services.is_referenced)(slot, keep, self.legacy_ignore, &mut result))?;
         }
         Ok(result)
     }

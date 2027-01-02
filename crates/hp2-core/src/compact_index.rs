@@ -32,7 +32,9 @@ pub fn decode<E>(mut read_byte: impl FnMut() -> Result<u8, E>) -> Result<i32, E>
         value = value.wrapping_shl(7).wrapping_add((second & 0x7f) as i32);
     }
     value = value.wrapping_shl(6).wrapping_add((first & 0x3f) as i32);
-    if first & 0x80 != 0 && value != i32::MIN { value = -value; }
+    if first & 0x80 != 0 && value != i32::MIN {
+        value = -value;
+    }
     Ok(value)
 }
 
@@ -40,7 +42,9 @@ pub fn decode<E>(mut read_byte: impl FnMut() -> Result<u8, E>) -> Result<i32, E>
 pub fn encode<E>(value: i32, mut write_byte: impl FnMut(u8) -> Result<u8, E>) -> Result<i32, E> {
     let mut magnitude = if value < 0 { 0u32.wrapping_sub(value as u32) } else { value as u32 };
     let mut first = (if magnitude < 0x40 { magnitude } else { (magnitude & 0x3f) + 0x40 }) as u8;
-    if value < 0 { first |= 0x80; }
+    if value < 0 {
+        first |= 0x80;
+    }
     let mut decoded = 0i32;
     first = write_byte(first)?;
     if first & 0x40 != 0 {
@@ -66,7 +70,9 @@ pub fn encode<E>(value: i32, mut write_byte: impl FnMut(u8) -> Result<u8, E>) ->
         decoded = decoded.wrapping_shl(7).wrapping_add((second & 0x7f) as i32);
     }
     decoded = decoded.wrapping_shl(6).wrapping_add((first & 0x3f) as i32);
-    if first & 0x80 != 0 && decoded != i32::MIN { decoded = -decoded; }
+    if first & 0x80 != 0 && decoded != i32::MIN {
+        decoded = -decoded;
+    }
     Ok(decoded)
 }
 
@@ -135,10 +141,14 @@ mod direct_tests {
             assert_eq!(decode(|| cursor.next().ok_or(())).unwrap(), value);
             assert_eq!(cursor.next(), None);
             let mut encoded = Vec::new();
-            assert_eq!(encode(value, |byte| {
-                encoded.push(byte);
-                Ok::<u8, ()>(byte)
-            }).unwrap(), value);
+            assert_eq!(
+                encode(value, |byte| {
+                    encoded.push(byte);
+                    Ok::<u8, ()>(byte)
+                })
+                .unwrap(),
+                value
+            );
             assert_eq!(encoded, wire);
         }
     }
@@ -147,14 +157,19 @@ mod direct_tests {
     fn direct_codec_matches_signed_compact_index_values() {
         for value in [0, 1, -1, 63, -63, 64, -64, 8192, -8192, i32::MAX, i32::MIN] {
             let mut bytes = Vec::new();
-            let encoded = encode(value, |byte| { bytes.push(byte); Ok::<u8, ()>(byte) }).expect("write compact index");
+            let encoded = encode(value, |byte| {
+                bytes.push(byte);
+                Ok::<u8, ()>(byte)
+            })
+            .expect("write compact index");
             assert_eq!(encoded, value, "encoded compact index {value}");
             let mut cursor = 0;
             let decoded = decode(|| {
                 let byte = *bytes.get(cursor).ok_or(())?;
                 cursor += 1;
                 Ok::<u8, ()>(byte)
-            }).expect("read compact index");
+            })
+            .expect("read compact index");
             assert_eq!(decoded, value, "compact index {value}");
             assert_eq!(cursor, bytes.len(), "compact index width for {value}");
         }

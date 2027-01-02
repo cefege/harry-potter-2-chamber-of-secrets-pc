@@ -11,8 +11,7 @@ pub struct Hp2LinkerNameArchiveServices {
     pub archive_serialize_index: unsafe extern "C" fn(ar: *mut c_void, value: *mut i32) -> i32,
     pub name_map_count: unsafe extern "C" fn(linker: *mut c_void) -> i32,
     pub name_map_at: unsafe extern "C" fn(linker: *mut c_void, index: i32) -> *mut c_void,
-    pub save_name_index:
-        unsafe extern "C" fn(linker: *mut c_void, name_index: i32, output: *mut i32) -> i32,
+    pub save_name_index: unsafe extern "C" fn(linker: *mut c_void, name_index: i32, output: *mut i32) -> i32,
     pub bad_name_index: unsafe extern "C" fn(linker: *mut c_void, index: i32, count: i32) -> i32,
 }
 
@@ -144,11 +143,7 @@ mod tests {
 
     fn context(loading: bool, index: i32) -> TestContext {
         TestContext {
-            names: [
-                FName { index: 40 },
-                FName { index: 51 },
-                FName { index: 62 },
-            ],
+            names: [FName { index: 40 }, FName { index: 51 }, FName { index: 62 }],
             mapped: [0, 4, 8, 12, 19],
             archive_index: index,
             written_index: -1,
@@ -164,14 +159,7 @@ mod tests {
         // One pointer for both archive arguments: two `&mut` casts would invalidate the first.
         let context_ptr: *mut c_void = (&raw mut context).cast();
         let mut name = FName { index: 999 };
-        let status = unsafe {
-            load_name(
-                context_ptr,
-                context_ptr,
-                &mut name,
-                &SERVICES,
-            )
-        };
+        let status = unsafe { load_name(context_ptr, context_ptr, &mut name, &SERVICES) };
         assert_eq!(status, 0);
         assert_eq!(name.index, 62);
     }
@@ -183,14 +171,7 @@ mod tests {
             // One pointer for both archive arguments: two `&mut` casts would invalidate the first.
             let context_ptr: *mut c_void = (&raw mut context).cast();
             let mut name = FName { index: 999 };
-            let status = unsafe {
-                load_name(
-                    context_ptr,
-                    context_ptr,
-                    &mut name,
-                    &SERVICES,
-                )
-            };
+            let status = unsafe { load_name(context_ptr, context_ptr, &mut name, &SERVICES) };
             assert_eq!(status, 7);
             assert_eq!(context.invalid_index, invalid);
             assert_eq!(context.invalid_count, 3);
@@ -204,14 +185,7 @@ mod tests {
         // One pointer for both archive arguments: two `&mut` casts would invalidate the first.
         let context_ptr: *mut c_void = (&raw mut context).cast();
         let name = FName { index: 4 };
-        let status = unsafe {
-            save_name(
-                context_ptr,
-                context_ptr,
-                &name,
-                &SERVICES,
-            )
-        };
+        let status = unsafe { save_name(context_ptr, context_ptr, &name, &SERVICES) };
         assert_eq!(status, 0);
         assert_eq!(context.written_index, 19);
     }

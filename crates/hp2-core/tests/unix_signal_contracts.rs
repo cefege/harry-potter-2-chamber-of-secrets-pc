@@ -12,13 +12,7 @@ use std::{
 fn child(mode: &str) -> Output {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
-        .args([
-            "--exact",
-            "signal_child",
-            "--ignored",
-            "--nocapture",
-            "--test-threads=1",
-        ])
+        .args(["--exact", "signal_child", "--ignored", "--nocapture", "--test-threads=1"])
         .env("HP2_SIGNAL_CONTRACT_CHILD", mode)
         .env_remove("HP2_RNG_SEED");
     // Console events must reach only the child, never the test runner. A new
@@ -120,10 +114,7 @@ fn signal_child() {
             }
             assert_eq!(drops.get(), 1, "a signal skipped live Rust cleanup");
             set_exit_requested(false);
-            assert!(
-                !exit_requested(),
-                "explicit session reset did not clear exit state"
-            );
+            assert!(!exit_requested(), "explicit session reset did not clear exit state");
             println!("Rust cleanup count={} exit request reset", drops.get());
         }
         "second-different" => {
@@ -201,14 +192,8 @@ fn broken_pipe_write() {
         let reader = unsafe { OwnedFd::from_raw_fd(fds[0]) };
         let writer = unsafe { OwnedFd::from_raw_fd(fds[1]) };
         drop(reader);
-        assert_eq!(
-            unsafe { libc::write(writer.as_raw_fd(), b"x".as_ptr().cast(), 1) },
-            -1
-        );
-        assert_eq!(
-            std::io::Error::last_os_error().raw_os_error(),
-            Some(libc::EPIPE)
-        );
+        assert_eq!(unsafe { libc::write(writer.as_raw_fd(), b"x".as_ptr().cast(), 1) }, -1);
+        assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::EPIPE));
     }
     #[cfg(windows)]
     {
@@ -238,23 +223,13 @@ mod console {
     /// resetting an inherited signal disposition.
     pub fn process_ctrl_c() {
         // SAFETY: a null handler with FALSE only changes this process's Ctrl+C flag.
-        assert_ne!(
-            unsafe { SetConsoleCtrlHandler(None, 0) },
-            0,
-            "{}",
-            std::io::Error::last_os_error()
-        );
+        assert_ne!(unsafe { SetConsoleCtrlHandler(None, 0) }, 0, "{}", std::io::Error::last_os_error());
     }
 
     /// Sends `event` to every process attached to this child's own console.
     pub fn generate(event: u32) {
         // SAFETY: plain value arguments; group 0 is this console's processes.
-        assert_ne!(
-            unsafe { GenerateConsoleCtrlEvent(event, 0) },
-            0,
-            "{}",
-            std::io::Error::last_os_error()
-        );
+        assert_ne!(unsafe { GenerateConsoleCtrlEvent(event, 0) }, 0, "{}", std::io::Error::last_os_error());
     }
 
     pub fn wait_for(done: impl Fn() -> bool) {

@@ -12,24 +12,27 @@ use crate::{
     linker_record_archive::{self, Hp2LinkerRecordArchiveServices},
     package_summary_archive::{self, Hp2PackageSummaryArchiveServices},
     unix_file_archive::{
-        self, Hp2UnixArchiveAction as Action, Hp2UnixArchiveFailure as Failure,
-        Hp2UnixArchiveLeaf as Leaf, Hp2UnixArchiveServices, Hp2UnixArchiveState,
+        self, Hp2UnixArchiveAction as Action, Hp2UnixArchiveFailure as Failure, Hp2UnixArchiveLeaf as Leaf,
+        Hp2UnixArchiveServices, Hp2UnixArchiveState,
     },
 };
-use hp2_abi::engine::generated::{FName, FPackageFileSummary, TArrayRaw, ULinkerLoad, CORE_LINKER_CONSTANTS};
+use hp2_abi::engine::generated::{CORE_LINKER_CONSTANTS, FName, FPackageFileSummary, TArrayRaw, ULinkerLoad};
+#[cfg(windows)]
+use std::os::windows::io::{FromRawHandle, IntoRawHandle};
+#[cfg(not(windows))]
+use std::{
+    ffi::{CString, c_char},
+    os::{
+        fd::{FromRawFd, IntoRawFd},
+        unix::ffi::OsStrExt,
+    },
+};
 use std::{
     ffi::{c_int, c_void},
     io,
     path::Path,
     ptr,
 };
-#[cfg(not(windows))]
-use std::{
-    ffi::{CString, c_char},
-    os::{fd::{FromRawFd, IntoRawFd}, unix::ffi::OsStrExt},
-};
-#[cfg(windows)]
-use std::os::windows::io::{FromRawHandle, IntoRawHandle};
 
 unsafe extern "C" {
     #[cfg(not(windows))]
@@ -129,7 +132,9 @@ impl RuntimeArchive {
         let stream = unsafe { fdopen(descriptor, if loading { c"rb".as_ptr() } else { c"wb".as_ptr() }) };
         if stream.is_null() {
             let error = io::Error::last_os_error();
-            unsafe { drop(std::fs::File::from_raw_fd(descriptor)); }
+            unsafe {
+                drop(std::fs::File::from_raw_fd(descriptor));
+            }
             return Err(error);
         }
         Self::from_stdio(stream, loading, size)
@@ -164,26 +169,13 @@ impl RuntimeArchive {
     fn open_mode(path: &Path, loading: bool) -> io::Result<Self> {
         let path = CString::new(path.as_os_str().as_bytes())
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "NUL in archive path"))?;
-        let file = unsafe {
-            fopen(
-                path.as_ptr(),
-                if loading {
-                    c"rb".as_ptr()
-                } else {
-                    c"wb".as_ptr()
-                },
-            )
-        };
+        let file = unsafe { fopen(path.as_ptr(), if loading { c"rb".as_ptr() } else { c"wb".as_ptr() }) };
         if file.is_null() {
             return Err(stdio_error());
         }
         let size = if loading {
             let result = unsafe { fseeko(file, 0, 2) };
-            let length = if result == 0 {
-                unsafe { ftello(file) }
-            } else {
-                -1
-            };
+            let length = if result == 0 { unsafe { ftello(file) } } else { -1 };
             if length < 0 || unsafe { fseeko(file, 0, 0) } != 0 {
                 let error = stdio_error();
                 unsafe {
@@ -205,9 +197,7 @@ impl RuntimeArchive {
         let (file, size) = if loading {
             let mut file = std::fs::File::open(path)?;
             let size = i64::try_from(file.seek(SeekFrom::End(0))?)
-                .map_err(|_| {
-                    io::Error::new(io::ErrorKind::InvalidData, "archive exceeds i64 offsets")
-                })?;
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "archive exceeds i64 offsets"))?;
             file.seek(SeekFrom::Start(0))?;
             (file, size)
         } else {
@@ -218,11 +208,7 @@ impl RuntimeArchive {
 
     fn from_stdio(file: *mut c_void, loading: bool, size: i64) -> io::Result<Self> {
         let mut archive = Self {
-            state: Hp2UnixArchiveState {
-                file: ptr::null_mut(),
-                size: 0,
-                position: 0,
-            },
+            state: Hp2UnixArchiveState { file: ptr::null_mut(), size: 0, position: 0 },
             loading,
             closed: false,
             version: CORE_LINKER_CONSTANTS.version,
@@ -235,19 +221,8 @@ impl RuntimeArchive {
         };
         // Init has no failing external leaf: it publishes mode and the real resource.
         let raw = &raw mut archive;
-        unsafe {
-            Self::run(
-                raw,
-                if loading {
-                    Action::InitReader
-                } else {
-                    Action::InitWriter
-                },
-                size,
-                file,
-            )
-        }
-        .expect("Unix archive initialization has no fallible leaf");
+        unsafe { Self::run(raw, if loading { Action::InitReader } else { Action::InitWriter }, size, file) }
+            .expect("Unix archive initialization has no fallible leaf");
         Ok(archive)
     }
 
@@ -269,8 +244,9 @@ impl RuntimeArchive {
         self.null_error_device = true;
     }
     fn has_throwing_error(&self) -> bool {
-        self.error.as_ref().is_some_and(|error|
-            !self.null_error_device || !matches!(error, ArchiveError::Policy { .. }))
+        self.error
+            .as_ref()
+            .is_some_and(|error| !self.null_error_device || !matches!(error, ArchiveError::Policy { .. }))
     }
     pub fn counted_bytes(&self) -> (u64, u64) {
         (self.counted_num, self.counted_max)
@@ -289,13 +265,8 @@ impl RuntimeArchive {
         if name_index.is_null() {
             return Err(1);
         }
-        let mut context = RuntimeNameCall {
-            archive: self,
-            name_index,
-            mapping,
-            text: Vec::new(),
-            loaded: None,
-        };
+        let mut context =
+            RuntimeNameCall { archive: self, name_index, mapping, text: Vec::new(), loaded: None };
         let services = Hp2UnixArchiveServices {
             context: (&mut context as *mut RuntimeNameCall<'_>).cast(),
             call: runtime_name_leaf,
@@ -303,16 +274,12 @@ impl RuntimeArchive {
         };
         let action = if self.loading { Action::ReadName } else { Action::WriteName };
         let result = unsafe {
-            unix_file_archive::run(
-                ptr::addr_of_mut!(self.state),
-                services,
-                action,
-                0,
-                ptr::null_mut(),
-            )
+            unix_file_archive::run(ptr::addr_of_mut!(self.state), services, action, 0, ptr::null_mut())
         };
         if let Err(status) = result {
-            unsafe { record_status(self, status); }
+            unsafe {
+                record_status(self, status);
+            }
             return Err(status);
         }
         if self.has_throwing_error() { Err(1) } else { Ok(()) }
@@ -328,11 +295,7 @@ impl RuntimeArchive {
         unsafe {
             Self::run(
                 self,
-                if self.loading {
-                    Action::SeekReader
-                } else {
-                    Action::SeekWriter
-                },
+                if self.loading { Action::SeekReader } else { Action::SeekWriter },
                 position as i64,
                 ptr::null_mut(),
             )
@@ -343,11 +306,7 @@ impl RuntimeArchive {
         unsafe {
             Self::run(
                 self,
-                if self.loading {
-                    Action::TellReader
-                } else {
-                    Action::TellWriter
-                },
+                if self.loading { Action::TellReader } else { Action::TellWriter },
                 0,
                 ptr::null_mut(),
             )
@@ -363,11 +322,7 @@ impl RuntimeArchive {
         unsafe {
             Self::run(
                 self,
-                if self.loading {
-                    Action::CloseReader
-                } else {
-                    Action::CloseWriter
-                },
+                if self.loading { Action::CloseReader } else { Action::CloseWriter },
                 0,
                 ptr::null_mut(),
             )
@@ -403,40 +358,29 @@ impl RuntimeArchive {
             package_summary_archive::serialize((self as *mut Self).cast(), summary.cast(), &services)
         };
         if status == 0 {
-            self.version =
-                unsafe { ptr::addr_of!((*summary).file_version).read_unaligned() } & 0xffff;
+            self.version = unsafe { ptr::addr_of!((*summary).file_version).read_unaligned() } & 0xffff;
         }
         unsafe { record_status(self, status) }
     }
     /// # Safety
     /// Record is writable compiler-probed storage; bound NameMap is canonical/live.
     pub unsafe fn export(&mut self, record: *mut c_void) -> i32 {
-        let status = unsafe {
-            linker_record_archive::serialize_export((self as *mut Self).cast(), record, &RECORD)
-        };
+        let status =
+            unsafe { linker_record_archive::serialize_export((self as *mut Self).cast(), record, &RECORD) };
         unsafe { record_status(self, status) }
     }
     /// # Safety
     /// Record is writable compiler-probed storage; bound NameMap is canonical/live.
     pub unsafe fn import(&mut self, record: *mut c_void) -> i32 {
-        let status = unsafe {
-            linker_record_archive::serialize_import((self as *mut Self).cast(), record, &RECORD)
-        };
+        let status =
+            unsafe { linker_record_archive::serialize_import((self as *mut Self).cast(), record, &RECORD) };
         unsafe { record_status(self, status) }
     }
 
-    unsafe fn run(
-        raw: *mut Self,
-        action: Action,
-        argument: i64,
-        data: *mut c_void,
-    ) -> Result<i32, i32> {
+    unsafe fn run(raw: *mut Self, action: Action, argument: i64, data: *mut c_void) -> Result<i32, i32> {
         let closing = matches!(action, Action::CloseReader | Action::CloseWriter);
         if unsafe { (*raw).closed }
-            && matches!(
-                action,
-                Action::SeekReader | Action::SeekWriter | Action::Read | Action::Write
-            )
+            && matches!(action, Action::SeekReader | Action::SeekWriter | Action::Read | Action::Write)
         {
             return Err(unsafe { fail(raw, ArchiveError::Closed) });
         }
@@ -446,13 +390,7 @@ impl RuntimeArchive {
             tchar_width: size_of::<Tchar>() as u32,
         };
         let result = unsafe {
-            unix_file_archive::run(
-                ptr::addr_of_mut!((*raw).state),
-                services,
-                action,
-                argument,
-                data,
-            )
+            unix_file_archive::run(ptr::addr_of_mut!((*raw).state), services, action, argument, data)
         };
         // A failed virtual flush stops the shared policy before fclose. Ownership
         // still ends on explicit close, including when an earlier error is sticky.
@@ -463,27 +401,14 @@ impl RuntimeArchive {
                 (*raw).closed = true;
             }
             if unsafe { fclose(file) } != 0 {
-                let code = if unsafe { (*raw).loading } {
-                    Failure::ReaderClose
-                } else {
-                    Failure::WriterClose
-                };
+                let code =
+                    if unsafe { (*raw).loading } { Failure::ReaderClose } else { Failure::WriterClose };
                 unsafe {
-                    fail(
-                        raw,
-                        ArchiveError::Policy {
-                            code: code as u32,
-                            errno: stdio_errno(),
-                        },
-                    );
+                    fail(raw, ArchiveError::Policy { code: code as u32, errno: stdio_errno() });
                 }
             }
         }
-        if unsafe { (*raw).has_throwing_error() } {
-            Err(1)
-        } else {
-            result
-        }
+        if unsafe { (*raw).has_throwing_error() } { Err(1) } else { result }
     }
 }
 
@@ -502,13 +427,23 @@ impl Drop for RuntimeArchive {
 }
 
 unsafe fn fail(raw: *mut RuntimeArchive, error: ArchiveError) -> i32 {
-    if raw.is_null() { return 1; }
+    if raw.is_null() {
+        return 1;
+    }
     // A genuine thrown callback must not be hidden behind an earlier GNull
     // I/O flag. Preserve the first exception independently of soft failures.
     let soft = unsafe { (*raw).null_error_device } && matches!(&error, ArchiveError::Policy { .. });
-    let replace = unsafe { (*raw).error.is_none()
-        || (!soft && (*raw).null_error_device && matches!(&(*raw).error, Some(ArchiveError::Policy { .. }))) };
-    if replace { unsafe { (*raw).error = Some(error); } }
+    let replace = unsafe {
+        (*raw).error.is_none()
+            || (!soft
+                && (*raw).null_error_device
+                && matches!(&(*raw).error, Some(ArchiveError::Policy { .. })))
+    };
+    if replace {
+        unsafe {
+            (*raw).error = Some(error);
+        }
+    }
     i32::from(unsafe { (*raw).has_throwing_error() })
 }
 
@@ -518,11 +453,7 @@ unsafe fn record_status(raw: *mut RuntimeArchive, status: i32) -> i32 {
             fail(raw, ArchiveError::Callback(status));
         }
     }
-    if status == 0 && unsafe { (*raw).has_throwing_error() } {
-        1
-    } else {
-        status
-    }
+    if status == 0 && unsafe { (*raw).has_throwing_error() } { 1 } else { status }
 }
 
 unsafe extern "C" fn runtime_name_leaf(
@@ -537,16 +468,15 @@ unsafe extern "C" fn runtime_name_leaf(
     }
     let call = context.cast::<RuntimeNameCall<'_>>();
     let archive = unsafe { (*call).archive };
-    unsafe { output.write(0); }
+    unsafe {
+        output.write(0);
+    }
     match leaf {
-        Leaf::IsError => unsafe { output.write(i64::from((*archive).error.is_some())); },
+        Leaf::IsError => unsafe {
+            output.write(i64::from((*archive).error.is_some()));
+        },
         Leaf::Fail => {
-            return unsafe {
-                fail(
-                    archive,
-                    ArchiveError::Policy { code: argument as u32, errno: None },
-                )
-            };
+            return unsafe { fail(archive, ArchiveError::Policy { code: argument as u32, errno: None }) };
         }
         Leaf::ByteOrderSerialize => return unsafe { serialize_raw(archive, data, argument) },
         Leaf::NameText => {
@@ -584,23 +514,35 @@ unsafe extern "C" fn runtime_name_leaf(
             let text = unsafe { std::slice::from_raw_parts(data.cast::<u32>(), length) };
             match unsafe { (*call).mapping.add_name(text) } {
                 Ok(name) => {
-                    unsafe { (*call).loaded = Some(name); }
+                    unsafe {
+                        (*call).loaded = Some(name);
+                    }
                     let services = Hp2UnixArchiveServices {
-                        context, call: runtime_name_leaf, tchar_width: size_of::<Tchar>() as u32,
+                        context,
+                        call: runtime_name_leaf,
+                        tchar_width: size_of::<Tchar>() as u32,
                     };
                     let published = unsafe { unix_file_archive::publish_loaded_name(services) };
-                    unsafe { (*call).loaded = None; }
-                    if let Err(status) = published { return unsafe { record_status(archive, status) }; }
+                    unsafe {
+                        (*call).loaded = None;
+                    }
+                    if let Err(status) = published {
+                        return unsafe { record_status(archive, status) };
+                    }
                 }
                 Err(status) => return unsafe { record_status(archive, status) },
             }
         }
-        Leaf::LoadedNameValid => unsafe { output.write(i64::from((*call).loaded.is_some())); },
+        Leaf::LoadedNameValid => unsafe {
+            output.write(i64::from((*call).loaded.is_some()));
+        },
         Leaf::PublishName => {
             let Some(name) = (unsafe { (*call).loaded }) else {
                 return unsafe { fail(archive, ArchiveError::MissingName) };
             };
-            unsafe { (*call).name_index.write_unaligned(name); }
+            unsafe {
+                (*call).name_index.write_unaligned(name);
+            }
         }
         _ => return unsafe { fail(archive, ArchiveError::MissingName) },
     }
@@ -635,18 +577,8 @@ unsafe extern "C" fn unix_leaf(
                 ]
                 .iter()
                 .any(|failure| *failure as i64 == argument);
-                let errno = if os_failure {
-                    stdio_errno()
-                } else {
-                    None
-                };
-                return fail(
-                    raw,
-                    ArchiveError::Policy {
-                        code: argument as u32,
-                        errno,
-                    },
-                );
+                let errno = if os_failure { stdio_errno() } else { None };
+                return fail(raw, ArchiveError::Policy { code: argument as u32, errno });
             }
             Leaf::Seek => *output = fseeko((*raw).state.file, argument, 0) as i64,
             Leaf::Read => *output = fread(data, 1, argument as usize, (*raw).state.file) as i64,
@@ -660,18 +592,12 @@ unsafe extern "C" fn unix_leaf(
                 (*raw).closed = true;
             }
             Leaf::VirtualFlush => {
-                return RuntimeArchive::run(raw, Action::Flush, 0, ptr::null_mut())
-                    .err()
-                    .unwrap_or(0);
+                return RuntimeArchive::run(raw, Action::Flush, 0, ptr::null_mut()).err().unwrap_or(0);
             }
             Leaf::VirtualClose => {
                 return RuntimeArchive::run(
                     raw,
-                    if (*raw).loading {
-                        Action::CloseReader
-                    } else {
-                        Action::CloseWriter
-                    },
+                    if (*raw).loading { Action::CloseReader } else { Action::CloseWriter },
                     0,
                     ptr::null_mut(),
                 )
@@ -691,16 +617,7 @@ unsafe extern "C" fn unix_leaf(
 
 unsafe fn serialize_raw(raw: *mut RuntimeArchive, data: *mut c_void, bytes: i64) -> i32 {
     unsafe {
-        RuntimeArchive::run(
-            raw,
-            if (*raw).loading {
-                Action::Read
-            } else {
-                Action::Write
-            },
-            bytes,
-            data,
-        )
+        RuntimeArchive::run(raw, if (*raw).loading { Action::Read } else { Action::Write }, bytes, data)
     }
     .err()
     .unwrap_or(0)
@@ -835,13 +752,7 @@ unsafe fn resize_array(array: *mut TArrayRaw, count: i32, width: i32) -> i32 {
     let slots = unsafe { array_slots(array) };
     let (num, max) = unsafe { (slots.num.read(), slots.max.read()) };
     let result = unsafe {
-        array_storage::set_exact(
-            slots,
-            count,
-            width,
-            ptr::null(),
-            array_services(ptr::null_mut()),
-        )
+        array_storage::set_exact(slots, count, width, ptr::null(), array_services(ptr::null_mut()))
     };
     if result.is_err() {
         // The canonical policy publishes Num/Max before realloc. Unlike a native
@@ -911,11 +822,7 @@ unsafe extern "C" fn wire_allocate(context: *mut c_void, count: i32, output: *mu
     0
 }
 unsafe extern "C" fn to_ansi(value: i32) -> u8 {
-    if (0..=255).contains(&value) {
-        value as u8
-    } else {
-        b'?'
-    }
+    if (0..=255).contains(&value) { value as u8 } else { b'?' }
 }
 unsafe extern "C" fn from_ansi(value: u8) -> i32 {
     value as i32
@@ -1013,11 +920,7 @@ unsafe extern "C" fn archive_tell(ar: *mut c_void, position: *mut i32) -> i32 {
     let result = unsafe {
         RuntimeArchive::run(
             ar.cast(),
-            if (*ar.cast::<RuntimeArchive>()).loading {
-                Action::TellReader
-            } else {
-                Action::TellWriter
-            },
+            if (*ar.cast::<RuntimeArchive>()).loading { Action::TellReader } else { Action::TellWriter },
             0,
             ptr::null_mut(),
         )
@@ -1035,11 +938,7 @@ unsafe extern "C" fn archive_seek(ar: *mut c_void, position: i32) -> i32 {
     unsafe {
         RuntimeArchive::run(
             ar.cast(),
-            if (*ar.cast::<RuntimeArchive>()).loading {
-                Action::SeekReader
-            } else {
-                Action::SeekWriter
-            },
+            if (*ar.cast::<RuntimeArchive>()).loading { Action::SeekReader } else { Action::SeekWriter },
             position as i64,
             ptr::null_mut(),
         )

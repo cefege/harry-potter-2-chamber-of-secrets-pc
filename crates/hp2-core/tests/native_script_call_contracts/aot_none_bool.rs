@@ -1,31 +1,52 @@
 //! Saved-bytecode assignment behavior compared with an actual compiled Frame body.
 use super::*;
-use hp2_core::script_aot::{wr_bool, Frame};
+use hp2_core::script_aot::{Frame, wr_bool};
 
 #[repr(C)]
-struct Receiver { raw: UObject, bits: u32 }
+struct Receiver {
+    raw: UObject,
+    bits: u32,
+}
 
 const OBJECT_OPS: hp2_core::object_owner::ClassOps =
     hp2_core::core_class_specs::NativeRecordKind::Object.operations();
-static CLASSES: &[hp2_core::core_class_specs::NativeClassSpec] = &[
-    hp2_core::core_class_specs::NativeClassSpec {
-        short_name: "NoneBoolReceiver", package: "Core", super_name: Some("Object"),
-        within: "Object", flags: 0, object_flags: 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000,
-        config: "System", guid: [0; 4], kind: hp2_core::core_class_specs::NativeRecordKind::Object,
-        layout: Some(std::alloc::Layout::new::<Receiver>()), operations: Some(OBJECT_OPS),
+static CLASSES: &[hp2_core::core_class_specs::NativeClassSpec] =
+    &[hp2_core::core_class_specs::NativeClassSpec {
+        short_name: "NoneBoolReceiver",
+        package: "Core",
+        super_name: Some("Object"),
+        within: "Object",
+        flags: 0,
+        object_flags: 4 | 0x0008_0000 | 0x0000_4000 | 0x0400_0000,
+        config: "System",
+        guid: [0; 4],
+        kind: hp2_core::core_class_specs::NativeRecordKind::Object,
+        layout: Some(std::alloc::Layout::new::<Receiver>()),
+        operations: Some(OBJECT_OPS),
         properties: &[
-            hp2_core::core_class_specs::StartupProperty { name: "bFirst",
+            hp2_core::core_class_specs::StartupProperty {
+                name: "bFirst",
                 kind: hp2_core::core_class_specs::StartupPropertyKind::Bool { bit_mask: 64 },
-                category: "Fixture", property_flags: 1, object_flags: 4, inner_name: None,
-                offset: std::mem::offset_of!(Receiver, bits), array_dim: 1 },
-            hp2_core::core_class_specs::StartupProperty { name: "bSecond",
+                category: "Fixture",
+                property_flags: 1,
+                object_flags: 4,
+                inner_name: None,
+                offset: std::mem::offset_of!(Receiver, bits),
+                array_dim: 1,
+            },
+            hp2_core::core_class_specs::StartupProperty {
+                name: "bSecond",
                 kind: hp2_core::core_class_specs::StartupPropertyKind::Bool { bit_mask: 128 },
-                category: "Fixture", property_flags: 1, object_flags: 4, inner_name: None,
-                offset: std::mem::offset_of!(Receiver, bits), array_dim: 1 },
+                category: "Fixture",
+                property_flags: 1,
+                object_flags: 4,
+                inner_name: None,
+                offset: std::mem::offset_of!(Receiver, bits),
+                array_dim: 1,
+            },
         ],
         defaults: &[],
-    },
-];
+    }];
 const FUNCTION: &str = "SavedNoneBoolFixture.Suite.Run";
 static FIELDS: OnceLock<[ScriptFieldDescriptor; 2]> = OnceLock::new();
 static CATALOG: OnceLock<[ScriptBindingDescriptor; 1]> = OnceLock::new();
@@ -41,22 +62,46 @@ fn capture(_: CoreAccess<'_>, _: i32, text: &[u32]) -> RuntimeResult<()> {
 
 fn fixture_owner(root: &Path) -> CoreOwner {
     // SAFETY: the class layout and lifecycle describe Receiver, and fixture metadata is trusted.
-    let owner = unsafe { CoreOwner::new_for_script_fixtures(CoreOptions {
-        content_profile: None,
-        data_root: root.to_owned(), system_ini: root.join("System/System.ini"),
-        user_ini: root.join("System/User.ini"), command_line: Vec::new(), output: capture, log_file: None,
-    }, CLASSES, None) }.unwrap();
+    let owner = unsafe {
+        CoreOwner::new_for_script_fixtures(
+            CoreOptions {
+                content_profile: None,
+                data_root: root.to_owned(),
+                system_ini: root.join("System/System.ini"),
+                user_ini: root.join("System/User.ini"),
+                command_line: Vec::new(),
+                output: capture,
+                log_file: None,
+            },
+            CLASSES,
+            None,
+        )
+    }
+    .unwrap();
     let access = owner.access();
-    access.set_process_mode(CoreProcessMode { is_client: true, is_scriptable: true, ..CoreProcessMode::default() });
-    unsafe { access.static_load_class(access.native_class("Commandlet").unwrap(), ptr::null_mut(),
-        &text("Core.SimpleCommandlet"), 1).unwrap(); }
+    access.set_process_mode(CoreProcessMode {
+        is_client: true,
+        is_scriptable: true,
+        ..CoreProcessMode::default()
+    });
+    unsafe {
+        access
+            .static_load_class(
+                access.native_class("Commandlet").unwrap(),
+                ptr::null_mut(),
+                &text("Core.SimpleCommandlet"),
+                1,
+            )
+            .unwrap();
+    }
     owner
 }
 
 fn field(access: CoreAccess<'_>, name: &str) -> *mut UProperty {
     let class = access.native_class("Core.NoneBoolReceiver").unwrap();
     let name = access.intern_str(name, FindName::Find).unwrap();
-    let property = unsafe { access.find_field(class.cast(), name, access.native_class("Property").unwrap()) }.cast::<UProperty>();
+    let property = unsafe { access.find_field(class.cast(), name, access.native_class("Property").unwrap()) }
+        .cast::<UProperty>();
     assert!(!property.is_null());
     property
 }
@@ -74,30 +119,58 @@ fn save(root: &Path) -> [u8; 32] {
     let owner = fixture_owner(root);
     let access = owner.access();
     unsafe {
-        let package = access.construct_object(access.native_class("Package").unwrap(), ptr::null_mut(),
-            access.intern_str("SavedNoneBoolFixture", FindName::Add).unwrap(), 4, ptr::null_mut()).unwrap();
-        let suite = access.construct_object(access.native_class("State").unwrap(), package,
-            access.intern_str("Suite", FindName::Add).unwrap(), 4, ptr::null_mut()).unwrap().cast::<UStruct>();
+        let package = access
+            .construct_object(
+                access.native_class("Package").unwrap(),
+                ptr::null_mut(),
+                access.intern_str("SavedNoneBoolFixture", FindName::Add).unwrap(),
+                4,
+                ptr::null_mut(),
+            )
+            .unwrap();
+        let suite = access
+            .construct_object(
+                access.native_class("State").unwrap(),
+                package,
+                access.intern_str("Suite", FindName::Add).unwrap(),
+                4,
+                ptr::null_mut(),
+            )
+            .unwrap()
+            .cast::<UStruct>();
         let function = make_function(access, suite, "Run");
-        let effect = access.construct_object(access.native_class("IntProperty").unwrap(), function.cast(),
-            access.intern_str("Effect", FindName::Add).unwrap(), 4, ptr::null_mut()).unwrap().cast::<UProperty>();
-        (*effect).array_dim = 1; (*effect).element_size = 4; (*effect).offset = 4;
+        let effect = access
+            .construct_object(
+                access.native_class("IntProperty").unwrap(),
+                function.cast(),
+                access.intern_str("Effect", FindName::Add).unwrap(),
+                4,
+                ptr::null_mut(),
+            )
+            .unwrap()
+            .cast::<UProperty>();
+        (*effect).array_dim = 1;
+        (*effect).element_size = 4;
+        (*effect).offset = 4;
         let result = (*function.cast::<UStruct>()).children.cast::<UProperty>();
         (*result.cast::<UField>()).next = effect.cast();
         (*function.cast::<UStruct>()).properties_size = 8;
-        (*suite).properties_align = 4; (*suite).children = function.cast();
+        (*suite).properties_align = 4;
+        (*suite).children = function.cast();
 
         // Each null context skips its instance property; nested RHS assignments expose effects.
-        let mut code = vec![generated::EX_Let as u8, generated::EX_Context as u8,
-            generated::EX_NoObject as u8];
-        code.extend(5_u16.to_le_bytes()); code.push(4);
+        let mut code =
+            vec![generated::EX_Let as u8, generated::EX_Context as u8, generated::EX_NoObject as u8];
+        code.extend(5_u16.to_le_bytes());
+        code.push(4);
         variable(&mut code, generated::EX_InstanceVariable as u8, field(access, "bFirst"));
         code.push(generated::EX_Let as u8);
         variable(&mut code, generated::EX_LocalVariable as u8, effect);
-        code.push(generated::EX_IntConst as u8); code.extend(42_i32.to_le_bytes());
-        code.extend([generated::EX_LetBool as u8, generated::EX_Context as u8,
-            generated::EX_NoObject as u8]);
-        code.extend(5_u16.to_le_bytes()); code.push(4);
+        code.push(generated::EX_IntConst as u8);
+        code.extend(42_i32.to_le_bytes());
+        code.extend([generated::EX_LetBool as u8, generated::EX_Context as u8, generated::EX_NoObject as u8]);
+        code.extend(5_u16.to_le_bytes());
+        code.push(4);
         variable(&mut code, generated::EX_InstanceVariable as u8, field(access, "bFirst"));
         code.push(generated::EX_LetBool as u8);
         bool_instance(&mut code, field(access, "bFirst"));
@@ -111,16 +184,25 @@ fn save(root: &Path) -> [u8; 32] {
         let digest = hash(&code);
         let mut scripts = Scripts(vec![(function, code)]);
         let bytes = &mut scripts.0[0].1;
-        (*function.cast::<UStruct>()).script = TArrayRaw {
-            data: bytes.as_mut_ptr().cast(), num: bytes.len() as i32, max: bytes.len() as i32,
-        };
-        assert!(access.save_package(package, suite.cast(), 4, &root.join("System/SavedNoneBoolFixture.u"), None).unwrap());
-        drop(scripts); owner.shutdown().unwrap(); digest
+        (*function.cast::<UStruct>()).script =
+            TArrayRaw { data: bytes.as_mut_ptr().cast(), num: bytes.len() as i32, max: bytes.len() as i32 };
+        assert!(
+            access
+                .save_package(package, suite.cast(), 4, &root.join("System/SavedNoneBoolFixture.u"), None)
+                .unwrap()
+        );
+        drop(scripts);
+        owner.shutdown().unwrap();
+        digest
     }
 }
 
-unsafe fn body(access: CoreAccess<'_>, object: *mut UObject, function: *mut UFunction,
-    call: &mut NativeCall<'_>) -> RuntimeResult<()> {
+unsafe fn body(
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+    function: *mut UFunction,
+    call: &mut NativeCall<'_>,
+) -> RuntimeResult<()> {
     RUNS.set(RUNS.get() + 1);
     unsafe {
         let mut f = Frame::enter(access, object, function, call);
@@ -151,7 +233,8 @@ fn none_assignments_evaluate_rhs_and_packed_bool_writes_preserve_neighbors() {
     assert!(!root.exists(), "fixture directory must be fresh: {}", root.display());
     fs::create_dir_all(root.join("System")).unwrap();
     let core = fs::read(retail.join("System/Core.u")).unwrap();
-    assert_eq!(core.len(), 61684); assert_eq!(hash(&core), RETAIL_CORE_SHA);
+    assert_eq!(core.len(), 61684);
+    assert_eq!(hash(&core), RETAIL_CORE_SHA);
     fs::write(root.join("System/Core.u"), core).unwrap();
     for (from, to) in [("Default.ini", "System.ini"), ("DefUser.ini", "User.ini")] {
         fs::copy(retail.join("System").join(from), root.join("System").join(to)).unwrap();
@@ -162,37 +245,91 @@ fn none_assignments_evaluate_rhs_and_packed_bool_writes_preserve_neighbors() {
     for compiled in [false, true] {
         let owner = fixture_owner(&root);
         let access = owner.access();
-        let function = unsafe { access.static_load_object(access.native_class("Function").unwrap(), ptr::null_mut(),
-            &text(FUNCTION), 1).unwrap().cast::<UFunction>() };
+        let function = unsafe {
+            access
+                .static_load_object(
+                    access.native_class("Function").unwrap(),
+                    ptr::null_mut(),
+                    &text(FUNCTION),
+                    1,
+                )
+                .unwrap()
+                .cast::<UFunction>()
+        };
         assert!(!function.is_null());
         if compiled {
-            let sig = signature(access, function, FUNCTION,
-                ["SavedNoneBoolFixture.Suite.Run.ReturnValue", "SavedNoneBoolFixture.Suite.Run.Effect"], &FIELDS);
+            let sig = signature(
+                access,
+                function,
+                FUNCTION,
+                ["SavedNoneBoolFixture.Suite.Run.ReturnValue", "SavedNoneBoolFixture.Suite.Run.Effect"],
+                &FIELDS,
+            );
             assert_eq!((sig.properties_size, sig.properties_align), (8, 4));
-            let catalog = CATALOG.get_or_init(|| [ScriptBindingDescriptor {
-                identity: FUNCTION, package_sha256: package_sha, body_sha256: body_sha, signature: sig,
-                receiver_fields: &[], body, entry: hp2_core::script_runtime::local_entry::<8, 4>,
-            }]);
+            let catalog = CATALOG.get_or_init(|| {
+                [ScriptBindingDescriptor {
+                    identity: FUNCTION,
+                    package_sha256: package_sha,
+                    body_sha256: body_sha,
+                    signature: sig,
+                    receiver_fields: &[],
+                    body,
+                    entry: hp2_core::script_runtime::local_entry::<8, 4>,
+                }]
+            });
             access.install_compiled_scripts(catalog).unwrap();
         }
-        let object = unsafe { access.construct_object(access.native_class("Core.NoneBoolReceiver").unwrap(),
-            access.transient_package(), 0, 0x4000, ptr::null_mut()).unwrap() };
-        unsafe { (*object.cast::<Receiver>()).bits = 0x85; }
-        LOG.with(|log| log.borrow_mut().clear()); RUNS.set(0);
-        let mut params = 0_i32; let mut result = -1_i32;
-        unsafe { access.execute_event(object, function, (&raw mut params).cast(), (&raw mut result).cast()).unwrap(); }
+        let object = unsafe {
+            access
+                .construct_object(
+                    access.native_class("Core.NoneBoolReceiver").unwrap(),
+                    access.transient_package(),
+                    0,
+                    0x4000,
+                    ptr::null_mut(),
+                )
+                .unwrap()
+        };
+        unsafe {
+            (*object.cast::<Receiver>()).bits = 0x85;
+        }
+        LOG.with(|log| log.borrow_mut().clear());
+        RUNS.set(0);
+        let mut params = 0_i32;
+        let mut result = -1_i32;
+        unsafe {
+            access
+                .execute_event(object, function, (&raw mut params).cast(), (&raw mut result).cast())
+                .unwrap();
+        }
         assert_eq!(result, 42, "None Let must evaluate its RHS, compiled={compiled}");
-        assert_eq!(unsafe { (*object.cast::<Receiver>()).bits }, 0x45,
-            "None LetBool evaluates its RHS and both masks preserve neighbors, compiled={compiled}");
+        assert_eq!(
+            unsafe { (*object.cast::<Receiver>()).bits },
+            0x45,
+            "None LetBool evaluates its RHS and both masks preserve neighbors, compiled={compiled}"
+        );
         assert_eq!(RUNS.get(), usize::from(compiled));
-        let warnings: Vec<_> = LOG.with(|log| log.borrow().iter().filter(|line|
-            line.contains("Attempt to assigned variable through None") || line.contains("Accessed None")
-        ).cloned().collect());
+        let warnings: Vec<_> = LOG.with(|log| {
+            log.borrow()
+                .iter()
+                .filter(|line| {
+                    line.contains("Attempt to assigned variable through None")
+                        || line.contains("Accessed None")
+                })
+                .cloned()
+                .collect()
+        });
         assert_eq!(warnings.len(), 3, "two null contexts and only None Let warns: {warnings:?}");
-        assert!(warnings.iter().any(|line| line.contains("Suite.Run:000B") &&
-            line.contains("Attempt to assigned variable through None")), "original warning offset: {warnings:?}");
-        if compiled { assert_eq!(warnings, baseline, "exact warning text and offset"); }
-        else { baseline = warnings; }
+        assert!(
+            warnings.iter().any(|line| line.contains("Suite.Run:000B")
+                && line.contains("Attempt to assigned variable through None")),
+            "original warning offset: {warnings:?}"
+        );
+        if compiled {
+            assert_eq!(warnings, baseline, "exact warning text and offset");
+        } else {
+            baseline = warnings;
+        }
         owner.shutdown().unwrap();
     }
 }

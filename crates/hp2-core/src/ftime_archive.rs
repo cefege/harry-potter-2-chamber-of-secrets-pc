@@ -49,13 +49,7 @@ mod tests {
 
     #[test]
     fn float_bitfields_match_legacy_layout() {
-        for bits in [
-            0x0000_0000,
-            0x3f00_0000,
-            0xc0a0_0000,
-            0x7f80_0000,
-            0x7fc1_2345,
-        ] {
+        for bits in [0x0000_0000, 0x3f00_0000, 0xc0a0_0000, 0x7f80_0000, 0x7fc1_2345] {
             assert_eq!(unpack_float_bits(pack_float_bits(bits)), bits);
         }
         assert_eq!(pack_float_bits(0x3f00_0000), 0x07e0_0000_0000_0000);

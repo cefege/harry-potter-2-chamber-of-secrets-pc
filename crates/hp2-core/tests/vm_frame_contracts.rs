@@ -65,21 +65,9 @@ impl Fixture {
             buffer: [0; 1024],
             frames,
             nodes: [
-                Node {
-                    env: null_mut(),
-                    name: "Child",
-                    line: 17,
-                },
-                Node {
-                    env: null_mut(),
-                    name: "Parent",
-                    line: 23,
-                },
-                Node {
-                    env: null_mut(),
-                    name: "Grand",
-                    line: 42,
-                },
+                Node { env: null_mut(), name: "Child", line: 17 },
+                Node { env: null_mut(), name: "Parent", line: 23 },
+                Node { env: null_mut(), name: "Grand", line: 42 },
             ],
             strict: 0,
             logs: Vec::new(),
@@ -154,11 +142,7 @@ unsafe extern "C" fn buffer(frame: *const c_void, out: *mut *mut c_void) -> i32 
     unsafe {
         let state = (*frame.cast::<Frame>()).env;
         out.write(addr_of_mut!((*state).buffer).cast());
-        if (*state).fail_buffer {
-            (*state).status
-        } else {
-            0
-        }
+        if (*state).fail_buffer { (*state).status } else { 0 }
     }
 }
 unsafe extern "C" fn outer(object: *mut c_void) -> *mut c_void {
@@ -172,11 +156,7 @@ unsafe fn append(out: *mut Tchar, text: &str) {
         out.add(text.chars().count()).write(0);
     }
 }
-unsafe extern "C" fn format_description(
-    out: *mut c_void,
-    node: *mut c_void,
-    outer: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn format_description(out: *mut c_void, node: *mut c_void, outer: *mut c_void) -> i32 {
     unsafe {
         let node = node.cast::<Node>();
         let state = (*node).env;
@@ -185,15 +165,8 @@ unsafe extern "C" fn format_description(
             append(out.cast(), "partial");
             return (*state).status;
         }
-        let prefix = if outer as usize == 0x100 {
-            ""
-        } else {
-            "Relocated/"
-        };
-        append(
-            out.cast(),
-            &format!("{}{}({})", prefix, (*node).name, (*node).line),
-        );
+        let prefix = if outer as usize == 0x100 { "" } else { "Relocated/" };
+        append(out.cast(), &format!("{}{}({})", prefix, (*node).name, (*node).line));
         if node == addr_of_mut!((*state).nodes[0]) {
             if (*state).change_parent {
                 (*state).frames[0].frame.parent = addr_of_mut!((*state).frames[2].frame);
@@ -230,26 +203,13 @@ unsafe extern "C" fn logf(frame: *mut c_void, _: *const c_void) -> i32 {
 unsafe extern "C" fn undefined(_: *mut c_void, _: *mut c_void, _: *mut c_void) -> i32 {
     67
 }
-unsafe extern "C" fn positive(
-    context: *mut c_void,
-    frame: *mut c_void,
-    result: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn positive(context: *mut c_void, frame: *mut c_void, result: *mut c_void) -> i32 {
     unsafe { invoke_operand(context, frame, result, 0x81) }
 }
-unsafe extern "C" fn negative(
-    context: *mut c_void,
-    frame: *mut c_void,
-    result: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn negative(context: *mut c_void, frame: *mut c_void, result: *mut c_void) -> i32 {
     unsafe { invoke_operand(context, frame, result, 0xff) }
 }
-unsafe fn invoke_operand(
-    context: *mut c_void,
-    frame: *mut c_void,
-    result: *mut c_void,
-    opcode: u32,
-) -> i32 {
+unsafe fn invoke_operand(context: *mut c_void, frame: *mut c_void, result: *mut c_void, opcode: u32) -> i32 {
     unsafe {
         let frame = frame.cast::<Frame>();
         let state = (*frame).env;
@@ -257,11 +217,7 @@ unsafe fn invoke_operand(
         let operand = (*frame).frame.code.read();
         (&mut *addr_of_mut!((*state).dispatches)).push((opcode, (*frame).frame.code as usize, operand));
         (*frame).frame.code = (*frame).frame.code.add(1);
-        let value = if opcode == 0x81 {
-            u32::from(operand)
-        } else {
-            (-(operand as i32)) as u32
-        };
+        let value = if opcode == 0x81 { u32::from(operand) } else { (-(operand as i32)) as u32 };
         if !result.is_null() {
             result.cast::<u32>().write_unaligned(value);
         }
@@ -272,11 +228,7 @@ unsafe fn invoke_operand(
     }
 }
 
-unsafe extern "C" fn reenter(
-    context: *mut c_void,
-    frame: *mut c_void,
-    result: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn reenter(context: *mut c_void, frame: *mut c_void, result: *mut c_void) -> i32 {
     unsafe {
         let state = (*frame.cast::<Frame>()).env;
         // Replace a handler while the outer native is active. Nested Step must
@@ -392,10 +344,7 @@ fn critical_event_short_circuits_strict_read_and_propagates_fatal_error() {
     unsafe {
         (*f.state()).status = 83;
     }
-    assert_eq!(
-        unsafe { vm_frame::serialize(f.root().cast(), null(), 91, &s) },
-        Err(83)
-    );
+    assert_eq!(unsafe { vm_frame::serialize(f.root().cast(), null(), 91, &s) }, Err(83));
     assert_eq!(unsafe { &(*f.state()).logs }, &["fatal"]);
 }
 
@@ -409,10 +358,7 @@ fn noncritical_severity_observes_current_nonzero_strict_flag() {
             vm_frame::serialize(f.root().cast(), null(), 12, &s).unwrap();
         }
     }
-    assert_eq!(
-        unsafe { &(*f.state()).logs },
-        &["warning", "fatal", "warning"]
-    );
+    assert_eq!(unsafe { &(*f.state()).logs }, &["warning", "fatal", "warning"]);
 }
 
 #[test]
@@ -432,9 +378,7 @@ fn opcode_is_consumed_before_dispatch_and_result_alias_cannot_change_selection()
         unsafe { &(*f.state()).dispatches },
         &[(0x81, unsafe { code.as_ptr().add(1) } as usize, 0x42)]
     );
-    assert_eq!(unsafe { (*f.root()).code }, unsafe {
-        code.as_mut_ptr().add(2)
-    });
+    assert_eq!(unsafe { (*f.root()).code }, unsafe { code.as_mut_ptr().add(2) });
 }
 
 #[test]
@@ -448,21 +392,12 @@ fn dispatch_failure_keeps_consumption_output_and_reentrant_cursor_redirection() 
         (*f.state()).redirect = redirected.as_mut_ptr();
         (*f.state()).status = 89;
     }
-    assert_eq!(
-        f.step(null_mut(), unsafe { result.as_mut_ptr().add(1) }.cast()),
-        Err(89)
-    );
+    assert_eq!(f.step(null_mut(), unsafe { result.as_mut_ptr().add(1) }.cast()), Err(89));
     assert_eq!(result[0], 0xa5);
     assert_eq!(result[5], 0xa5);
-    assert_eq!(
-        u32::from_ne_bytes(result[1..5].try_into().unwrap()),
-        (-85i32) as u32
-    );
+    assert_eq!(u32::from_ne_bytes(result[1..5].try_into().unwrap()), (-85i32) as u32);
     assert_eq!(unsafe { (*f.root()).code }, redirected.as_mut_ptr());
-    assert_eq!(
-        unsafe { &(*f.state()).dispatches },
-        &[(255, unsafe { code.as_ptr().add(1) } as usize, 0x55)]
-    );
+    assert_eq!(unsafe { &(*f.state()).dispatches }, &[(255, unsafe { code.as_ptr().add(1) } as usize, 0x55)]);
 }
 
 #[test]
@@ -488,10 +423,7 @@ fn reentry_observes_live_table_and_stops_at_the_first_native_failure() {
         (*f.state()).native_table[0xff] = Some(positive);
         (*f.state()).status = 89;
     }
-    assert_eq!(
-        f.step((&raw mut services).cast(), (&raw mut result).cast()),
-        Err(89)
-    );
+    assert_eq!(f.step((&raw mut services).cast(), (&raw mut result).cast()), Err(89));
     assert_eq!(result, (-85i32) as u32);
     assert_eq!(unsafe { (*f.root()).code }, unsafe { code.as_mut_ptr().add(3) });
     assert_eq!(
@@ -534,11 +466,7 @@ fn initialization_preserves_early_field_mutation_and_first_failure_during_reentr
             assert_eq!((*root).object, addr_of_mut!((*state).frames[2].frame).cast());
             (*root).node = addr_of_mut!((*state).nodes[2]).cast();
             (*root).object = addr_of_mut!((*state).nodes[1]).cast();
-            vm_frame::initialize_object(
-                addr_of_mut!((*state).frames[1].frame),
-                node,
-                &INITIALIZATION,
-            );
+            vm_frame::initialize_object(addr_of_mut!((*state).frames[1].frame), node, &INITIALIZATION);
             out.write(addr_of_mut!((*state).buffer).cast::<u8>().offset(offset as isize));
             (*state).status
         }

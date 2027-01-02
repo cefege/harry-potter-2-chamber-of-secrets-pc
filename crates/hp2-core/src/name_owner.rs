@@ -8,7 +8,7 @@ use hp2_abi::engine::generated::{FName, FNameEntry};
 
 use crate::ansi::Tchar;
 use crate::core_access::{RuntimeError, RuntimeResult};
-use crate::name::{self, NameStorage, NAME_HASH_BINS, NAME_SIZE, RF_NATIVE};
+use crate::name::{self, NAME_HASH_BINS, NAME_SIZE, NameStorage, RF_NATIVE};
 
 /// Name insertion behavior corresponding to `EFindName`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,11 +44,7 @@ impl Default for NameOwner {
 impl NameOwner {
     /// Creates an uninitialized owner.
     pub const fn new() -> Self {
-        Self {
-            storage: NameStorage::new(),
-            intrinsic_slab: Vec::new(),
-            _engine_thread: PhantomData,
-        }
+        Self { storage: NameStorage::new(), intrinsic_slab: Vec::new(), _engine_thread: PhantomData }
     }
 
     /// Initializes the canonical table with independently owned intrinsic entries.
@@ -131,7 +127,9 @@ impl NameOwner {
             // SAFETY: lookup returned a live table entry owned by this NameOwner.
             if mode == FindName::Intrinsic {
                 // FName::SetFlags(RF_Native) also updates an already interned entry.
-                unsafe { (*entry).flags |= RF_NATIVE; }
+                unsafe {
+                    (*entry).flags |= RF_NATIVE;
+                }
             }
             let index = unsafe { (*entry).index };
             if mode == FindName::Define
@@ -194,7 +192,6 @@ impl NameOwner {
         }
     }
 
-
     /// Reports whether a slot index denotes a valid name (zero is always valid).
     pub fn is_valid(&self, index: i32) -> bool {
         self.storage.is_valid(index)
@@ -234,7 +231,9 @@ impl NameOwner {
         let mut names = 0i32;
         let mut used = 0i32;
         for head in self.storage.bins() {
-            if head.is_null() { continue; }
+            if head.is_null() {
+                continue;
+            }
             used += 1;
             let mut entry = *head;
             while !entry.is_null() {
@@ -244,7 +243,6 @@ impl NameOwner {
         }
         (names, used, crate::name::NAME_HASH_BINS as i32)
     }
-
 
     /// Removes a non-intrinsic entry and makes its index the next reusable slot.
     ///
@@ -263,8 +261,7 @@ impl NameOwner {
             return Err(RuntimeError::new("!(NameEntry->Flags & RF_Native)"));
         }
         // SAFETY: this valid slot owns an entry whose UTF-32 name is terminated.
-        let hash = name::strihash_text(unsafe { &(*entry).name }) as usize
-            & (NAME_HASH_BINS - 1);
+        let hash = name::strihash_text(unsafe { &(*entry).name }) as usize & (NAME_HASH_BINS - 1);
         let mut link = &mut self.storage.bins[hash] as *mut *mut FNameEntry;
         // SAFETY: this mutable owner exclusively controls the bucket links and entry.
         unsafe {
@@ -321,9 +318,6 @@ impl NameOwner {
     pub(crate) fn storage_ptr(&mut self) -> *mut NameStorage {
         &mut self.storage
     }
-
-
-
 }
 impl Drop for NameOwner {
     fn drop(&mut self) {
@@ -373,5 +367,3 @@ fn copy_name_text(entry: &mut [u32; NAME_SIZE], text: &[u32]) {
     entry[..text.len()].copy_from_slice(text);
     entry[text.len()] = 0;
 }
-
-

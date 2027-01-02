@@ -4,17 +4,19 @@
 //! order. Direct Rust callers carry the first failure in `Result`; they do not
 //! publish an exception in foreign thread-local storage.
 
-use crate::name_owner::{FindName, NameOwner};
 use crate::canonical_vm_native::VmNativeSpec;
+use crate::name_owner::{FindName, NameOwner};
 use crate::object_collections::ObjectCollection;
-use hp2_abi::engine::generated::{FFrame, FNameEntry, TArrayRaw, UClass, UFunction, UObject, UProperty, UStruct};
+use crate::object_storage::{self, ObjectStorage};
+use hp2_abi::engine::generated::{
+    FFrame, FNameEntry, TArrayRaw, UClass, UFunction, UObject, UProperty, UStruct,
+};
 use std::any::Any;
 use std::cell::{Cell, RefCell, UnsafeCell};
 use std::fmt;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use crate::object_storage::{self, ObjectStorage};
 
 pub type RuntimeResult<T> = Result<T, RuntimeError>;
 
@@ -33,13 +35,8 @@ pub struct RuntimeError {
 }
 impl RuntimeError {
     pub fn from_utf32(diagnostic: Vec<u32>) -> Self {
-        Self {
-            diagnostic,
-            context: Vec::new(),
-            source_path: None,
-        }
+        Self { diagnostic, context: Vec::new(), source_path: None }
     }
-
 
     pub fn new(diagnostic: &str) -> Self {
         Self::from_utf32(diagnostic.chars().map(u32::from).collect())
@@ -114,12 +111,18 @@ pub struct DebugParameters<'a> {
 }
 
 impl DebugParameters<'_> {
-    pub fn len(&self) -> usize { self.len }
-    pub fn is_empty(&self) -> bool { self.len == 0 }
+    pub fn len(&self) -> usize {
+        self.len
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
 
     /// Returns a checked address, not a reference to potentially aliased storage.
     pub fn address(&self, offset: usize, size: usize) -> Option<*const u8> {
-        if offset.checked_add(size)? > self.len || self.address.is_null() { return None; }
+        if offset.checked_add(size)? > self.len || self.address.is_null() {
+            return None;
+        }
         // SAFETY: the caller constructing the view guarantees the entire extent.
         Some(unsafe { self.address.add(offset) })
     }
@@ -150,24 +153,70 @@ pub trait ScriptDebugger {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum CompiledCallPhase { ScriptCallEnter, FunctionEnter, FunctionExit, ScriptCallExit }
+pub enum CompiledCallPhase {
+    ScriptCallEnter,
+    FunctionEnter,
+    FunctionExit,
+    ScriptCallExit,
+}
 
 /// Source VM observations over actual live objects, frames and committed results.
 #[derive(Clone, Copy)]
 pub enum VmObservation {
-    ScriptCallEnter { object: *mut UObject, function: *mut UFunction, frame: *mut FFrame },
-    ScriptCallExit { object: *mut UObject, function: *mut UFunction, frame: *mut FFrame, result: *mut std::ffi::c_void },
-    FunctionEnter { object: *mut UObject, function: *mut UFunction, frame: *mut FFrame },
-    FunctionExit { object: *mut UObject, function: *mut UFunction, frame: *mut FFrame, result: *mut std::ffi::c_void },
+    ScriptCallEnter {
+        object: *mut UObject,
+        function: *mut UFunction,
+        frame: *mut FFrame,
+    },
+    ScriptCallExit {
+        object: *mut UObject,
+        function: *mut UFunction,
+        frame: *mut FFrame,
+        result: *mut std::ffi::c_void,
+    },
+    FunctionEnter {
+        object: *mut UObject,
+        function: *mut UFunction,
+        frame: *mut FFrame,
+    },
+    FunctionExit {
+        object: *mut UObject,
+        function: *mut UFunction,
+        frame: *mut FFrame,
+        result: *mut std::ffi::c_void,
+    },
     CompiledCall {
-        phase: CompiledCallPhase, object: *mut UObject, function: *mut UFunction,
-        parameters: *const u8, parameter_size: usize, result: *mut std::ffi::c_void,
+        phase: CompiledCallPhase,
+        object: *mut UObject,
+        function: *mut UFunction,
+        parameters: *const u8,
+        parameter_size: usize,
+        result: *mut std::ffi::c_void,
     },
     /// A declared native has been selected, before evaluation of its arguments.
-    NativeScopeEnter { object: *mut UObject, caller: *mut UObject, native_index: Option<u16> },
-    Rand { object: *mut UObject, raw: i32, bound: i32, index: i32 },
-    RandRange { object: *mut UObject, raw: i32, min: f32, max: f32, value: f32 },
-    StateBodyStep { object: *mut UObject, node: *mut UObject, native: bool },
+    NativeScopeEnter {
+        object: *mut UObject,
+        caller: *mut UObject,
+        native_index: Option<u16>,
+    },
+    Rand {
+        object: *mut UObject,
+        raw: i32,
+        bound: i32,
+        index: i32,
+    },
+    RandRange {
+        object: *mut UObject,
+        raw: i32,
+        min: f32,
+        max: f32,
+        value: f32,
+    },
+    StateBodyStep {
+        object: *mut UObject,
+        node: *mut UObject,
+        native: bool,
+    },
 }
 
 /// A synchronous observer may reenter Core, but must not retain live frame borrows.
@@ -246,7 +295,6 @@ struct StartupStructBinding {
     fields: &'static [crate::core_class_specs::StartupStructField],
 }
 
-
 struct CoreState {
     vm_natives: Cell<Option<&'static [VmNativeSpec]>>,
     objects: UnsafeCell<ObjectStorage>,
@@ -324,7 +372,15 @@ impl CoreOwner {
     /// Initializes the native Core graph and its actual constructors/defaults.
     /// No access capability escapes while bootstrap or registration is incomplete.
     pub fn new(options: CoreOptions) -> RuntimeResult<Self> {
-        Self::initialize_native_classes(options, &[], None, false, crate::script_profile::ScriptExecutionAuthority::FrozenRetail, &[crate::compiled_script::generated_registry::SCRIPT_BINDINGS], &[])
+        Self::initialize_native_classes(
+            options,
+            &[],
+            None,
+            false,
+            crate::script_profile::ScriptExecutionAuthority::FrozenRetail,
+            &[crate::compiled_script::generated_registry::SCRIPT_BINDINGS],
+            &[],
+        )
     }
 
     /// Initializes Core and additional immutable native class declarations in one canonical graph.
@@ -336,9 +392,18 @@ impl CoreOwner {
     /// Operation functions must obey the same access, reentrancy, and destruction
     /// contracts as Core's Rust `ClassOps`; layout must include the UObject prefix.
     pub unsafe fn with_native_classes(
-        options: CoreOptions, declarations: &'static [crate::core_class_specs::NativeClassSpec],
+        options: CoreOptions,
+        declarations: &'static [crate::core_class_specs::NativeClassSpec],
     ) -> RuntimeResult<Self> {
-        Self::initialize_native_classes(options, declarations, None, false, crate::script_profile::ScriptExecutionAuthority::FrozenRetail, &[crate::compiled_script::generated_registry::SCRIPT_BINDINGS], &[])
+        Self::initialize_native_classes(
+            options,
+            declarations,
+            None,
+            false,
+            crate::script_profile::ScriptExecutionAuthority::FrozenRetail,
+            &[crate::compiled_script::generated_registry::SCRIPT_BINDINGS],
+            &[],
+        )
     }
 
     #[cfg(any(test, feature = "script-reference"))]
@@ -356,7 +421,15 @@ impl CoreOwner {
         declarations: &'static [crate::core_class_specs::NativeClassSpec],
         context: Option<Box<dyn Any>>,
     ) -> RuntimeResult<Self> {
-        Self::initialize_native_classes(options, declarations, context, false, crate::script_profile::ScriptExecutionAuthority::SyntheticFixtures, &[], &[])
+        Self::initialize_native_classes(
+            options,
+            declarations,
+            context,
+            false,
+            crate::script_profile::ScriptExecutionAuthority::SyntheticFixtures,
+            &[],
+            &[],
+        )
     }
 
     /// Creates a frozen retail bytecode owner without installing compiled catalogs.
@@ -397,7 +470,15 @@ impl CoreOwner {
         declarations: &'static [crate::core_class_specs::NativeClassSpec],
         context: Option<Box<dyn Any>>,
     ) -> RuntimeResult<Self> {
-        Self::initialize_native_classes(options, declarations, context, false, crate::script_profile::ScriptExecutionAuthority::FrozenRetail, &[], &[])
+        Self::initialize_native_classes(
+            options,
+            declarations,
+            context,
+            false,
+            crate::script_profile::ScriptExecutionAuthority::FrozenRetail,
+            &[],
+            &[],
+        )
     }
 
     /// Initializes native classes with immutable higher-layer state available to callbacks.
@@ -417,7 +498,15 @@ impl CoreOwner {
         declarations: &'static [crate::core_class_specs::NativeClassSpec],
         context: T,
     ) -> RuntimeResult<Self> {
-        Self::initialize_native_classes(options, declarations, Some(Box::new(context)), false, crate::script_profile::ScriptExecutionAuthority::FrozenRetail, &[crate::compiled_script::generated_registry::SCRIPT_BINDINGS], &[])
+        Self::initialize_native_classes(
+            options,
+            declarations,
+            Some(Box::new(context)),
+            false,
+            crate::script_profile::ScriptExecutionAuthority::FrozenRetail,
+            &[crate::compiled_script::generated_registry::SCRIPT_BINDINGS],
+            &[],
+        )
     }
 
     /// Installs a complete compiled catalog before publishing native classes.
@@ -436,7 +525,15 @@ impl CoreOwner {
         catalog: &'static [crate::script_binding::ScriptBindingDescriptor],
         states: &'static [crate::script_state_binding::StateBindingDescriptor],
     ) -> RuntimeResult<Self> {
-        Self::initialize_native_classes(options, declarations, Some(Box::new(context)), false, crate::script_profile::ScriptExecutionAuthority::FrozenRetail, &[catalog], states)
+        Self::initialize_native_classes(
+            options,
+            declarations,
+            Some(Box::new(context)),
+            false,
+            crate::script_profile::ScriptExecutionAuthority::FrozenRetail,
+            &[catalog],
+            states,
+        )
     }
 
     /// Initializes a metadata-only graph with execution forbidden before bootstrap callbacks.
@@ -452,7 +549,15 @@ impl CoreOwner {
         declarations: &'static [crate::core_class_specs::NativeClassSpec],
         context: T,
     ) -> RuntimeResult<Self> {
-        Self::initialize_native_classes(options, declarations, Some(Box::new(context)), true, crate::script_profile::ScriptExecutionAuthority::FrozenRetail, &[], &[])
+        Self::initialize_native_classes(
+            options,
+            declarations,
+            Some(Box::new(context)),
+            true,
+            crate::script_profile::ScriptExecutionAuthority::FrozenRetail,
+            &[],
+            &[],
+        )
     }
 
     fn initialize_native_classes(
@@ -465,7 +570,12 @@ impl CoreOwner {
         states: &'static [crate::script_state_binding::StateBindingDescriptor],
     ) -> RuntimeResult<Self> {
         let owner = unsafe {
-            Self::empty(crate::core_reflection::destroy_record, options, owner_context, script_execution_authority)?
+            Self::empty(
+                crate::core_reflection::destroy_record,
+                options,
+                owner_context,
+                script_execution_authority,
+            )?
         };
         let access = owner.access();
         if script_execution_disabled {
@@ -476,12 +586,18 @@ impl CoreOwner {
                 access.install_compiled_scripts(catalog)?;
             }
         }
-        if !states.is_empty() { access.install_compiled_states(states)?; }
-        unsafe { crate::core_bootstrap::publish_native_classes(access, declarations)?; }
+        if !states.is_empty() {
+            access.install_compiled_states(states)?;
+        }
+        unsafe {
+            crate::core_bootstrap::publish_native_classes(access, declarations)?;
+        }
         for declaration in crate::core_class_specs::NATIVE_CLASSES.iter().chain(declarations) {
             let class = access.native_class_in_package(declaration.package, declaration.short_name)?;
             if unsafe { (*class).defaults.data.is_null() } {
-                unsafe { access.register_class(class)?; }
+                unsafe {
+                    access.register_class(class)?;
+                }
             }
         }
         Ok(owner)
@@ -501,18 +617,23 @@ impl CoreOwner {
         // identity once instead of prepending a relative data root repeatedly.
         if options.data_root.is_relative() {
             options.data_root = std::path::absolute(&options.data_root).map_err(|error| {
-                RuntimeError::new("Data root could not be made absolute")
-                    .with_context(&error.to_string())
+                RuntimeError::new("Data root could not be made absolute").with_context(&error.to_string())
             })?;
         }
-        if options.command_line.last() != Some(&0) { options.command_line.push(0); }
+        if options.command_line.last() != Some(&0) {
+            options.command_line.push(0);
+        }
         // SAFETY: the command line and fixed parameter are terminated UTF-32/TCHAR data.
         let strict = unsafe {
-            crate::search::parse_param(options.command_line.as_ptr().cast(), [83, 84, 82, 73, 67, 84, 0].as_ptr())
+            crate::search::parse_param(
+                options.command_line.as_ptr().cast(),
+                [83, 84, 82, 73, 67, 84, 0].as_ptr(),
+            )
         };
         let check_conflicts = unsafe {
             crate::search::parse_param(
-                options.command_line.as_ptr().cast(), crate::lit!("CONFLICTS").as_ptr().cast(),
+                options.command_line.as_ptr().cast(),
+                crate::lit!("CONFLICTS").as_ptr().cast(),
             )
         };
         let mut names = NameOwner::new();
@@ -520,7 +641,9 @@ impl CoreOwner {
         let warning_name = names.find(&[87, 97, 114, 110, 105, 110, 103])?.index;
         let error_name = names.find(&[69, 114, 114, 111, 114])?.index;
         let config = crate::core_config::CoreConfig::new(
-            options.data_root.clone(), options.system_ini, options.user_ini,
+            options.data_root.clone(),
+            options.system_ini,
+            options.user_ini,
         );
         Ok(Self {
             state: Box::new(CoreState {
@@ -580,11 +703,7 @@ impl CoreOwner {
     }
 
     pub fn access(&self) -> CoreAccess<'_> {
-        CoreAccess {
-            state: &self.state,
-            objects_closed: &self.objects_closed,
-            _engine_thread: PhantomData,
-        }
+        CoreAccess { state: &self.state, objects_closed: &self.objects_closed, _engine_thread: PhantomData }
     }
 
     /// Runs virtual Destroy for all live slots in reverse order. A separate reverse
@@ -604,8 +723,7 @@ impl CoreOwner {
         self.state.property_slots.borrow_mut().clear();
         let access = self.access();
         // Publication is closed, so this bounds all top-level and reentrant retirements.
-        self.state.shutdown_retired.borrow_mut()
-            .reserve_exact(access.object_count().max(0) as usize);
+        self.state.shutdown_retired.borrow_mut().reserve_exact(access.object_count().max(0) as usize);
         let mut first_error = None;
         loop {
             let mut destroyed = false;
@@ -657,17 +775,21 @@ impl CoreOwner {
         let mut first_error = self.pre_exit().err();
         let access = self.access();
         if let Err(error) = access.scratch_memory().exit()
-            && first_error.is_none() {
-                first_error = Some(error);
-            }
+            && first_error.is_none()
+        {
+            first_error = Some(error);
+        }
         // Native appExit flushes configuration after object pre-exit and before
         // releasing names. Preserve that ordering even after a hook failed.
         if let Err(error) = unsafe { (&mut *access.config_storage()).flush(None, false) }
-            && first_error.is_none() {
-                first_error = Some(error);
-            }
+            && first_error.is_none()
+        {
+            first_error = Some(error);
+        }
         access.flush_vm_trace();
-        unsafe { (&mut *access.state.names.get()).memory_cleanup(); }
+        unsafe {
+            (&mut *access.state.names.get()).memory_cleanup();
+        }
         match first_error {
             Some(error) => Err(error),
             None => Ok(()),
@@ -700,7 +822,10 @@ impl<'a> CoreAccess<'a> {
     }
 
     #[cfg(any(test, feature = "script-reference"))]
-    pub(crate) fn replace_active_script_vm(self, active: Option<crate::core_vm::ActiveScriptVm>) -> Option<crate::core_vm::ActiveScriptVm> {
+    pub(crate) fn replace_active_script_vm(
+        self,
+        active: Option<crate::core_vm::ActiveScriptVm>,
+    ) -> Option<crate::core_vm::ActiveScriptVm> {
         self.state.active_script_vm.replace(active)
     }
 
@@ -743,7 +868,10 @@ impl<'a> CoreAccess<'a> {
     /// Writes one UTF-16LE category/text record through the owned file sink.
     pub fn write_log_record(self, event: &[u32], text: &[u32]) -> RuntimeResult<()> {
         let mut bytes = Vec::with_capacity((event.len() + text.len() + 4) * 4);
-        for unit in event.iter().copied().chain([b':' as u32, b' ' as u32])
+        for unit in event
+            .iter()
+            .copied()
+            .chain([b':' as u32, b' ' as u32])
             .chain(text.iter().copied().take_while(|&unit| unit != 0))
             .chain([b'\r' as u32, b'\n' as u32])
         {
@@ -783,48 +911,96 @@ impl<'a> CoreAccess<'a> {
 
     #[cfg(any(test, feature = "script-reference"))]
     pub(crate) fn with_interpreted_call(
-        self, object: *mut UObject, function: *mut UFunction, frame: *mut FFrame,
-        result: *mut std::ffi::c_void, from_script_call: bool,
+        self,
+        object: *mut UObject,
+        function: *mut UFunction,
+        frame: *mut FFrame,
+        result: *mut std::ffi::c_void,
+        from_script_call: bool,
         execute: impl FnOnce() -> RuntimeResult<()>,
     ) -> RuntimeResult<()> {
         let parameters = unsafe { (*frame).locals.cast::<u8>() };
-        self.with_common_script_call(object, function, parameters, Some(frame), result, from_script_call, execute)
+        self.with_common_script_call(
+            object,
+            function,
+            parameters,
+            Some(frame),
+            result,
+            from_script_call,
+            execute,
+        )
     }
 
     pub(crate) fn with_compiled_call(
-        self, object: *mut UObject, function: *mut UFunction, parameters: *mut u8,
-        result: *mut std::ffi::c_void, origin: crate::script_call::CallOrigin,
+        self,
+        object: *mut UObject,
+        function: *mut UFunction,
+        parameters: *mut u8,
+        result: *mut std::ffi::c_void,
+        origin: crate::script_call::CallOrigin,
         execute: impl FnOnce() -> RuntimeResult<()>,
     ) -> RuntimeResult<()> {
-        self.with_common_script_call(object, function, parameters, None, result,
-            origin == crate::script_call::CallOrigin::Script, execute)
+        self.with_common_script_call(
+            object,
+            function,
+            parameters,
+            None,
+            result,
+            origin == crate::script_call::CallOrigin::Script,
+            execute,
+        )
     }
 
     fn with_common_script_call(
-        self, object: *mut UObject, function: *mut UFunction, parameters: *mut u8,
-        frame: Option<*mut FFrame>, result: *mut std::ffi::c_void, from_script_call: bool,
+        self,
+        object: *mut UObject,
+        function: *mut UFunction,
+        parameters: *mut u8,
+        frame: Option<*mut FFrame>,
+        result: *mut std::ffi::c_void,
+        from_script_call: bool,
         execute: impl FnOnce() -> RuntimeResult<()>,
     ) -> RuntimeResult<()> {
-        use crate::vm_dispatch::{InternalEntryQuery, FUNC_SINGULAR};
+        use crate::vm_dispatch::{FUNC_SINGULAR, InternalEntryQuery};
         self.require_script_execution()?;
         // Authenticate before ScriptCallEnter, remote routing, probes or singular
         // mutation. Redirecting callers authenticate both endpoints beforehand.
-        unsafe { self.verify_script_node_profile(function.cast())?; }
+        unsafe {
+            self.verify_script_node_profile(function.cast())?;
+        }
         // Capture once. No observer or registry borrow crosses synchronous reentry.
         let observer = self.state.vm_observer.get();
         let observe = move |phase| -> RuntimeResult<()> {
-            let Some(observer) = observer else { return Ok(()); };
+            let Some(observer) = observer else {
+                return Ok(());
+            };
             let event = match (phase, frame) {
-                (CompiledCallPhase::ScriptCallEnter, Some(frame)) => VmObservation::ScriptCallEnter { object, function, frame },
-                (CompiledCallPhase::FunctionEnter, Some(frame)) => VmObservation::FunctionEnter { object, function, frame },
-                (CompiledCallPhase::FunctionExit, Some(frame)) => VmObservation::FunctionExit { object, function, frame, result },
-                (CompiledCallPhase::ScriptCallExit, Some(frame)) => VmObservation::ScriptCallExit { object, function, frame, result },
-                (phase, None) => VmObservation::CompiledCall { phase, object, function, parameters,
-                    parameter_size: usize::from(unsafe { (*function).parms_size }), result },
+                (CompiledCallPhase::ScriptCallEnter, Some(frame)) => {
+                    VmObservation::ScriptCallEnter { object, function, frame }
+                }
+                (CompiledCallPhase::FunctionEnter, Some(frame)) => {
+                    VmObservation::FunctionEnter { object, function, frame }
+                }
+                (CompiledCallPhase::FunctionExit, Some(frame)) => {
+                    VmObservation::FunctionExit { object, function, frame, result }
+                }
+                (CompiledCallPhase::ScriptCallExit, Some(frame)) => {
+                    VmObservation::ScriptCallExit { object, function, frame, result }
+                }
+                (phase, None) => VmObservation::CompiledCall {
+                    phase,
+                    object,
+                    function,
+                    parameters,
+                    parameter_size: usize::from(unsafe { (*function).parms_size }),
+                    result,
+                },
             };
             observer(self, event)
         };
-        if from_script_call { observe(CompiledCallPhase::ScriptCallEnter)?; }
+        if from_script_call {
+            observe(CompiledCallPhase::ScriptCallEnter)?;
+        }
         let singular = unsafe { (*function).function_flags } & FUNC_SINGULAR;
         let accepted = crate::vm_dispatch::accept_internal_with(|query| match query {
             InternalEntryQuery::RemoteConsumed => unsafe {
@@ -837,13 +1013,19 @@ impl<'a> CoreAccess<'a> {
         })?;
         if accepted {
             observe(CompiledCallPhase::FunctionEnter)?;
-            unsafe { (*object).object_flags |= singular; }
+            unsafe {
+                (*object).object_flags |= singular;
+            }
             execute()?;
             observe(CompiledCallPhase::FunctionExit)?;
             // Deliberately sticky after execution/observer errors, like ProcessInternal.
-            unsafe { (*object).object_flags &= !singular; }
+            unsafe {
+                (*object).object_flags &= !singular;
+            }
         }
-        if from_script_call { observe(CompiledCallPhase::ScriptCallExit)?; }
+        if from_script_call {
+            observe(CompiledCallPhase::ScriptCallExit)?;
+        }
         Ok(())
     }
 
@@ -862,9 +1044,12 @@ impl<'a> CoreAccess<'a> {
     pub unsafe fn modify_object(self, object: *mut UObject) -> RuntimeResult<()> {
         let transactions = self.state.transactions.borrow().clone();
         if let Some(transactions) = transactions
-            && unsafe { (*object).object_flags & 0x0000_0001 != 0 } {
-                unsafe { transactions.save_object(self, object)?; }
+            && unsafe { (*object).object_flags & 0x0000_0001 != 0 }
+        {
+            unsafe {
+                transactions.save_object(self, object)?;
             }
+        }
         Ok(())
     }
 
@@ -878,14 +1063,7 @@ impl<'a> CoreAccess<'a> {
         array: *mut hp2_abi::engine::generated::TTransArrayRaw,
         index: i32,
     ) -> RuntimeResult<()> {
-        unsafe {
-            self.trans_array_transaction(
-                array,
-                index,
-                1,
-                ObjectArrayTransactionOperation::Modify,
-            )
-        }
+        unsafe { self.trans_array_transaction(array, index, 1, ObjectArrayTransactionOperation::Modify) }
     }
 
     /// Records the source `TTransArray::Add(count)` transaction for an already
@@ -900,9 +1078,7 @@ impl<'a> CoreAccess<'a> {
         index: i32,
         count: i32,
     ) -> RuntimeResult<()> {
-        unsafe {
-            self.trans_array_transaction(array, index, count, ObjectArrayTransactionOperation::Add)
-        }
+        unsafe { self.trans_array_transaction(array, index, count, ObjectArrayTransactionOperation::Add) }
     }
 
     unsafe fn trans_array_transaction(
@@ -917,9 +1093,7 @@ impl<'a> CoreAccess<'a> {
         }
         if index < 0
             || count <= 0
-            || index
-                .checked_add(count)
-                .is_none_or(|end| end > unsafe { (*array).array_num })
+            || index.checked_add(count).is_none_or(|end| end > unsafe { (*array).array_num })
         {
             return Err(RuntimeError::new("Invalid trans-array transaction range"));
         }
@@ -950,26 +1124,48 @@ impl<'a> CoreAccess<'a> {
     /// The object and function must be the current live compiled call identity;
     /// `call` must be its initialized, rooted parameter storage.
     pub unsafe fn compiled_debug_info(
-        self, object: *mut UObject, function: *mut UFunction,
-        call: &crate::script_call::NativeCall<'_>, text: &[u32], line: i32, input: i32,
+        self,
+        object: *mut UObject,
+        function: *mut UFunction,
+        call: &crate::script_call::NativeCall<'_>,
+        text: &[u32],
+        line: i32,
+        input: i32,
     ) -> RuntimeResult<()> {
         let storage = call.parameter_storage();
         let parameters = DebugParameters {
-            address: storage.address, len: usize::from(call.signature().parms_size), _borrow: PhantomData,
+            address: storage.address,
+            len: usize::from(call.signature().parms_size),
+            _borrow: PhantomData,
         };
-        unsafe { self.deliver_debug_info(DebugCall { object, node: function.cast(), parameters: Some(parameters) }, text, line, input) }
+        unsafe {
+            self.deliver_debug_info(
+                DebugCall { object, node: function.cast(), parameters: Some(parameters) },
+                text,
+                line,
+                input,
+            )
+        }
     }
 
     /// # Safety
     /// The frame and its canonical node and locals remain live across reentry.
     #[cfg(any(test, feature = "script-reference"))]
     pub(crate) unsafe fn vm_debug_info(
-        self, object: *mut UObject, frame: *mut FFrame, text: &[u32], line: i32, input: i32,
+        self,
+        object: *mut UObject,
+        frame: *mut FFrame,
+        text: &[u32],
+        line: i32,
+        input: i32,
     ) -> RuntimeResult<()> {
-        if self.state.debugger.borrow().is_none() { return Ok(()); }
+        if self.state.debugger.borrow().is_none() {
+            return Ok(());
+        }
         let node = unsafe { (*frame).node.cast::<UStruct>() };
         let parameters = if !node.is_null()
-            && unsafe { self.record_kind(node.cast())? } == crate::core_class_specs::NativeRecordKind::Function
+            && unsafe { self.record_kind(node.cast())? }
+                == crate::core_class_specs::NativeRecordKind::Function
         {
             let function = node.cast::<UFunction>();
             let len = usize::from(unsafe { (*function).parms_size });
@@ -978,16 +1174,24 @@ impl<'a> CoreAccess<'a> {
                 return Err(RuntimeError::new("debug function parameter storage is null"));
             }
             Some(DebugParameters { address, len, _borrow: PhantomData })
-        } else { None };
+        } else {
+            None
+        };
         unsafe { self.deliver_debug_info(DebugCall { object, node, parameters }, text, line, input) }
     }
 
     unsafe fn deliver_debug_info(
-        self, call: DebugCall<'_>, text: &[u32], line: i32, input: i32,
+        self,
+        call: DebugCall<'_>,
+        text: &[u32],
+        line: i32,
+        input: i32,
     ) -> RuntimeResult<()> {
         let debugger = self.state.debugger.borrow().clone();
         if let Some(debugger) = debugger {
-            unsafe { debugger.debug_info(self, call, text, line, input)?; }
+            unsafe {
+                debugger.debug_info(self, call, text, line, input)?;
+            }
         }
         Ok(())
     }
@@ -1015,7 +1219,9 @@ impl<'a> CoreAccess<'a> {
         if self.state.vm_natives.get().is_some() {
             return Err(RuntimeError::new("Canonical VM native catalog is already registered"));
         }
-        for native in natives { native.result.layout()?; }
+        for native in natives {
+            native.result.layout()?;
+        }
         self.state.vm_natives.set(Some(natives));
         Ok(())
     }
@@ -1037,7 +1243,9 @@ impl<'a> CoreAccess<'a> {
         if crate::core_native_catalog::iter().any(|spec| spec.opcode == Some(i32::from(opcode))) {
             return false;
         }
-        self.vm_natives().unwrap_or(&[]).iter()
+        self.vm_natives()
+            .unwrap_or(&[])
+            .iter()
             .find(|spec| spec.native_index == Some(opcode))
             .is_some_and(|spec| std::ptr::eq(spec, expected))
     }
@@ -1097,14 +1305,22 @@ impl<'a> CoreAccess<'a> {
         self.state.running.set(running);
     }
 
-    pub(crate) fn is_editor(self) -> bool { self.process_mode().is_editor }
-    pub(crate) fn is_scriptable(self) -> bool { self.process_mode().is_scriptable }
-    pub(crate) fn lazy_load(self) -> bool { self.process_mode().lazy_load }
+    pub(crate) fn is_editor(self) -> bool {
+        self.process_mode().is_editor
+    }
+    pub(crate) fn is_scriptable(self) -> bool {
+        self.process_mode().is_scriptable
+    }
+    pub(crate) fn lazy_load(self) -> bool {
+        self.process_mode().lazy_load
+    }
     /// Returns whether Core is inside a package BeginLoad scope.
     pub fn is_loading(self) -> bool {
         unsafe { (*self.loader_state()).begin_load_count != 0 }
     }
-    pub(crate) fn is_strict(self) -> bool { self.state.strict }
+    pub(crate) fn is_strict(self) -> bool {
+        self.state.strict
+    }
 
     /// Returns the canonical FName slot's RF_Suppress flag (FName::SafeSuppressed).
     pub fn name_suppressed(self, name: i32) -> bool {
@@ -1142,7 +1358,6 @@ impl<'a> CoreAccess<'a> {
         self.rand()
     }
 
-
     /// Flushes trace output during orderly Core teardown.
     pub(crate) fn flush_vm_trace(self) {
         crate::ansi_trace::flush_process_state();
@@ -1172,15 +1387,22 @@ impl<'a> CoreAccess<'a> {
     /// Returns the one rooted System configuration object owned by this Core.
     pub fn system(self) -> RuntimeResult<*mut crate::core_records::SystemRecord> {
         let system = self.state.system.get();
-        if !system.is_null() { return Ok(system); }
+        if !system.is_null() {
+            return Ok(system);
+        }
         let object = unsafe {
             self.construct_object(
-                self.native_class("Core.System")?, self.transient_package(),
-                0, 0, std::ptr::null_mut(),
+                self.native_class("Core.System")?,
+                self.transient_package(),
+                0,
+                0,
+                std::ptr::null_mut(),
             )?
         };
         // Native GSys is process-lived; this identity is scoped to its Core owner.
-        unsafe { self.add_root(object); }
+        unsafe {
+            self.add_root(object);
+        }
         let system = object.cast();
         self.state.system.set(system);
         Ok(system)
@@ -1210,7 +1432,9 @@ impl<'a> CoreAccess<'a> {
                 return Err(RuntimeError::new("Invalid Core.System Suppress name"));
             }
             // RF_Suppress is applied to the real interned entry, preserving other flags.
-            unsafe { (*entry).flags |= 0x0000_1000; }
+            unsafe {
+                (*entry).flags |= 0x0000_1000;
+            }
         }
         // SAFETY: `system` came from this owner's `system()` above and was just
         // checked for its Paths and Suppress storage; nothing else mutates it
@@ -1220,11 +1444,7 @@ impl<'a> CoreAccess<'a> {
     }
 
     /// Reads a value from the canonical configuration cache.
-    pub fn config_get_units(
-        self,
-        section: &[u32],
-        key: &[u32],
-    ) -> RuntimeResult<Option<Vec<u32>>> {
+    pub fn config_get_units(self, section: &[u32], key: &[u32]) -> RuntimeResult<Option<Vec<u32>>> {
         self.config_get(section, key)
     }
 
@@ -1248,12 +1468,7 @@ impl<'a> CoreAccess<'a> {
     }
 
     /// Sets a value in the canonical configuration cache.
-    pub fn config_set_units(
-        self,
-        section: &[u32],
-        key: &[u32],
-        value: &[u32],
-    ) -> RuntimeResult<()> {
+    pub fn config_set_units(self, section: &[u32], key: &[u32], value: &[u32]) -> RuntimeResult<()> {
         self.config_set(section, key, value)
     }
 
@@ -1269,14 +1484,9 @@ impl<'a> CoreAccess<'a> {
     }
 
     /// Flushes a selected canonical configuration file to its configured path.
-    pub fn config_flush_units_from(
-        self,
-        filename: Option<&[u32]>,
-        reload: bool,
-    ) -> RuntimeResult<()> {
+    pub fn config_flush_units_from(self, filename: Option<&[u32]>, reload: bool) -> RuntimeResult<()> {
         unsafe { &mut *self.config_storage() }.flush(filename, reload)
     }
-
 
     pub(crate) fn metadata_storage(self) -> *mut crate::class_metadata::MetadataStorage {
         self.state.metadata.get()
@@ -1303,19 +1513,28 @@ impl<'a> CoreAccess<'a> {
         object_flags: u32,
         inner_struct: *mut UStruct,
     ) -> RuntimeResult<*mut UProperty> {
-        if structure.is_null() { return Err(RuntimeError::new("Null native property owner")); }
+        if structure.is_null() {
+            return Err(RuntimeError::new("Null native property owner"));
+        }
         let class = self.native_class(property_class)?;
-        let property = unsafe { self.construct_object(class, structure.cast(), name, object_flags, std::ptr::null_mut())? }
-            .cast::<UProperty>();
+        let property = unsafe {
+            self.construct_object(class, structure.cast(), name, object_flags, std::ptr::null_mut())?
+        }
+        .cast::<UProperty>();
         unsafe {
             crate::native_property_offsets::initialize_cpp_prefix_data(property, property_flags);
             (*property).category = category.to_ne_bytes();
-            (*property).offset = i32::try_from(offset).map_err(|_| RuntimeError::new("Native property offset overflow"))?;
-            (*property).array_dim = i32::try_from(array_dim).map_err(|_| RuntimeError::new("Native property array dimension overflow"))?;
+            (*property).offset =
+                i32::try_from(offset).map_err(|_| RuntimeError::new("Native property offset overflow"))?;
+            (*property).array_dim = i32::try_from(array_dim)
+                .map_err(|_| RuntimeError::new("Native property array dimension overflow"))?;
             (*property).cpp_property = 1;
             if property_class == "StructProperty" {
-                if inner_struct.is_null() { return Err(RuntimeError::new("Null struct property target")); }
-                (*property.cast::<hp2_abi::engine::generated::UStructProperty>()).r#struct = inner_struct.cast();
+                if inner_struct.is_null() {
+                    return Err(RuntimeError::new("Null struct property target"));
+                }
+                (*property.cast::<hp2_abi::engine::generated::UStructProperty>()).r#struct =
+                    inner_struct.cast();
             }
             crate::native_property_offsets::add_cpp_property(structure, property.cast());
         }
@@ -1324,7 +1543,8 @@ impl<'a> CoreAccess<'a> {
         // actual identity and preserve the first registration, as native code does.
         let constructed_name = i32::from_ne_bytes(unsafe { (*property.cast::<UObject>()).name });
         unsafe { &mut *self.state.cpp_property_offsets.get() }
-            .entry((structure as usize, constructed_name)).or_insert(offset as i32);
+            .entry((structure as usize, constructed_name))
+            .or_insert(offset as i32);
         Ok(property)
     }
 
@@ -1345,11 +1565,12 @@ impl<'a> CoreAccess<'a> {
         object_flags: u32,
     ) -> RuntimeResult<*mut UStruct> {
         let class = self.native_class("Struct")?;
-        let structure = unsafe { self.construct_object(class, outer, name, object_flags, std::ptr::null_mut())? }
-            .cast::<UStruct>();
+        let structure =
+            unsafe { self.construct_object(class, outer, name, object_flags, std::ptr::null_mut())? }
+                .cast::<UStruct>();
         unsafe {
-            (*structure).properties_size = i32::try_from(size)
-                .map_err(|_| RuntimeError::new("Native struct size overflow"))?;
+            (*structure).properties_size =
+                i32::try_from(size).map_err(|_| RuntimeError::new("Native struct size overflow"))?;
             (*structure).properties_align = std::mem::align_of::<usize>() as i32;
         }
         Ok(structure)
@@ -1400,7 +1621,10 @@ impl<'a> CoreAccess<'a> {
     /// All three identities are published canonical records with initialized
     /// class metadata. This is called once before exposing the runtime.
     pub(crate) unsafe fn set_bootstrap_roots(
-        self, core: *mut UObject, meta: *mut UClass, transient: *mut UObject,
+        self,
+        core: *mut UObject,
+        meta: *mut UClass,
+        transient: *mut UObject,
     ) {
         self.state.core_package.set(core);
         self.state.meta_class.set(meta);
@@ -1466,9 +1690,10 @@ impl<'a> CoreAccess<'a> {
     ) -> RuntimeResult<Option<PropertySlot>> {
         let key = class as usize;
         if let Some(entries) = self.state.property_slots.borrow().get(&key)
-            && let Some(entry) = entries.iter().find(|entry| entry.name == name && entry.kind == kind) {
-                return Ok(entry.slot);
-            }
+            && let Some(entry) = entries.iter().find(|entry| entry.name == name && entry.kind == kind)
+        {
+            return Ok(entry.slot);
+        }
         let name_index = self.intern_str(name, FindName::Find)?;
         let kind_class = self.native_class(kind)?;
         // SAFETY: the caller guarantees `class`; `find_field` only reads reflected records.
@@ -1482,8 +1707,10 @@ impl<'a> CoreAccess<'a> {
             let bit_mask = if kind == "BoolProperty" {
                 // SAFETY: a BoolProperty record extends UProperty with `bit_mask`.
                 unsafe {
-                    std::ptr::addr_of!((*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask)
-                        .read_unaligned()
+                    std::ptr::addr_of!(
+                        (*property.cast::<hp2_abi::engine::generated::UBoolProperty>()).bit_mask
+                    )
+                    .read_unaligned()
                 }
             } else {
                 0
@@ -1516,7 +1743,9 @@ impl<'a> CoreAccess<'a> {
     /// The four property class names the property archive resolves on every object and tag.
     pub(crate) fn property_type_names(self) -> RuntimeResult<[i32; 4]> {
         let mut cached = self.state.property_type_names.get();
-        for (index, text) in ["StringProperty", "StrProperty", "StructProperty", "ObjectProperty"].into_iter().enumerate() {
+        for (index, text) in
+            ["StringProperty", "StrProperty", "StructProperty", "ObjectProperty"].into_iter().enumerate()
+        {
             if cached[index].is_none() {
                 let name = self.intern_str(text, FindName::Find)?;
                 if name != 0 {
@@ -1559,7 +1788,9 @@ impl<'a> CoreAccess<'a> {
     /// Records an actual compiled Rust module's package, the canonical counterpart
     /// of a loaded package DLL. Native class roots retain the package's lifetime.
     pub(crate) fn register_loaded_native_module(self, package: *mut UObject) {
-        unsafe { (&mut *self.state.loaded_native_modules.get()).insert(package as usize); }
+        unsafe {
+            (&mut *self.state.loaded_native_modules.get()).insert(package as usize);
+        }
     }
 
     pub(crate) fn has_loaded_native_module(self, package: *mut UObject) -> bool {
@@ -1576,7 +1807,9 @@ impl<'a> CoreAccess<'a> {
     /// call. The terminated input must remain readable and must not overlap its
     /// storage.
     pub unsafe fn assign_fstring(
-        self, destination: *mut TArrayRaw, terminated_text: &[u32],
+        self,
+        destination: *mut TArrayRaw,
+        terminated_text: &[u32],
     ) -> RuntimeResult<()> {
         if terminated_text.last() != Some(&0) {
             return Err(RuntimeError::new("FString assignment text is not terminated"));
@@ -1623,16 +1856,19 @@ impl<'a> CoreAccess<'a> {
     /// Destination is initialized Core FString storage; fragments are readable and
     /// do not overlap its allocation. Each fragment stops at its first NUL.
     pub unsafe fn write_vm_fstring_parts<const N: usize>(
-        self, destination: *mut TArrayRaw, parts: &[&[crate::ansi::Tchar]; N],
+        self,
+        destination: *mut TArrayRaw,
+        parts: &[&[crate::ansi::Tchar]; N],
     ) -> RuntimeResult<()> {
         let lengths = parts.map(|part| part.iter().position(|unit| *unit == 0).unwrap_or(part.len()));
-        let len = lengths.iter().try_fold(0usize, |total, length| total.checked_add(*length))
+        let len = lengths
+            .iter()
+            .try_fold(0usize, |total, length| total.checked_add(*length))
             .ok_or_else(|| RuntimeError::new("Core VM string exceeds INT size"))?;
         let count = if len == 0 {
             0
         } else {
-            i32::try_from(len + 1)
-                .map_err(|_| RuntimeError::new("Core VM string exceeds INT size"))?
+            i32::try_from(len + 1).map_err(|_| RuntimeError::new("Core VM string exceeds INT size"))?
         };
         let slots = crate::array_storage::Hp2ArraySlots {
             data: unsafe { std::ptr::addr_of_mut!((*destination).data) },
@@ -1670,13 +1906,19 @@ impl<'a> CoreAccess<'a> {
     /// Destination is initialized Core FString storage; text is readable and does
     /// not overlap its allocation. The existing FString has its trailing NUL.
     pub unsafe fn append_vm_fstring_result(
-        self, destination: *mut TArrayRaw, text: &[crate::ansi::Tchar],
+        self,
+        destination: *mut TArrayRaw,
+        text: &[crate::ansi::Tchar],
     ) -> RuntimeResult<()> {
         let length = text.iter().position(|unit| *unit == 0).unwrap_or(text.len());
-        if length == 0 { return Ok(()); }
+        if length == 0 {
+            return Ok(());
+        }
         let old = unsafe { destination.read_unaligned() };
         let previous = if old.num > 0 { old.num as usize - 1 } else { 0 };
-        let total = previous.checked_add(length).and_then(|value| value.checked_add(1))
+        let total = previous
+            .checked_add(length)
+            .and_then(|value| value.checked_add(1))
             .and_then(|value| i32::try_from(value).ok())
             .ok_or_else(|| RuntimeError::new("Core VM string exceeds INT size"))?;
         let slots = crate::array_storage::Hp2ArraySlots {
@@ -1685,9 +1927,15 @@ impl<'a> CoreAccess<'a> {
             max: unsafe { std::ptr::addr_of_mut!((*destination).max) },
         };
         unsafe {
-            crate::array_storage::add(slots, total - old.num, std::mem::size_of::<crate::ansi::Tchar>() as i32,
-                c"FString".as_ptr().cast(), crate::array_storage::system_allocator())
-        }.map_err(|_| RuntimeError::new("Unable to grow Core VM FString result"))?;
+            crate::array_storage::add(
+                slots,
+                total - old.num,
+                std::mem::size_of::<crate::ansi::Tchar>() as i32,
+                c"FString".as_ptr().cast(),
+                crate::array_storage::system_allocator(),
+            )
+        }
+        .map_err(|_| RuntimeError::new("Unable to grow Core VM FString result"))?;
         let data = unsafe { slots.data.read_unaligned().cast::<crate::ansi::Tchar>() };
         unsafe {
             std::ptr::copy_nonoverlapping(text.as_ptr(), data.add(previous), length);
@@ -1709,10 +1957,8 @@ impl<'a> CoreAccess<'a> {
             num: unsafe { std::ptr::addr_of_mut!((*value).num) },
             max: unsafe { std::ptr::addr_of_mut!((*value).max) },
         };
-        unsafe {
-            crate::array_storage::release(slots, crate::array_storage::system_allocator())
-        }
-        .map_err(|_| RuntimeError::new("Unable to release Core VM FString argument"))
+        unsafe { crate::array_storage::release(slots, crate::array_storage::system_allocator()) }
+            .map_err(|_| RuntimeError::new("Unable to release Core VM FString argument"))
     }
     /// Serializes an owned FString through canonical Core storage.
     ///
@@ -1737,7 +1983,9 @@ impl<'a> CoreAccess<'a> {
     /// must remain readable throughout the call. Exact object self-assignment is
     /// permitted; distinct objects and their backing allocations must not overlap.
     pub unsafe fn copy_owned_fstring(
-        self, destination: *mut TArrayRaw, source: *const TArrayRaw,
+        self,
+        destination: *mut TArrayRaw,
+        source: *const TArrayRaw,
     ) -> RuntimeResult<()> {
         let slots = |value: *mut TArrayRaw| crate::array_storage::Hp2ArraySlots {
             data: unsafe { std::ptr::addr_of_mut!((*value).data) },
@@ -1746,10 +1994,15 @@ impl<'a> CoreAccess<'a> {
         };
         unsafe {
             crate::string_storage::assign_with_allocator(
-                slots(destination), Some(slots(source.cast_mut())), std::ptr::null(), false,
-                crate::array_storage::system_allocator(), std::ptr::null(),
+                slots(destination),
+                Some(slots(source.cast_mut())),
+                std::ptr::null(),
+                false,
+                crate::array_storage::system_allocator(),
+                std::ptr::null(),
             )
-        }.map_err(|_| RuntimeError::new("Unable to copy FString"))
+        }
+        .map_err(|_| RuntimeError::new("Unable to copy FString"))
     }
 
     /// Releases an owned FString using the allocator paired with its storage.
@@ -1813,7 +2066,6 @@ impl<'a> CoreAccess<'a> {
         unsafe { (*self.state.objects.get()).revision() }
     }
 
-
     pub fn object_at(self, index: i32) -> *mut UObject {
         // SAFETY: at bounds-checks the index and copies the stable pointer.
         unsafe { (*self.state.objects.get()).at(index).cast() }
@@ -1842,9 +2094,10 @@ impl<'a> CoreAccess<'a> {
         let names = unsafe { &*self.state.names.get() };
         let text = names.text_slice(index).ok_or_else(|| RuntimeError::new("Invalid name index"))?;
         Ok(text.len() == expected.len()
-            && text.iter().zip(expected.bytes()).all(|(a, b)| {
-                char::from_u32(*a).is_some_and(|c| c.eq_ignore_ascii_case(&(b as char)))
-            }))
+            && text
+                .iter()
+                .zip(expected.bytes())
+                .all(|(a, b)| char::from_u32(*a).is_some_and(|c| c.eq_ignore_ascii_case(&(b as char)))))
     }
 
     /// Compares a live UTF-32 name with exact text without copying or interning.
@@ -1917,7 +2170,6 @@ impl<'a> CoreAccess<'a> {
         unsafe { crate::system_command::execute_system_command(self, system, command, output) }
     }
 
-
     /// Executes UObject static console commands against canonical Core metadata and state.
     ///
     /// # Safety
@@ -1950,9 +2202,11 @@ impl<'a> CoreAccess<'a> {
         command: *const u32,
         output: &mut dyn FnMut(&[u32]) -> RuntimeResult<()>,
     ) -> RuntimeResult<bool> {
-        let handler = self.state.cache_command.get().ok_or_else(|| {
-            RuntimeError::new("The shared EngineState cache owner is not installed")
-        })?;
+        let handler = self
+            .state
+            .cache_command
+            .get()
+            .ok_or_else(|| RuntimeError::new("The shared EngineState cache owner is not installed"))?;
         // SAFETY: forwarded command lifetime and owner-thread constraints.
         unsafe { handler(self, command, output) }
     }
@@ -2005,7 +2259,9 @@ impl<'a> CoreAccess<'a> {
     }
 
     pub(crate) fn loader_at(self, index: i32) -> *mut UObject {
-        if index < 0 { return std::ptr::null_mut(); }
+        if index < 0 {
+            return std::ptr::null_mut();
+        }
         unsafe {
             let linkers = &(*self.state.loader.get()).linkers;
             linkers.get(index as usize).copied().unwrap_or(std::ptr::null_mut())
@@ -2042,9 +2298,7 @@ impl<'a> CoreAccess<'a> {
     /// # Safety
     /// A non-null replacement is a live canonical object. This conditional
     /// commit must follow a snapshot, not retain a vector element over a hook.
-    pub(crate) unsafe fn replace_root(
-        self, index: i32, previous: *mut UObject, replacement: *mut UObject,
-    ) {
+    pub(crate) unsafe fn replace_root(self, index: i32, previous: *mut UObject, replacement: *mut UObject) {
         unsafe {
             (&mut *self.state.roots.get()).replace_if(index, previous.cast(), replacement.cast());
         }
@@ -2065,11 +2319,13 @@ impl<'a> CoreAccess<'a> {
     /// A non-null replacement is live. Re-fetches the current collection after
     /// callbacks rather than retaining a potentially moved entry address.
     pub(crate) unsafe fn replace_pending_localized(
-        self, index: i32, previous: *mut UObject, replacement: *mut UObject,
+        self,
+        index: i32,
+        previous: *mut UObject,
+        replacement: *mut UObject,
     ) {
         unsafe {
-            (&mut *self.state.pending_localized.get())
-                .replace_if(index, previous.cast(), replacement.cast());
+            (&mut *self.state.pending_localized.get()).replace_if(index, previous.cast(), replacement.cast());
         }
     }
 
@@ -2088,9 +2344,7 @@ impl<'a> CoreAccess<'a> {
         let result = unsafe { (self.state.destroy_record)(self, object) };
         // Re-fetch even for same-address replacement: re-publication is Live,
         // whereas the exact allocation being destroyed remains Destroying.
-        if self.object_at(index) == object
-            && unsafe { (*self.storage()).is_destroying(index) }
-        {
+        if self.object_at(index) == object && unsafe { (*self.storage()).is_destroying(index) } {
             // Base Destroy records this before Outer can become stale.
             let outer_index = unsafe { (*object)._linker_index };
             let name = unsafe { i32::from_ne_bytes((*object).name) };
@@ -2156,8 +2410,7 @@ impl<'a> CoreAccess<'a> {
             })
         };
         let allocation = unsafe { (*self.storage()).remove_owned(index)? };
-        unsafe { &mut *self.state.startup_structs.get() }
-            .retain(|entry| entry.structure != object);
+        unsafe { &mut *self.state.startup_structs.get() }.retain(|entry| entry.structure != object);
         let frame = unsafe { (*object).state_frame };
         unsafe {
             crate::script_state::release(frame.cast());
@@ -2170,5 +2423,4 @@ impl<'a> CoreAccess<'a> {
         }
         finalized.and(result)
     }
-
 }

@@ -53,10 +53,7 @@ fn encode_code_point(c: Tchar, units: &mut [u16; 2]) -> usize {
 /// more at the end for any remainder. Matches the original's flush cadence: a
 /// unit (or pair) that would overflow the buffer flushes the buffer first, then
 /// starts the next one empty.
-fn encode_buffered(
-    text: &[Tchar],
-    mut flush: impl FnMut(&[u8]) -> Result<(), i32>,
-) -> Result<(), i32> {
+fn encode_buffered(text: &[Tchar], mut flush: impl FnMut(&[u8]) -> Result<(), i32>) -> Result<(), i32> {
     let mut encoded = [0u8; ENCODED_BUFFER_LEN];
     let mut byte_count = 0usize;
     for &c in text {

@@ -152,10 +152,7 @@ pub unsafe fn exec_with<H: SystemCommandHost>(
 /// The immutable services table and NUL-terminated command remain live throughout
 /// the call. Native callbacks return status instead of unwinding through Rust.
 /// No native object borrow or lock is retained across callbacks.
-pub unsafe fn exec(
-    services: &Hp2SystemCommandServices,
-    command: *const Tchar,
-) -> Result<bool, Threw> {
+pub unsafe fn exec(services: &Hp2SystemCommandServices, command: *const Tchar) -> Result<bool, Threw> {
     let mut host = NativeHost(services);
     unsafe { exec_with(&mut host, command) }
 }
@@ -178,8 +175,12 @@ impl SystemCommandHost for CoreHost<'_, '_> {
         let access = self.access;
         // SAFETY: the parsed command remains live through this synchronous Core operation.
         match leaf {
-            Hp2SystemCommandLeaf::Memstat => (self.output)(&"MEMSTAT command not available.".chars().map(u32::from).collect::<Vec<_>>()),
-            Hp2SystemCommandLeaf::App => (self.output)(&"APP command not available.".chars().map(u32::from).collect::<Vec<_>>()),
+            Hp2SystemCommandLeaf::Memstat => {
+                (self.output)(&"MEMSTAT command not available.".chars().map(u32::from).collect::<Vec<_>>())
+            }
+            Hp2SystemCommandLeaf::App => {
+                (self.output)(&"APP command not available.".chars().map(u32::from).collect::<Vec<_>>())
+            }
             Hp2SystemCommandLeaf::LogRelaunch => {
                 let suffix = unsafe { core_text(text) };
                 let mut message: Vec<u32> = "Relaunch: ".chars().map(u32::from).collect();
@@ -208,13 +209,21 @@ impl SystemCommandHost for CoreHost<'_, '_> {
                 access.set_running(false);
                 Ok(())
             }
-            Hp2SystemCommandLeaf::ArgumentTooLarge => Err(RuntimeError::new("Relaunch argument is too large.")),
+            Hp2SystemCommandLeaf::ArgumentTooLarge => {
+                Err(RuntimeError::new("Relaunch argument is too large."))
+            }
             Hp2SystemCommandLeaf::Crash => Err(RuntimeError::new("Unreal crashed at your request")),
-            Hp2SystemCommandLeaf::LogGpf => (self.output)(&"Unreal crashing with voluntary GPF".chars().map(u32::from).collect::<Vec<_>>()),
+            Hp2SystemCommandLeaf::LogGpf => (self.output)(
+                &"Unreal crashing with voluntary GPF".chars().map(u32::from).collect::<Vec<_>>(),
+            ),
             Hp2SystemCommandLeaf::Gpf => std::process::abort(),
-            Hp2SystemCommandLeaf::LogRecurse => (self.output)(&"Recursing".chars().map(u32::from).collect::<Vec<_>>()),
+            Hp2SystemCommandLeaf::LogRecurse => {
+                (self.output)(&"Recursing".chars().map(u32::from).collect::<Vec<_>>())
+            }
             Hp2SystemCommandLeaf::Recurse => recurse(),
-            Hp2SystemCommandLeaf::LogEatMemory => (self.output)(&"Eating up all available memory".chars().map(u32::from).collect::<Vec<_>>()),
+            Hp2SystemCommandLeaf::LogEatMemory => {
+                (self.output)(&"Eating up all available memory".chars().map(u32::from).collect::<Vec<_>>())
+            }
             Hp2SystemCommandLeaf::EatMemoryChunk => {
                 let bytes = unsafe { crate::unix_alloc::system_malloc(length) };
                 if bytes.is_null() {
@@ -263,4 +272,3 @@ pub unsafe fn execute_system_command(
     // SAFETY: command is NUL-terminated and system is an owned canonical USystem.
     unsafe { exec_with(&mut host, command.cast()) }
 }
-

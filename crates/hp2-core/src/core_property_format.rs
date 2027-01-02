@@ -1,8 +1,8 @@
 //! Native-compatible formatting and logging for direct Core property text operations.
 
+use crate::ansi::Tchar;
 use crate::core_access::{RuntimeError, RuntimeResult};
 use crate::property_text::Hp2TextFormat;
-use crate::ansi::Tchar;
 use std::ffi::c_void;
 use std::ptr;
 /// Formats one property-text fragment to a legacy-sized destination or UTF-32 output device.

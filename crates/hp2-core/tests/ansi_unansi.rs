@@ -79,17 +79,8 @@ unsafe extern "C" fn to_ansi(s: *const c_void, out: *mut *const c_void) -> i32 {
     }
     let wide = unsafe { wide_until_nul(s) };
     hook(format!("to_ansi|in={}", enc_wide(Some(&wide))));
-    let mut bytes: Vec<u8> = wide
-        .iter()
-        .take(1023)
-        .map(|&c| {
-            if (0..0x100).contains(&c) {
-                c as u8
-            } else {
-                0x7f
-            }
-        })
-        .collect();
+    let mut bytes: Vec<u8> =
+        wide.iter().take(1023).map(|&c| if (0..0x100).contains(&c) { c as u8 } else { 0x7f }).collect();
     bytes.push(0);
     let ptr = ANSI_OUT.with(|b| {
         let mut b = b.borrow_mut();
@@ -128,11 +119,7 @@ fn enc_wide(p: Option<&[i32]>) -> String {
     match p {
         None => "null".into(),
         Some([]) => "empty".into(),
-        Some(s) => s
-            .iter()
-            .map(|c| format!("{:x}", *c as u32))
-            .collect::<Vec<_>>()
-            .join("."),
+        Some(s) => s.iter().map(|c| format!("{:x}", *c as u32)).collect::<Vec<_>>().join("."),
     }
 }
 
@@ -149,11 +136,7 @@ fn dec_wide(s: &str) -> Option<Vec<i32>> {
     match s {
         "null" => None,
         "empty" => Some(Vec::new()),
-        _ => Some(
-            s.split('.')
-                .map(|h| i32::from_str_radix(h, 16).expect("wide hex"))
-                .collect(),
-        ),
+        _ => Some(s.split('.').map(|h| i32::from_str_radix(h, 16).expect("wide hex")).collect()),
     }
 }
 
@@ -164,10 +147,7 @@ fn dec_ansi(s: &str) -> Option<Vec<u8>> {
         _ => Some(
             s.as_bytes()
                 .chunks(2)
-                .map(|p| {
-                    u8::from_str_radix(std::str::from_utf8(p).expect("ascii"), 16)
-                        .expect("ansi hex")
-                })
+                .map(|p| u8::from_str_radix(std::str::from_utf8(p).expect("ascii"), 16).expect("ansi hex"))
                 .collect(),
         ),
     }
@@ -194,11 +174,7 @@ fn ptr_of(buf: &Option<Vec<i32>>) -> *const i32 {
 
 /// Pointer result as `null` or the element offset from `base`.
 fn ret_off(p: *const i32, base: *const i32) -> String {
-    if p.is_null() {
-        "null".into()
-    } else {
-        format!("off:{}", (p as isize - base as isize) / 4)
-    }
+    if p.is_null() { "null".into() } else { format!("off:{}", (p as isize - base as isize) / 4) }
 }
 
 fn case(op: &str, fields: &[String], ret: &str, threw: u8) -> String {
@@ -219,16 +195,9 @@ fn run_case(line: &str, svc: &Hp2AnsiServices) -> String {
     let mut parts = line.split('|');
     assert_eq!(parts.next(), Some("case"), "not a case record: {line}");
     let op = parts.next().expect("op");
-    let f: BTreeMap<&str, &str> = parts
-        .map(|p| {
-            p.split_once('=')
-                .unwrap_or_else(|| panic!("bad field {p} in {line}"))
-        })
-        .collect();
-    let field = |k: &str| {
-        *f.get(k)
-            .unwrap_or_else(|| panic!("{op}: missing {k} in {line}"))
-    };
+    let f: BTreeMap<&str, &str> =
+        parts.map(|p| p.split_once('=').unwrap_or_else(|| panic!("bad field {p} in {line}"))).collect();
+    let field = |k: &str| *f.get(k).unwrap_or_else(|| panic!("{op}: missing {k} in {line}"));
     let int = |k: &str| field(k).parse::<i64>().expect("integer field");
 
     match op {
@@ -240,15 +209,8 @@ fn run_case(line: &str, svc: &Hp2AnsiServices) -> String {
             let ret = unsafe { ansi::strncpy(d.as_mut_ptr(), ptr_of(&src_buf), max) };
             case(
                 op,
-                &[
-                    format!("src={}", enc_wide(src.as_deref())),
-                    format!("max={max}"),
-                ],
-                &format!(
-                    "ret={}|buf={}",
-                    ret_off(ret, d.as_ptr()),
-                    enc_wide(Some(&d[..]))
-                ),
+                &[format!("src={}", enc_wide(src.as_deref())), format!("max={max}")],
+                &format!("ret={}|buf={}", ret_off(ret, d.as_ptr()), enc_wide(Some(&d[..]))),
                 0,
             )
         }
@@ -292,10 +254,7 @@ fn run_case(line: &str, svc: &Hp2AnsiServices) -> String {
             let ret = unsafe { ansi::strstr(ptr_of(&sb), ptr_of(&fb)) };
             case(
                 op,
-                &[
-                    format!("s={}", enc_wide(s.as_deref())),
-                    format!("find={}", enc_wide(find.as_deref())),
-                ],
+                &[format!("s={}", enc_wide(s.as_deref())), format!("find={}", enc_wide(find.as_deref()))],
                 &format!("ret={}", ret_off(ret, ptr_of(&sb))),
                 0,
             )
@@ -320,15 +279,8 @@ fn run_case(line: &str, svc: &Hp2AnsiServices) -> String {
             let ret = unsafe { ansi::strcat(d.as_mut_ptr(), ptr_of(&src_buf)) };
             case(
                 op,
-                &[
-                    format!("dest={}", enc_wide(dest.as_deref())),
-                    format!("src={}", enc_wide(src.as_deref())),
-                ],
-                &format!(
-                    "ret={}|buf={}",
-                    ret_off(ret, d.as_ptr()),
-                    enc_wide(Some(&d[..]))
-                ),
+                &[format!("dest={}", enc_wide(dest.as_deref())), format!("src={}", enc_wide(src.as_deref()))],
+                &format!("ret={}|buf={}", ret_off(ret, d.as_ptr()), enc_wide(Some(&d[..]))),
                 0,
             )
         }
@@ -346,10 +298,7 @@ fn run_case(line: &str, svc: &Hp2AnsiServices) -> String {
             };
             case(
                 op,
-                &[
-                    format!("a={}", enc_wide(a.as_deref())),
-                    format!("b={}", enc_wide(b.as_deref())),
-                ],
+                &[format!("a={}", enc_wide(a.as_deref())), format!("b={}", enc_wide(b.as_deref()))],
                 &format!("ret={ret}"),
                 0,
             )
@@ -362,11 +311,7 @@ fn run_case(line: &str, svc: &Hp2AnsiServices) -> String {
             case(
                 op,
                 &[format!("src={}", enc_wide(src.as_deref()))],
-                &format!(
-                    "ret={}|buf={}",
-                    ret_off(ret, d.as_ptr()),
-                    enc_wide(Some(&d[..]))
-                ),
+                &format!("ret={}|buf={}", ret_off(ret, d.as_ptr()), enc_wide(Some(&d[..]))),
                 0,
             )
         }
@@ -377,11 +322,7 @@ fn run_case(line: &str, svc: &Hp2AnsiServices) -> String {
             case(
                 op,
                 &[format!("s={}", enc_wide(s.as_deref()))],
-                &format!(
-                    "ret={}|buf={}",
-                    ret_off(ret, d.as_ptr()),
-                    enc_wide(Some(&d[..]))
-                ),
+                &format!("ret={}|buf={}", ret_off(ret, d.as_ptr()), enc_wide(Some(&d[..]))),
                 0,
             )
         }
@@ -412,14 +353,7 @@ fn run_case(line: &str, svc: &Hp2AnsiServices) -> String {
         "atoi" => {
             let s = dec_wide(field("s"));
             let sb = s.as_deref().map(nul_terminated);
-            let r = unsafe {
-                ansi::atoi(
-                    svc,
-                    ptr_of(&sb),
-                    FILE.as_ptr() as *const c_void,
-                    ATOI_CHECK_LINE,
-                )
-            };
+            let r = unsafe { ansi::atoi(svc, ptr_of(&sb), FILE.as_ptr() as *const c_void, ATOI_CHECK_LINE) };
             let (ret, threw) = match r {
                 Ok(v) => (format!("ret={v}"), 0),
                 Err(Threw) => ("ret=none".into(), 1),
@@ -453,25 +387,13 @@ fn run_case(line: &str, svc: &Hp2AnsiServices) -> String {
                     STRTOI_CHECK_LINE,
                 )
             };
-            let end = if with_end {
-                format!("end={}", ret_off(slot, sb.as_ptr()))
-            } else {
-                "end=unused".into()
-            };
+            let end =
+                if with_end { format!("end={}", ret_off(slot, sb.as_ptr())) } else { "end=unused".into() };
             let (ret, threw) = match r {
                 Ok(v) => (format!("ret={v}"), 0),
                 Err(Threw) => ("ret=none".into(), 1),
             };
-            case(
-                op,
-                &[
-                    format!("s={}", enc_wide(s.as_deref())),
-                    format!("base={base}"),
-                    end,
-                ],
-                &ret,
-                threw,
-            )
+            case(op, &[format!("s={}", enc_wide(s.as_deref())), format!("base={base}"), end], &ret, threw)
         }
         "to_utf8" => {
             let src = dec_wide(field("src"));
@@ -482,10 +404,7 @@ fn run_case(line: &str, svc: &Hp2AnsiServices) -> String {
             let bytes: Vec<u8> = d.iter().map(|&b| b as u8).collect();
             case(
                 op,
-                &[
-                    format!("src={}", enc_wide(src.as_deref())),
-                    format!("cap={cap}"),
-                ],
+                &[format!("src={}", enc_wide(src.as_deref())), format!("cap={cap}")],
                 &format!("ret={ret}|buf={}", enc_ansi(Some(&bytes))),
                 0,
             )
@@ -493,18 +412,13 @@ fn run_case(line: &str, svc: &Hp2AnsiServices) -> String {
         "from_utf8" => {
             let src = dec_ansi(field("src"));
             let cap = int("cap") as i32;
-            let src_buf = src
-                .as_deref()
-                .map(|s| s.iter().map(|&b| b as i8).chain([0]).collect::<Vec<i8>>());
+            let src_buf = src.as_deref().map(|s| s.iter().map(|&b| b as i8).chain([0]).collect::<Vec<i8>>());
             let src_ptr = src_buf.as_ref().map_or(std::ptr::null(), |v| v.as_ptr());
             let mut d = init_wide(None);
             let ret = unsafe { ansi::from_utf8_in_place(d.as_mut_ptr(), src_ptr, cap) };
             case(
                 op,
-                &[
-                    format!("src={}", enc_ansi(src.as_deref())),
-                    format!("cap={cap}"),
-                ],
+                &[format!("src={}", enc_ansi(src.as_deref())), format!("cap={cap}")],
                 &format!("ret={ret}|buf={}", enc_wide(Some(&d[..]))),
                 0,
             )
@@ -524,11 +438,7 @@ fn run_case(line: &str, svc: &Hp2AnsiServices) -> String {
 
 #[test]
 fn ansi_unansi_fixture_replays_bit_exact() {
-    let svc = Hp2AnsiServices {
-        fail_assert,
-        to_ansi,
-        size_exceeds_int_contract,
-    };
+    let svc = Hp2AnsiServices { fail_assert, to_ansi, size_exceeds_int_contract };
     let fixture: Vec<&str> = FIXTURE.lines().collect();
     let mut emitted: Vec<String> = Vec::with_capacity(fixture.len());
     let mut per_op: BTreeMap<&str, usize> = BTreeMap::new();

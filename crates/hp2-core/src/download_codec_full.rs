@@ -86,11 +86,7 @@ struct StageCall<'a> {
 
 unsafe fn stage(call: &mut StageCall<'_>, scope: *mut c_void) -> CodecResult<()> {
     let io = call.io;
-    let mut value = Hp2CodecFullIo {
-        scope,
-        index: call.index,
-        ..Default::default()
-    };
+    let mut value = Hp2CodecFullIo { scope, index: call.index, ..Default::default() };
     io.call(Hp2CodecFullLeaf::BeginStage, &mut value)?;
     value.index = call.first.wrapping_add(call.step.wrapping_mul(call.index));
     io.call(Hp2CodecFullLeaf::CodecAt, &mut value)?;
@@ -130,33 +126,16 @@ unsafe extern "C" fn stage_continuation(context: *mut c_void, scope: *mut c_void
 /// # Safety
 /// The copied services retain live native owners and checked callback status.
 /// WithStage invokes its continuation synchronously inside genuine typed scopes.
-pub unsafe fn run(
-    services: Hp2CodecFullServices,
-    decode: bool,
-    notify: *mut c_void,
-) -> CodecResult<i32> {
+pub unsafe fn run(services: Hp2CodecFullServices, decode: bool, notify: *mut c_void) -> CodecResult<i32> {
     let io = FullIo { services };
-    let (first, step) = if decode {
-        (io.count()?.wrapping_sub(1), -1)
-    } else {
-        (0, 1)
-    };
-    let mut value = Hp2CodecFullIo {
-        object: notify,
-        ..Default::default()
-    };
+    let (first, step) = if decode { (io.count()?.wrapping_sub(1), -1) } else { (0, 1) };
+    let mut value = Hp2CodecFullIo { object: notify, ..Default::default() };
     io.call(Hp2CodecFullLeaf::SetNotify, &mut value)?;
     let mut total_time = 0.0f32;
     let mut index = 0i32;
     while index < io.count()? {
-        let mut call = StageCall {
-            io: &io,
-            index,
-            first,
-            step,
-            total_time: &raw mut total_time,
-            completed: false,
-        };
+        let mut call =
+            StageCall { io: &io, index, first, step, total_time: &raw mut total_time, completed: false };
         value.continuation = Some(stage_continuation);
         value.continuation_context = (&raw mut call).cast();
         io.call(Hp2CodecFullLeaf::WithStage, &mut value)?;
@@ -194,10 +173,7 @@ pub unsafe fn destroy(services: Hp2CodecFullServices) -> CodecResult<()> {
     let io = FullIo { services };
     let mut index = 0i32;
     while index < io.count()? {
-        let mut value = Hp2CodecFullIo {
-            index,
-            ..Default::default()
-        };
+        let mut value = Hp2CodecFullIo { index, ..Default::default() };
         io.call(Hp2CodecFullLeaf::DeleteCodec, &mut value)?;
         index = index.wrapping_add(1);
     }

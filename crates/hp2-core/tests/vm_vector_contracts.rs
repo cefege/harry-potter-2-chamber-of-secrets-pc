@@ -4,11 +4,7 @@ use hp2_core::{
     vm_registry::{Hp2VmNativeHandler, NATIVE_COUNT},
     vm_vector::{self as vm, Hp2VmVectorRandServices},
 };
-use std::{
-    ffi::c_void,
-    ptr,
-    sync::LazyLock,
-};
+use std::{ffi::c_void, ptr, sync::LazyLock};
 
 fn v(x: f32, y: f32, z: f32) -> FVector {
     FVector { x, y, z }
@@ -31,14 +27,7 @@ static TRIG: LazyLock<[f32; NUM_ANGLES]> = LazyLock::new(|| {
     let mut inv = [0.0; 1 << math::APPROX_MAN_BITS];
     let mut inv_sqrt_exp = [0.0; 1 << math::APPROX_EXP_BITS];
     let mut inv_exp = [0.0; 1 << math::APPROX_EXP_BITS];
-    math::fill_tables(
-        &mut trig,
-        &mut sqrt,
-        &mut inv_sqrt,
-        &mut inv,
-        &mut inv_sqrt_exp,
-        &mut inv_exp,
-    );
+    math::fill_tables(&mut trig, &mut sqrt, &mut inv_sqrt, &mut inv, &mut inv_sqrt_exp, &mut inv_exp);
     trig
 });
 fn trig() -> &'static [f32; NUM_ANGLES] {
@@ -48,33 +37,18 @@ fn trig() -> &'static [f32; NUM_ANGLES] {
 #[test]
 fn vector_arithmetic_keeps_native_rounding_and_ieee_boundaries() {
     let zero = v(0.0, 0.0, 0.0);
-    assert_eq!(
-        bits(vm::vector(211, v(0.0, -0.0, 1.0), zero, 0.0)),
-        [0x80000000, 0, (-1.0f32).to_bits()]
-    );
+    assert_eq!(bits(vm::vector(211, v(0.0, -0.0, 1.0), zero, 0.0)), [0x80000000, 0, (-1.0f32).to_bits()]);
     for op in [212, 213, 221] {
-        assert_eq!(
-            bits(vm::vector(op, v(2.0, -3.0, 4.0), zero, -2.0)),
-            bits(v(-4.0, 6.0, -8.0))
-        );
+        assert_eq!(bits(vm::vector(op, v(2.0, -3.0, 4.0), zero, -2.0)), bits(v(-4.0, 6.0, -8.0)));
     }
     for op in [296, 297] {
-        assert_eq!(
-            bits(vm::vector(op, v(2.0, -3.0, 4.0), v(3.0, 2.0, -1.0), 0.0)),
-            bits(v(6.0, -6.0, -4.0))
-        );
+        assert_eq!(bits(vm::vector(op, v(2.0, -3.0, 4.0), v(3.0, 2.0, -1.0), 0.0)), bits(v(6.0, -6.0, -4.0)));
     }
     for op in [215, 223] {
-        assert_eq!(
-            bits(vm::vector(op, v(2.0, -3.0, 4.0), v(3.0, 2.0, -1.0), 0.0)),
-            bits(v(5.0, -1.0, 3.0))
-        );
+        assert_eq!(bits(vm::vector(op, v(2.0, -3.0, 4.0), v(3.0, 2.0, -1.0), 0.0)), bits(v(5.0, -1.0, 3.0)));
     }
     for op in [216, 224] {
-        assert_eq!(
-            bits(vm::vector(op, v(2.0, -3.0, 4.0), v(3.0, 2.0, -1.0), 0.0)),
-            bits(v(-1.0, -5.0, 5.0))
-        );
+        assert_eq!(bits(vm::vector(op, v(2.0, -3.0, 4.0), v(3.0, 2.0, -1.0), 0.0)), bits(v(-1.0, -5.0, 5.0)));
     }
     for op in [214, 222] {
         let divided = vm::vector(op, v(0.0, 1.0, -1.0), zero, 0.0);
@@ -83,28 +57,13 @@ fn vector_arithmetic_keeps_native_rounding_and_ieee_boundaries() {
         assert_eq!(divided.z, f32::NEG_INFINITY);
         // Reciprocal multiplication, not direct component division: reciprocal
         // of a subnormal overflows before the finite component can divide it.
-        assert_eq!(
-            vm::vector(op, v(f32::from_bits(1), 1.0, 1.0), zero, f32::from_bits(1)).x,
-            f32::INFINITY
-        );
+        assert_eq!(vm::vector(op, v(f32::from_bits(1), 1.0, 1.0), zero, f32::from_bits(1)).x, f32::INFINITY);
     }
-    assert_eq!(
-        vm::vector_float(219, v(4097.0, -4096.0, 0.0), v(4097.0, 4098.0, 0.0)),
-        1.0
-    );
-    assert_eq!(
-        vm::vector(220, v(0.0, 4097.0, 4096.0), v(0.0, 4098.0, 4097.0), 0.0).x,
-        1.0
-    );
+    assert_eq!(vm::vector_float(219, v(4097.0, -4096.0, 0.0), v(4097.0, 4098.0, 0.0)), 1.0);
+    assert_eq!(vm::vector(220, v(0.0, 4097.0, 4096.0), v(0.0, 4098.0, 4097.0), 0.0).x, 1.0);
     assert_eq!(vm::vector_float(225, v(3.0, 4.0, 0.0), zero), 5.0);
-    assert_eq!(
-        bits(vm::vector(226, v(0.00005, 0.0, 0.0), zero, 0.0)),
-        bits(zero)
-    );
-    close(
-        vm::vector(226, v(0.0002, 0.0, 0.0), zero, 0.0),
-        v(1.0, 0.0, 0.0),
-    );
+    assert_eq!(bits(vm::vector(226, v(0.00005, 0.0, 0.0), zero, 0.0)), bits(zero));
+    close(vm::vector(226, v(0.0002, 0.0, 0.0), zero, 0.0), v(1.0, 0.0, 0.0));
     assert!(vm::vector(226, v(f32::NAN, 0.0, 0.0), zero, 0.0).x.is_nan());
     assert_eq!(vm::vector_compare(217, zero, v(-0.0, 0.0, -0.0)), 1);
     assert_eq!(vm::vector_compare(217, v(f32::NAN, 0.0, 0.0), zero), 0);
@@ -119,10 +78,7 @@ fn vector_nan_payloads_follow_native_operand_lane_order() {
     let a = v(a_nan, a_nan, a_nan);
     let b = v(b_nan, b_nan, b_nan);
     for op in [212, 213, 221] {
-        assert_eq!(
-            bits(vm::vector(op, a, b, b_nan)),
-            [a_nan.to_bits(), a_nan.to_bits(), b_nan.to_bits()]
-        );
+        assert_eq!(bits(vm::vector(op, a, b, b_nan)), [a_nan.to_bits(), a_nan.to_bits(), b_nan.to_bits()]);
     }
     assert_eq!(bits(vm::vector(296, a, b, 0.0)), bits(a));
     assert_eq!(bits(vm::vector(297, a, b, 0.0)), bits(b));
@@ -132,14 +88,8 @@ fn vector_nan_payloads_follow_native_operand_lane_order() {
 
 #[test]
 fn mirror_normalizes_and_doubles_normal_before_dot_product_scaling() {
-    close(
-        vm::vector(300, v(2.0, -3.0, 4.0), v(0.0, 5.0, 0.0), 0.0),
-        v(2.0, 3.0, 4.0),
-    );
-    close(
-        vm::vector(300, v(2.0, -3.0, 4.0), v(0.0, 0.0, 0.0), 0.0),
-        v(2.0, -3.0, 4.0),
-    );
+    close(vm::vector(300, v(2.0, -3.0, 4.0), v(0.0, 5.0, 0.0), 0.0), v(2.0, 3.0, 4.0));
+    close(vm::vector(300, v(2.0, -3.0, 4.0), v(0.0, 0.0, 0.0), 0.0), v(2.0, -3.0, 4.0));
     let reflected = vm::vector(300, v(f32::MAX, 0.0, 0.0), v(1.0, 0.0, 0.0), 0.0);
     assert_eq!(reflected.x, f32::NEG_INFINITY);
     // Doubling the dot first would produce 0*infinity => NaN in these lanes.
@@ -199,36 +149,18 @@ fn compound_assignment_operand_and_result_partial_overlap_keeps_snapshots() {
 #[test]
 fn rotator_wrapping_truncation_saturation_and_normalization() {
     let zero = r(0, 0, 0);
-    assert_eq!(
-        vm::rotator(316, r(i32::MAX, i32::MIN, -1), r(1, -1, 1), 0.0),
-        r(i32::MIN, i32::MAX, 0)
-    );
-    assert_eq!(
-        vm::rotator(317, r(i32::MIN, i32::MAX, 0), r(1, -1, 1), 0.0),
-        r(i32::MAX, i32::MIN, -1)
-    );
+    assert_eq!(vm::rotator(316, r(i32::MAX, i32::MIN, -1), r(1, -1, 1), 0.0), r(i32::MIN, i32::MAX, 0));
+    assert_eq!(vm::rotator(317, r(i32::MIN, i32::MAX, 0), r(1, -1, 1), 0.0), r(i32::MAX, i32::MIN, -1));
     for op in [287, 288, 290] {
         assert_eq!(vm::rotator(op, r(3, -3, 1), zero, 0.5), r(1, -1, 0));
-        assert_eq!(
-            vm::rotator(op, r(1, -1, 0), zero, f32::INFINITY),
-            r(i32::MAX, i32::MIN, 0)
-        );
-        assert_eq!(
-            vm::rotator(op, r(i32::MAX, i32::MIN, 5), zero, f32::NAN),
-            zero
-        );
+        assert_eq!(vm::rotator(op, r(1, -1, 0), zero, f32::INFINITY), r(i32::MAX, i32::MIN, 0));
+        assert_eq!(vm::rotator(op, r(i32::MAX, i32::MIN, 5), zero, f32::NAN), zero);
     }
     for op in [289, 291] {
         assert_eq!(vm::rotator(op, r(3, -3, 1), zero, 2.0), r(1, -1, 0));
     }
-    assert_eq!(
-        vm::rotator(1031, r(32768, 65535, i32::MIN), zero, 0.0),
-        r(-32768, -1, 0)
-    );
-    assert_eq!(
-        vm::rotator(1031, r(32767, -32769, i32::MAX), zero, 0.0),
-        r(32767, 32767, -1)
-    );
+    assert_eq!(vm::rotator(1031, r(32768, 65535, i32::MIN), zero, 0.0), r(-32768, -1, 0));
+    assert_eq!(vm::rotator(1031, r(32767, -32769, i32::MAX), zero, 0.0), r(32767, 32767, -1));
     // Equality compares raw integers, not their equivalent normalized angles.
     assert_eq!(vm::rotator_compare(142, zero, r(65536, 0, 0)), 0);
     assert_eq!(vm::rotator_compare(203, zero, r(65536, 0, 0)), 1);
@@ -238,21 +170,14 @@ fn rotator_wrapping_truncation_saturation_and_normalization() {
 fn rotation_axes_mask_angles_and_keep_rotation_direction() {
     let t = trig();
     let yaw = r(0, 16384, 0);
-    close(
-        vm::rotate(v(1.0, 0.0, 0.0), yaw, false, t),
-        v(0.0, -1.0, 0.0),
-    );
+    close(vm::rotate(v(1.0, 0.0, 0.0), yaw, false, t), v(0.0, -1.0, 0.0));
     close(vm::rotate(v(1.0, 0.0, 0.0), yaw, true, t), v(0.0, 1.0, 0.0));
     let a = v(0.25, -0.5, 0.75);
     let rot = r(12348, -23456, 34564);
     close(vm::rotate(vm::rotate(a, rot, false, t), rot, true, t), a);
     for unaxes in [false, true] {
         let c = vm::axes(rot, unaxes, t);
-        let masked = vm::axes(
-            r(rot.pitch + 65536, rot.yaw - 65536, rot.roll + 65536),
-            unaxes,
-            t,
-        );
+        let masked = vm::axes(r(rot.pitch + 65536, rot.yaw - 65536, rot.roll + 65536), unaxes, t);
         assert_eq!(bits(c.x_axis), bits(masked.x_axis));
         assert_eq!(bits(c.y_axis), bits(masked.y_axis));
         assert_eq!(bits(c.z_axis), bits(masked.z_axis));
@@ -266,23 +191,12 @@ fn rotation_axes_mask_angles_and_keep_rotation_direction() {
         assert_eq!(bits(shared), bits(c.z_axis));
     }
     // Exercise yaw, pitch and roll without numerical idealization of table sin.
-    for rot in [
-        r(8192, 0, 0),
-        r(0, 8192, 0),
-        r(0, 0, 8192),
-        r(4096, 8192, -4096),
-    ] {
+    for rot in [r(8192, 0, 0), r(0, 8192, 0), r(0, 0, 8192), r(4096, 8192, -4096)] {
         let c = vm::axes(rot, false, t);
         let recovered = vm::ortho_rotation(c.x_axis, c.y_axis, c.z_axis, t);
         let c2 = vm::axes(recovered, false, t);
-        for (a, b) in [
-            (c.x_axis, c2.x_axis),
-            (c.y_axis, c2.y_axis),
-            (c.z_axis, c2.z_axis),
-        ] {
-            assert!(
-                (a.x - b.x).abs() < 0.002 && (a.y - b.y).abs() < 0.002 && (a.z - b.z).abs() < 0.002
-            );
+        for (a, b) in [(c.x_axis, c2.x_axis), (c.y_axis, c2.y_axis), (c.z_axis, c2.z_axis)] {
+            assert!((a.x - b.x).abs() < 0.002 && (a.y - b.y).abs() < 0.002 && (a.z - b.z).abs() < 0.002);
         }
     }
 }
@@ -336,10 +250,7 @@ impl Random {
         }
     }
     fn ints(values: &[i32]) -> Self {
-        Self {
-            ints: values.to_vec(),
-            ..Self::floats(&[])
-        }
+        Self { ints: values.to_vec(), ..Self::floats(&[]) }
     }
     fn begin(&mut self) -> Result<usize, i32> {
         let i = self.draws;
@@ -389,24 +300,13 @@ fn context(c: &mut Random) -> *mut c_void {
 fn random_vector_rejects_whole_triples_and_accepts_zero_and_nan() {
     let mut draws = Random::floats(&[1.0, 1.0, 1.0, 0.5, 0.5, 1.0]);
     let mut out = v(99.0, 99.0, 99.0);
-    assert_eq!(
-        unsafe { vm::random_vector(context(&mut draws), &mut out, RNG) },
-        Ok(())
-    );
+    assert_eq!(unsafe { vm::random_vector(context(&mut draws), &mut out, RNG) }, Ok(()));
     assert_eq!(bits(out), bits(v(0.0, 0.0, 1.0)));
     assert_eq!(draws.draws, 6);
-    assert_eq!(
-        draws.events,
-        (0..6)
-            .flat_map(|i| [Event::Draw(i), Event::Trace(i)])
-            .collect::<Vec<_>>()
-    );
+    assert_eq!(draws.events, (0..6).flat_map(|i| [Event::Draw(i), Event::Trace(i)]).collect::<Vec<_>>());
     for input in [[0.5, 0.5, 0.5], [f32::NAN, 0.5, 0.5]] {
         let mut draws = Random::floats(&input);
-        assert_eq!(
-            unsafe { vm::random_vector(context(&mut draws), &mut out, RNG) },
-            Ok(())
-        );
+        assert_eq!(unsafe { vm::random_vector(context(&mut draws), &mut out, RNG) }, Ok(()));
         assert_eq!(draws.draws, 3);
         assert!(out.x.is_nan() && out.y.is_nan() && out.z.is_nan());
     }
@@ -417,10 +317,7 @@ fn random_rotator_draws_yaw_then_pitch_and_only_optional_roll() {
     for roll in [0, 1, 7] {
         let mut draws = Random::ints(&[i32::MAX, i32::MIN, 32768]);
         let mut out = r(99, 99, 99);
-        assert_eq!(
-            unsafe { vm::random_rotator(context(&mut draws), roll, &mut out, RNG) },
-            Ok(())
-        );
+        assert_eq!(unsafe { vm::random_rotator(context(&mut draws), roll, &mut out, RNG) }, Ok(()));
         assert_eq!(out, r(0, -2, if roll == 0 { 0 } else { 1 }));
         assert_eq!(draws.draws, if roll == 0 { 2 } else { 3 });
     }
@@ -438,19 +335,12 @@ fn random_first_error_stops_draws_and_preserves_unpublished_result() {
             }
             let mut out = v(17.0, 23.0, 42.0);
             let error = if trace_failure { 72 } else { 71 };
-            assert_eq!(
-                unsafe { vm::random_vector(context(&mut draws), &mut out, RNG) },
-                Err(error)
-            );
+            assert_eq!(unsafe { vm::random_vector(context(&mut draws), &mut out, RNG) }, Err(error));
             assert_eq!(bits(out), bits(v(17.0, 23.0, 42.0)));
             assert_eq!(draws.draws, fail + 1);
             assert_eq!(
                 draws.events.last(),
-                Some(&if trace_failure {
-                    Event::Trace(fail)
-                } else {
-                    Event::Draw(fail)
-                })
+                Some(&if trace_failure { Event::Trace(fail) } else { Event::Draw(fail) })
             );
         }
     }
@@ -458,10 +348,7 @@ fn random_first_error_stops_draws_and_preserves_unpublished_result() {
         let mut draws = Random::ints(&[10, 20, 30]);
         draws.fail_trace = Some(fail);
         let mut out = r(17, 23, 42);
-        assert_eq!(
-            unsafe { vm::random_rotator(context(&mut draws), 1, &mut out, RNG) },
-            Err(72)
-        );
+        assert_eq!(unsafe { vm::random_rotator(context(&mut draws), 1, &mut out, RNG) }, Err(72));
         assert_eq!(out, r(17, 23, 42));
         assert_eq!(draws.draws, fail + 1);
     }
@@ -491,16 +378,7 @@ impl ValueInvocation {
                 locals: ptr::null_mut(),
                 parent: ptr::null_mut(),
             },
-            code: [
-                0x80,
-                0x80,
-                0x16,
-                if debug { 0x38 } else { 0x42 },
-                0,
-                0,
-                0,
-                0,
-            ],
+            code: [0x80, 0x80, 0x16, if debug { 0x38 } else { 0x42 }, 0, 0, 0, 0],
             table: [value_unexpected; NATIVE_COUNT],
             slots: [ptr::null_mut(); 2],
             widths,
@@ -511,7 +389,6 @@ impl ValueInvocation {
             mutate: false,
         }
     }
-
 }
 
 unsafe extern "C" fn value_unexpected(_: *mut c_void, _: *mut c_void, _: *mut c_void) -> i32 {
@@ -521,28 +398,11 @@ unsafe extern "C" fn value_unexpected(_: *mut c_void, _: *mut c_void, _: *mut c_
 #[test]
 fn raw_three_component_constants_store_between_reads_and_preserve_bits() {
     let mut invocation = ValueInvocation::new([0; 2], [[0; 3]; 2], false);
-    let mut words = [
-        0x7fc1_2345_u32,
-        0x8000_0000,
-        0xffff_ffff,
-        0xdead_beef,
-        0xdead_beef,
-    ];
+    let mut words = [0x7fc1_2345_u32, 0x8000_0000, 0xffff_ffff, 0xdead_beef, 0xdead_beef];
     invocation.frame.code = words.as_mut_ptr().cast();
     unsafe { vm::execute_constant(&raw mut invocation.frame, words.as_mut_ptr().add(1)) };
-    assert_eq!(
-        words,
-        [
-            0x7fc1_2345,
-            0x7fc1_2345,
-            0x7fc1_2345,
-            0x7fc1_2345,
-            0xdead_beef
-        ]
-    );
-    assert_eq!(invocation.frame.code, unsafe {
-        words.as_mut_ptr().add(3).cast()
-    });
+    assert_eq!(words, [0x7fc1_2345, 0x7fc1_2345, 0x7fc1_2345, 0x7fc1_2345, 0xdead_beef]);
+    assert_eq!(invocation.frame.code, unsafe { words.as_mut_ptr().add(3).cast() });
 
     let mut wire = [0_u8; 13];
     let expected = [0x8000_0000_u32, 0x7fc1_2345, 0xffff_ffff];
@@ -552,16 +412,7 @@ fn raw_three_component_constants_store_between_reads_and_preserve_bits() {
     invocation.frame.code = unsafe { wire.as_mut_ptr().add(1) };
     let mut output = [0xdead_beef_u32; 5];
     unsafe { vm::execute_constant(&raw mut invocation.frame, output.as_mut_ptr().add(1)) };
-    assert_eq!(
-        output,
-        [
-            0xdead_beef,
-            expected[0],
-            expected[1],
-            expected[2],
-            0xdead_beef
-        ]
-    );
+    assert_eq!(output, [0xdead_beef, expected[0], expected[1], expected[2], 0xdead_beef]);
     assert_eq!(invocation.frame.code, unsafe { wire.as_mut_ptr().add(13) });
 }
 
@@ -584,9 +435,6 @@ fn raw_constant_component_store_can_redirect_the_live_frame_cursor() {
         // its high half; the third lands in the following Locals field.
         vm::execute_constant(frame, ptr::addr_of_mut!((*frame).code).cast());
         assert_eq!((*frame).code, redirected.add(2).cast());
-        assert_eq!(
-            ptr::addr_of!((*frame).locals).cast::<u32>().read(),
-            0x7654_3210
-        );
+        assert_eq!(ptr::addr_of!((*frame).locals).cast::<u32>().read(), 0x7654_3210);
     }
 }

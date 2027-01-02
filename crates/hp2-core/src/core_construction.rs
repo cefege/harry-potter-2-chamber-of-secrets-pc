@@ -24,7 +24,6 @@ pub struct TemporaryObject<'a> {
     initialized: bool,
 }
 
-
 impl<'a> CoreAccess<'a> {
     /// Creates an unregistered, class-sized temporary through canonical class
     /// initialization and construction. Its storage remains live until finish/drop.
@@ -36,11 +35,12 @@ impl<'a> CoreAccess<'a> {
         if class.is_null() {
             return Err(RuntimeError::new("Cannot construct a temporary without a class"));
         }
-        unsafe { self.verify_script_node_profile(class.cast())?; }
+        unsafe {
+            self.verify_script_node_profile(class.cast())?;
+        }
         let metadata = unsafe { self.class_metadata(class)? };
-        let (size, alignment) = unsafe {
-            ((*class).properties_size, (*class.cast::<UStruct>()).properties_align)
-        };
+        let (size, alignment) =
+            unsafe { ((*class).properties_size, (*class.cast::<UStruct>()).properties_align) };
         if size < std::mem::size_of::<UObject>() as i32
             || alignment <= 0
             || !(alignment as u32).is_power_of_two()
@@ -61,14 +61,8 @@ impl<'a> CoreAccess<'a> {
                 return Err(error);
             }
         };
-        let temporary = TemporaryObject {
-            access: self,
-            class,
-            object,
-            mark,
-            active: true,
-            initialized: true,
-        };
+        let temporary =
+            TemporaryObject { access: self, class, object, mark, active: true, initialized: true };
 
         let initialize = unsafe {
             crate::object_properties::init_class_default_object_with(
@@ -87,17 +81,13 @@ impl<'a> CoreAccess<'a> {
                 },
                 |class| (*class.cast::<UClass>()).properties_size,
                 |class| (*class.cast::<UClass>()).super_field,
-                |data, size, superclass| {
-                    self.init_properties(data, size, superclass.cast(), ptr::null(), 0)
-                },
+                |data, size, superclass| self.init_properties(data, size, superclass.cast(), ptr::null(), 0),
             )
         };
         if let Err(error) = initialize {
             let _ = temporary.finish();
             return Err(error);
         }
-
-
 
         // Copy operation metadata before invoking constructor code: callbacks
         // may reenter Core and mutate records, but no class-record borrow survives.
@@ -132,9 +122,10 @@ impl TemporaryObject<'_> {
         }
         let mut first_error = None;
         if self.initialized
-            && let Err(error) = unsafe { self.access.exit_properties(self.object.cast(), self.class) } {
-                first_error = Some(error);
-            }
+            && let Err(error) = unsafe { self.access.exit_properties(self.object.cast(), self.class) }
+        {
+            first_error = Some(error);
+        }
         let state_frame = unsafe { ptr::addr_of_mut!((*self.object).state_frame).read() };
         if !state_frame.is_null() {
             unsafe { crate::script_state::release(state_frame.cast()) };
@@ -182,7 +173,8 @@ impl<'a> CoreAccess<'a> {
             (defaults, defaults_count)
         };
         let header_size = std::mem::size_of::<UObject>() as i32;
-        if size < header_size || defaults_count > size
+        if size < header_size
+            || defaults_count > size
             || (!defaults.is_null() && defaults_count < header_size)
         {
             return Err(RuntimeError::new("Invalid property initialization size"));
@@ -194,7 +186,13 @@ impl<'a> CoreAccess<'a> {
                 defaults,
                 defaults_count,
                 std::mem::size_of::<UObject>() as i32,
-                || if class.is_null() { ptr::null_mut() } else { (*class.cast::<UStruct>()).constructor_link.cast() },
+                || {
+                    if class.is_null() {
+                        ptr::null_mut()
+                    } else {
+                        (*class.cast::<UStruct>()).constructor_link.cast()
+                    }
+                },
                 |property| (*property.cast::<UProperty>()).offset,
                 |property| {
                     let property = property.cast::<UProperty>();
@@ -209,7 +207,8 @@ impl<'a> CoreAccess<'a> {
                         source,
                         0,
                         None,
-                    ).map(|_| ())
+                    )
+                    .map(|_| ())
                 },
                 RuntimeError::new,
             )
@@ -221,11 +220,7 @@ impl<'a> CoreAccess<'a> {
     /// # Safety
     /// `data` spans the complete properties storage; `class` and its constructor
     /// links remain live until the traversal finishes.
-    pub(crate) unsafe fn exit_properties(
-        self,
-        data: *mut u8,
-        class: *mut UClass,
-    ) -> RuntimeResult<()> {
+    pub(crate) unsafe fn exit_properties(self, data: *mut u8, class: *mut UClass) -> RuntimeResult<()> {
         if data.is_null() || class.is_null() {
             return Err(RuntimeError::new("Invalid property destruction storage"));
         }
@@ -252,9 +247,10 @@ impl<'a> CoreAccess<'a> {
                             0,
                             None,
                         )
-                            && first_error.borrow().is_none() {
-                                *first_error.borrow_mut() = Some(error);
-                            }
+                        && first_error.borrow().is_none()
+                    {
+                        *first_error.borrow_mut() = Some(error);
+                    }
                     Ok(())
                 },
                 RuntimeError::new,
@@ -281,7 +277,12 @@ impl<'a> CoreAccess<'a> {
     ) -> RuntimeResult<*mut UObject> {
         unsafe {
             self.construct_object_internal(
-                class, outer, name, flags, template, None,
+                class,
+                outer,
+                name,
+                flags,
+                template,
+                None,
                 None::<fn(CoreAccess<'a>, *mut UObject) -> RuntimeResult<()>>,
             )
         }
@@ -295,15 +296,24 @@ impl<'a> CoreAccess<'a> {
     /// `export_index` is that package's original zero-based export row. Class and
     /// outer satisfy the normal canonical construction contract.
     pub(crate) unsafe fn construct_package_export(
-        self, class: *mut UClass, outer: *mut UObject, name: i32, flags: u32,
-        package: Option<crate::script_profile::FrozenPackageId>, export_index: i32,
+        self,
+        class: *mut UClass,
+        outer: *mut UObject,
+        name: i32,
+        flags: u32,
+        package: Option<crate::script_profile::FrozenPackageId>,
+        export_index: i32,
     ) -> RuntimeResult<*mut UObject> {
         if package.is_some() && export_index < 0 {
             return Err(RuntimeError::new("Invalid authenticated package export index"));
         }
         unsafe {
             self.construct_object_internal(
-                class, outer, name, flags, ptr::null_mut(),
+                class,
+                outer,
+                name,
+                flags,
+                ptr::null_mut(),
                 package.map(|package| (package, export_index)),
                 None::<fn(CoreAccess<'a>, *mut UObject) -> RuntimeResult<()>>,
             )
@@ -331,7 +341,9 @@ impl<'a> CoreAccess<'a> {
     where
         F: FnOnce(CoreAccess<'a>, *mut UObject) -> RuntimeResult<()>,
     {
-        unsafe { self.construct_object_internal(class, outer, name, flags, template, None, Some(constructor)) }
+        unsafe {
+            self.construct_object_internal(class, outer, name, flags, template, None, Some(constructor))
+        }
     }
 
     unsafe fn construct_object_internal<F>(
@@ -353,13 +365,21 @@ impl<'a> CoreAccess<'a> {
         if class.is_null() {
             return Err(RuntimeError::new("Cannot construct an object without a class"));
         }
-        unsafe { self.verify_script_node_profile(class.cast())?; }
+        unsafe {
+            self.verify_script_node_profile(class.cast())?;
+        }
         let request = Hp2ObjectAllocationRequest {
-            in_class: class.cast(), outer: outer.cast(), in_template: template.cast(),
-            supplied: ptr::null_mut(), flags,
+            in_class: class.cast(),
+            outer: outer.cast(),
+            in_template: template.cast(),
+            supplied: ptr::null_mut(),
+            flags,
         };
         let ops = DirectConstruction {
-            access: self, class, name: std::cell::Cell::new(name), export_origin,
+            access: self,
+            class,
+            name: std::cell::Cell::new(name),
+            export_origin,
             staged: std::cell::RefCell::new(None),
             constructor: std::cell::RefCell::new(constructor),
         };
@@ -367,7 +387,8 @@ impl<'a> CoreAccess<'a> {
             object_construction::construct_with_tag_ops(&ops, &request, |ops, request, next| {
                 next(ops, request)
             })
-        }.map(|object| object.cast())
+        }
+        .map(|object| object.cast())
     }
 
     /// Resets a class's typed default storage before its registration pass.
@@ -375,19 +396,29 @@ impl<'a> CoreAccess<'a> {
     /// # Safety
     /// `class` identifies a live Rust-owned class record.
     pub(crate) unsafe fn reset_class_defaults(self, class: *mut UClass) -> RuntimeResult<()> {
-        if class.is_null() { return Err(RuntimeError::new("Invalid class defaults")); }
+        if class.is_null() {
+            return Err(RuntimeError::new("Invalid class defaults"));
+        }
         let defaults = unsafe { ptr::addr_of_mut!((*class).defaults) };
         let data = unsafe { (*defaults).data.cast::<u8>() };
         let count = unsafe { (*defaults).num };
         let mut first_error = None;
-        if !data.is_null() && count > 0
-            && let Err(error) = unsafe { self.exit_properties(data, class) } { first_error = Some(error); }
-        unsafe { crate::array_storage::release_owned(
-            ptr::addr_of_mut!((*defaults).data),
-            ptr::addr_of_mut!((*defaults).num),
-            ptr::addr_of_mut!((*defaults).max),
-        ) };
-        if let Some(error) = first_error { return Err(error); }
+        if !data.is_null()
+            && count > 0
+            && let Err(error) = unsafe { self.exit_properties(data, class) }
+        {
+            first_error = Some(error);
+        }
+        unsafe {
+            crate::array_storage::release_owned(
+                ptr::addr_of_mut!((*defaults).data),
+                ptr::addr_of_mut!((*defaults).num),
+                ptr::addr_of_mut!((*defaults).max),
+            )
+        };
+        if let Some(error) = first_error {
+            return Err(error);
+        }
         let size = unsafe { (*class).properties_size };
         if size < std::mem::size_of::<UObject>() as i32 {
             return Err(RuntimeError::new("Invalid class defaults size"));
@@ -410,7 +441,9 @@ impl<'a> CoreAccess<'a> {
     /// # Safety
     /// `class` is a live class whose defaults have been reset and initialized.
     pub unsafe fn default_object(self, class: *mut UClass) -> RuntimeResult<*mut UObject> {
-        if class.is_null() { return Err(RuntimeError::new("Invalid class default object")); }
+        if class.is_null() {
+            return Err(RuntimeError::new("Invalid class default object"));
+        }
         let defaults = unsafe { &(*class).defaults };
         if defaults.num != unsafe { (*class).properties_size } || defaults.data.is_null() {
             return Err(RuntimeError::new("Invalid class default storage"));
@@ -432,16 +465,18 @@ impl<'a> CoreAccess<'a> {
                     // The native vptr slot is inert in the Rust-owned record.
                     object.cast::<*mut c_void>().write(ptr::null_mut());
                     crate::object_bootstrap::initialize_header(
-                        object, class, ptr::null_mut(), 0, 0,
+                        object,
+                        class,
+                        ptr::null_mut(),
+                        0,
+                        0,
                         crate::object_bootstrap::Hp2ObjectHeaderKind::ClassDefault,
                     );
                     Ok(())
                 },
                 |class| (*class.cast::<UClass>()).properties_size,
                 |class| (*class.cast::<UClass>()).super_field,
-                |data, size, superclass| {
-                    self.init_properties(data, size, superclass.cast(), ptr::null(), 0)
-                },
+                |data, size, superclass| self.init_properties(data, size, superclass.cast(), ptr::null(), 0),
             )
         }
     }
@@ -450,16 +485,14 @@ impl<'a> CoreAccess<'a> {
     /// # Safety
     /// `class` is live canonical state whose registration hooks may reenter Core.
     pub(crate) unsafe fn register_class(self, class: *mut UClass) -> RuntimeResult<()> {
-        if class.is_null() { return Err(RuntimeError::new("Invalid class registration")); }
-        unsafe { self.verify_script_node_profile(class.cast())?; }
-        let ops = DirectClassRegistration { access: self };
-        unsafe {
-            crate::class_metadata::register_class_with(
-                class.cast(),
-                CLASS_INHERIT_MASK,
-                &ops,
-            )
+        if class.is_null() {
+            return Err(RuntimeError::new("Invalid class registration"));
         }
+        unsafe {
+            self.verify_script_node_profile(class.cast())?;
+        }
+        let ops = DirectClassRegistration { access: self };
+        unsafe { crate::class_metadata::register_class_with(class.cast(), CLASS_INHERIT_MASK, &ops) }
     }
 
     ///
@@ -514,11 +547,15 @@ where
 {
     type Error = RuntimeError;
     type ReplacementSnapshot = DirectReplacementSnapshot;
-    fn assert_error(&self) -> RuntimeResult<()> { Ok(()) }
+    fn assert_error(&self) -> RuntimeResult<()> {
+        Ok(())
+    }
     fn assert_within(&self, class: *mut c_void) -> RuntimeResult<()> {
         if !class.is_null() && unsafe { (*class.cast::<UClass>()).class_within }.is_null() {
             Err(RuntimeError::new("Class has no ClassWithin"))
-        } else { Ok(()) }
+        } else {
+            Ok(())
+        }
     }
     fn assert_constructor(&self, class: *mut c_void) -> RuntimeResult<()> {
         if !class.is_null() {
@@ -526,14 +563,18 @@ where
         }
         Ok(())
     }
-    fn register_count(&self) -> i32 { self.access.object_count() }
+    fn register_count(&self) -> i32 {
+        self.access.object_count()
+    }
     fn package_class(&self) -> RuntimeResult<*mut c_void> {
         Ok(self.access.native_class("Package")?.cast())
     }
     fn validation_error(&self, code: i32, class: *mut c_void, _outer: *mut c_void) -> RuntimeResult<()> {
         let mut error = RuntimeError::new(match code {
-            0 => "Cannot construct object without class", 1 => "Class is not registered",
-            2 => "Cannot construct abstract class", 3 => "Class has no outer package",
+            0 => "Cannot construct object without class",
+            1 => "Class is not registered",
+            2 => "Cannot construct abstract class",
+            3 => "Class has no outer package",
             _ => "Outer object is outside class within constraint",
         });
         if code == 3 {
@@ -542,7 +583,9 @@ where
         }
         Err(error)
     }
-    fn name(&self) -> i32 { self.name.get() }
+    fn name(&self) -> i32 {
+        self.name.get()
+    }
     fn unique_name(&self, class: *mut c_void, outer: *mut c_void) -> RuntimeResult<()> {
         use crate::object_identity::Hp2IdentityLeaf as L;
         let mut base = Vec::new();
@@ -551,7 +594,9 @@ where
         let name = crate::object_identity::unique(class as usize, outer as usize, |op, a, b| {
             match op {
                 L::CheckClass => {
-                    if a == 0 { return Err(RuntimeError::new("Unique object name requires a class")); }
+                    if a == 0 {
+                        return Err(RuntimeError::new("Unique object name requires a class"));
+                    }
                     Ok(0)
                 }
                 L::CopyBase => {
@@ -561,13 +606,23 @@ where
                 }
                 L::BaseLength => Ok(base.len()),
                 L::BaseDigit => Ok(usize::from((u32::from(b'0')..=u32::from(b'9')).contains(&base[a]))),
-                L::TerminateBase => { base.truncate(a); Ok(0) }
+                L::TerminateBase => {
+                    base.truncate(a);
+                    Ok(0)
+                }
                 L::Counter => Ok(unsafe { (*(a as *mut UClass)).class_unique } as usize),
-                L::SetCounter => { unsafe { (*(a as *mut UClass)).class_unique = b as i32; } Ok(0) }
+                L::SetCounter => {
+                    unsafe {
+                        (*(a as *mut UClass)).class_unique = b as i32;
+                    }
+                    Ok(0)
+                }
                 L::FormatUnique => {
                     let mut number = [std::mem::MaybeUninit::uninit(); 512];
                     crate::ansi::format_int(a as i32, &mut number);
-                    let digits = number.iter().position(|unit| unsafe { unit.assume_init() } == 0)
+                    let digits = number
+                        .iter()
+                        .position(|unit| unsafe { unit.assume_init() } == 0)
                         .ok_or_else(|| RuntimeError::new("Unique object number is not terminated"))?;
                     // appStrncpy(Candidate, Base, NAME_SIZE - NumberLength - 1)
                     // reserves its terminator before appStrcat appends the number.
@@ -580,11 +635,17 @@ where
                     Ok(0)
                 }
                 L::FindUnique => {
-                    let name = self.access.intern(&candidate[..candidate_len], crate::name_owner::FindName::Find)?;
-                    if name == 0 { return Ok(0); }
-                    Ok(unsafe { self.access.find_object(ptr::null_mut(), a as *mut UObject, name, true) } as usize)
+                    let name =
+                        self.access.intern(&candidate[..candidate_len], crate::name_owner::FindName::Find)?;
+                    if name == 0 {
+                        return Ok(0);
+                    }
+                    Ok(unsafe { self.access.find_object(ptr::null_mut(), a as *mut UObject, name, true) }
+                        as usize)
                 }
-                L::InternUnique => self.access.intern(&candidate[..candidate_len], crate::name_owner::FindName::Add)
+                L::InternUnique => self
+                    .access
+                    .intern(&candidate[..candidate_len], crate::name_owner::FindName::Add)
                     .map(|name| name as usize),
                 _ => Err(RuntimeError::new("Unexpected unique-name identity operation")),
             }
@@ -592,7 +653,9 @@ where
         self.name.set(name as i32);
         Ok(())
     }
-    fn check_conflicts(&self) -> bool { self.access.check_name_conflicts() }
+    fn check_conflicts(&self) -> bool {
+        self.access.check_name_conflicts()
+    }
     fn hash_head(&self, outer: *mut c_void) -> RuntimeResult<*mut c_void> {
         let outer_index = if outer.is_null() { 0 } else { unsafe { (*outer.cast::<UObject>()).index } };
         let bucket = crate::object_storage::hash_bucket(self.name(), outer_index);
@@ -602,9 +665,8 @@ where
         // Native allocation logs cross-class names; exact-class lookup below
         // still decides replacement. Palette/Texture pairs legitimately share names.
         let object_name = unsafe { self.access.object_full_name(object.cast())? };
-        let class_name = self.access.name_text(i32::from_ne_bytes(unsafe {
-            (*class.cast::<UObject>()).name
-        }))?;
+        let class_name =
+            self.access.name_text(i32::from_ne_bytes(unsafe { (*class.cast::<UObject>()).name }))?;
         let mut message = Vec::with_capacity(13 + object_name.len() + class_name.len());
         message.extend("CONFLICT: ".bytes().map(u32::from));
         message.extend(object_name);
@@ -613,40 +675,55 @@ where
         let category = self.access.intern_str("Log", crate::name_owner::FindName::Add)?;
         self.access.emit_log(category, &message)
     }
-    fn select_tag(&self, _class: *mut c_void, _registered: bool) -> RuntimeResult<()> { Ok(()) }
+    fn select_tag(&self, _class: *mut c_void, _registered: bool) -> RuntimeResult<()> {
+        Ok(())
+    }
     fn find(&self, class: *mut c_void, outer: *mut c_void) -> RuntimeResult<*mut c_void> {
         Ok(unsafe { self.access.find_object(class.cast(), outer.cast(), self.name(), true) }.cast())
     }
     fn cast(&self, object: *mut c_void, kind: i32) -> RuntimeResult<*mut c_void> {
-        if object.is_null() { return Ok(ptr::null_mut()); }
+        if object.is_null() {
+            return Ok(ptr::null_mut());
+        }
         let target = match kind {
-            0 => "Class", 1 => "Property", 2 => "BoolProperty",
+            0 => "Class",
+            1 => "Property",
+            2 => "BoolProperty",
             _ => return Err(RuntimeError::new("Invalid construction cast kind")),
         };
         let class = self.access.native_class(target)?;
         // SAFETY: `object` is a canonical published object (or null), and
         // `class` is the canonical registered class returned above.
-        Ok(if unsafe { crate::object_model::is_a(object, class.cast()) } {
-            object
-        } else {
-            ptr::null_mut()
-        })
+        Ok(if unsafe { crate::object_model::is_a(object, class.cast()) } { object } else { ptr::null_mut() })
     }
     fn assert_replacement(&self, supplied: *mut c_void, object: *mut c_void) -> RuntimeResult<()> {
-        if supplied.is_null() || supplied == object { Ok(()) }
-        else { Err(RuntimeError::new("Replacement object mismatch")) }
+        if supplied.is_null() || supplied == object {
+            Ok(())
+        } else {
+            Err(RuntimeError::new("Replacement object mismatch"))
+        }
     }
     fn replacing(&self, object: *mut c_void) -> RuntimeResult<()> {
         let index = unsafe { (*object.cast::<UObject>()).index };
-        if unsafe { (*self.access.storage()).is_owned(index) } { Ok(()) }
-        else { Err(RuntimeError::new("Cannot replace a legacy object on the direct route")) }
+        if unsafe { (*self.access.storage()).is_owned(index) } {
+            Ok(())
+        } else {
+            Err(RuntimeError::new("Cannot replace a legacy object on the direct route"))
+        }
     }
     fn no_replace(&self, _object: *mut c_void, _class: *mut c_void) -> RuntimeResult<()> {
         Err(RuntimeError::new("Cannot replace object with a different class"))
     }
-    fn snapshot_replacement(&self, class: *mut c_void, property: *mut c_void, bool_property: *mut c_void) -> RuntimeResult<DirectReplacementSnapshot> {
+    fn snapshot_replacement(
+        &self,
+        class: *mut c_void,
+        property: *mut c_void,
+        bool_property: *mut c_void,
+    ) -> RuntimeResult<DirectReplacementSnapshot> {
         let class = class.cast::<UClass>();
-        let class_state = if class.is_null() { None } else {
+        let class_state = if class.is_null() {
+            None
+        } else {
             Some((
                 unsafe { (*class).class_within },
                 unsafe { (*class).class_flags & 1 },
@@ -655,18 +732,26 @@ where
                 unsafe { (*class.cast::<UStruct>()).properties_align },
             ))
         };
-        let class_data = if class.is_null() {
+        let class_data =
+            if class.is_null() { None } else { Some(unsafe { self.access.class_metadata(class)? }) };
+        let property = property.cast::<UProperty>();
+        let property_state = if property.is_null() {
             None
         } else {
-            Some(unsafe { self.access.class_metadata(class)? })
-        };
-        let property = property.cast::<UProperty>();
-        let property_state = if property.is_null() { None } else {
             Some((unsafe { (*property).offset }, unsafe { (*property).cpp_property }))
         };
         let bool_property = bool_property.cast::<hp2_abi::engine::generated::UBoolProperty>();
-        let bit_mask = if bool_property.is_null() { None } else { Some(unsafe { (*bool_property).bit_mask }) };
-        Ok(DirectReplacementSnapshot { class, class_state, class_data, property, property_state, bool_property, bit_mask })
+        let bit_mask =
+            if bool_property.is_null() { None } else { Some(unsafe { (*bool_property).bit_mask }) };
+        Ok(DirectReplacementSnapshot {
+            class,
+            class_state,
+            class_data,
+            property,
+            property_state,
+            bool_property,
+            bit_mask,
+        })
     }
     fn restore_replacement(&self, snapshot: DirectReplacementSnapshot) {
         unsafe {
@@ -687,13 +772,16 @@ where
                 }
             }
             if !snapshot.class.is_null()
-                && let Some(data) = snapshot.class_data {
-                    OwnedClassRecord::replace_metadata(snapshot.class.cast(), data);
-                }
+                && let Some(data) = snapshot.class_data
+            {
+                OwnedClassRecord::replace_metadata(snapshot.class.cast(), data);
+            }
         }
     }
     fn allocate_record(&self, properties_size: i32) -> RuntimeResult<*mut c_void> {
-        if properties_size < 0 { return Err(RuntimeError::new("Invalid object properties size")); }
+        if properties_size < 0 {
+            return Err(RuntimeError::new("Invalid object properties size"));
+        }
         let metadata = unsafe { self.access.class_metadata(self.class)? };
         let mut layout = match metadata.kind {
             NativeRecordKind::Class => Layout::new::<OwnedClassRecord>(),
@@ -705,7 +793,8 @@ where
         layout = Layout::from_size_align(
             layout.size().max(properties_size as usize),
             layout.align().max(std::mem::align_of::<UObject>()),
-        ).map_err(|_| RuntimeError::new("Invalid object allocation layout"))?;
+        )
+        .map_err(|_| RuntimeError::new("Invalid object allocation layout"))?;
         let owner = if let Some(owner) = self.staged.borrow_mut().take() {
             owner
         } else {
@@ -733,7 +822,8 @@ where
             (*object.cast::<UObject>()).state_frame = std::ptr::null_mut();
             crate::script_state::release(frame.cast());
         }
-        let owner = unsafe { crate::object_storage::take_owned_for_replacement(self.access.storage(), index)? };
+        let owner =
+            unsafe { crate::object_storage::take_owned_for_replacement(self.access.storage(), index)? };
         *self.staged.borrow_mut() = Some(owner);
         match first_error.take() {
             Some(error) => Err(error),
@@ -743,7 +833,12 @@ where
     fn reserve(&self, index: i32) -> RuntimeResult<()> {
         unsafe { crate::object_storage::reserve_owned_replacement(self.access.storage(), index) }
     }
-    fn init_properties(&self, object: *mut c_void, class: *mut c_void, template: *mut c_void) -> RuntimeResult<()> {
+    fn init_properties(
+        &self,
+        object: *mut c_void,
+        class: *mut c_void,
+        template: *mut c_void,
+    ) -> RuntimeResult<()> {
         let class = class.cast::<UClass>();
         let (defaults, count) = if !template.is_null() {
             (template.cast::<u8>().cast_const(), unsafe { (*class).properties_size })
@@ -752,7 +847,9 @@ where
             let count = unsafe { (*class).defaults.num };
             (defaults.cast_const(), count)
         };
-        match unsafe { self.access.init_properties(object.cast(), (*class).properties_size, class, defaults, count) } {
+        match unsafe {
+            self.access.init_properties(object.cast(), (*class).properties_size, class, defaults, count)
+        } {
             Ok(()) => Ok(()),
             Err(error) => {
                 let _ = unsafe { self.access.exit_properties(object.cast(), class) };
@@ -761,15 +858,22 @@ where
         }
     }
     fn add(&self, _object: *mut c_void, index: i32) -> RuntimeResult<()> {
-        let mut owner = self.staged.borrow_mut().take()
+        let mut owner = self
+            .staged
+            .borrow_mut()
+            .take()
             .ok_or_else(|| RuntimeError::new("Missing staged object allocation"))?;
         if let Some((package, export_index)) = self.export_origin {
             owner.script_origin.attach_frozen_export(package, export_index)?;
         }
-        unsafe { crate::object_storage::add_owned(self.access.storage(), owner, index)?; }
+        unsafe {
+            crate::object_storage::add_owned(self.access.storage(), owner, index)?;
+        }
         Ok(())
     }
-    fn assert_valid(&self, _object: *mut c_void) -> RuntimeResult<()> { Ok(()) }
+    fn assert_valid(&self, _object: *mut c_void) -> RuntimeResult<()> {
+        Ok(())
+    }
     fn load_config(&self, object: *mut c_void) -> RuntimeResult<()> {
         // SAFETY: the generic constructor invokes this only for a live, published
         // canonical object whose class has configuration metadata.
@@ -789,12 +893,12 @@ where
     type Error = RuntimeError;
     type Constructor = usize;
 
-    fn assert_error(&self) -> RuntimeResult<()> { Ok(()) }
+    fn assert_error(&self) -> RuntimeResult<()> {
+        Ok(())
+    }
     unsafe fn allocate(&self, request: &Hp2ObjectAllocationRequest) -> RuntimeResult<*mut c_void> {
         unsafe {
-            object_construction::allocate_with_ops(self, request, |ops, request, next| {
-                next(ops, request)
-            })
+            object_construction::allocate_with_ops(self, request, |ops, request, next| next(ops, request))
         }
     }
     fn constructor_snapshot(&self, class: *mut c_void) -> RuntimeResult<usize> {
@@ -802,7 +906,9 @@ where
     }
     unsafe fn invoke_constructor(&self, constructor: usize, object: *mut c_void) -> RuntimeResult<()> {
         let class = unsafe { (*object.cast::<UObject>()).class.cast::<UClass>() };
-        unsafe { self.access.verify_script_node_profile(class.cast())?; }
+        unsafe {
+            self.access.verify_script_node_profile(class.cast())?;
+        }
         let metadata = unsafe { self.access.class_metadata(class)? };
         if metadata.constructor_identity != constructor {
             return Err(RuntimeError::new("Class constructor changed during allocation"));
@@ -827,7 +933,9 @@ unsafe impl crate::class_metadata::ClassRegistrationOps for DirectClassRegistrat
     unsafe fn super_register(&self, class: *mut c_void) -> RuntimeResult<()> {
         let parent = unsafe { (*class.cast::<UClass>()).super_field.cast::<UClass>() };
         if !parent.is_null() && unsafe { (*parent).defaults.data }.is_null() {
-            unsafe { self.access.register_class(parent)?; }
+            unsafe {
+                self.access.register_class(parent)?;
+            }
         }
         // UClass::Register reaches UStruct::Register before constructing defaults.
         unsafe {
@@ -840,7 +948,9 @@ unsafe impl crate::class_metadata::ClassRegistrationOps for DirectClassRegistrat
         let metadata = unsafe { self.access.class_metadata(class)? };
         if let Some(spec) = metadata.native_spec {
             let name = self.access.intern_str(spec.config, crate::name_owner::FindName::Add)?;
-            unsafe { ptr::addr_of_mut!((*class).class_config_name).cast::<i32>().write_unaligned(name); }
+            unsafe {
+                ptr::addr_of_mut!((*class).class_config_name).cast::<i32>().write_unaligned(name);
+            }
         }
         Ok(())
     }
@@ -860,19 +970,15 @@ unsafe impl crate::class_metadata::ClassRegistrationOps for DirectClassRegistrat
         Ok(unsafe { self.access.default_object(class.cast())? }.cast())
     }
     unsafe fn run_static_constructor(&self, class: *mut c_void, default: *mut c_void) -> RuntimeResult<()> {
-        unsafe {
-            crate::core_bootstrap::static_constructor(
-                self.access,
-                class.cast(),
-                default.cast(),
-            )
-        }
+        unsafe { crate::core_bootstrap::static_constructor(self.access, class.cast(), default.cast()) }
     }
     unsafe fn class_flags(&self, class: *mut c_void) -> u32 {
         unsafe { (*class.cast::<UClass>()).class_flags }
     }
     unsafe fn add_class_flags(&self, class: *mut c_void, flags: u32) -> RuntimeResult<()> {
-        unsafe { (*class.cast::<UClass>()).class_flags |= flags; }
+        unsafe {
+            (*class.cast::<UClass>()).class_flags |= flags;
+        }
         Ok(())
     }
     unsafe fn link_defaults(&self, class: *mut c_void) -> RuntimeResult<()> {

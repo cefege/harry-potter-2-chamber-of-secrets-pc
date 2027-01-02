@@ -71,23 +71,11 @@ impl Stack {
         // The native global/zeroed construction convention initializes pointers.
         let mut native = Box::new(unsafe { zeroed::<FMemStack>() });
         mem::init(&mut native, default_chunk_size, std::ptr::null());
-        Self {
-            native,
-            allocator: Allocator::default(),
-        }
+        Self { native, allocator: Allocator::default() }
     }
 
     fn push(&mut self, size: i32, alignment: i32) -> Result<*mut u8, i32> {
-        unsafe {
-            mem::push_bytes(
-                &mut self.native,
-                size,
-                alignment,
-                true,
-                FILE,
-                &self.allocator,
-            )
-        }
+        unsafe { mem::push_bytes(&mut self.native, size, alignment, true, FILE, &self.allocator) }
     }
 
     fn mark(&mut self) -> FMemMark {
@@ -99,11 +87,7 @@ impl Stack {
     }
 
     fn pointers(&self) -> [usize; 3] {
-        [
-            self.native.top as usize,
-            self.native.end as usize,
-            self.native.top_chunk as usize,
-        ]
+        [self.native.top as usize, self.native.end as usize, self.native.top_chunk as usize]
     }
 }
 
@@ -150,10 +134,7 @@ fn empty_zero_alignment_and_exact_fit_do_not_waste_a_chunk() {
     assert_eq!(stack.native.top, end);
     assert_eq!(stack.allocator.requests.borrow().len(), 1);
     assert_eq!(unsafe { std::slice::from_raw_parts(first, 3) }, &[0x51; 3]);
-    assert_eq!(
-        unsafe { std::slice::from_raw_parts(aligned, 5) },
-        &[0xa2; 5]
-    );
+    assert_eq!(unsafe { std::slice::from_raw_parts(aligned, 5) }, &[0xa2; 5]);
 
     stack.push(1, 1).unwrap();
     assert_ne!(stack.native.top_chunk, old_chunk);
@@ -179,10 +160,7 @@ fn nested_marks_restore_tops_and_reuse_first_fitting_chunk() {
     let large_chunk = stack.native.top_chunk;
     let inner = stack.mark();
     let header = size_of::<FTaggedMemory>() as u32;
-    assert_eq!(
-        &*stack.allocator.requests.borrow(),
-        &[64, 80 + 8 + header, 200 + 8 + header]
-    );
+    assert_eq!(&*stack.allocator.requests.borrow(), &[64, 80 + 8 + header, 200 + 8 + header]);
 
     // A same-chunk Pop must not recompute End, even if it was narrowed by a caller.
     stack.native.end = stack.native.top;
@@ -208,20 +186,14 @@ fn nested_marks_restore_tops_and_reuse_first_fitting_chunk() {
     stack.push(80, 8).unwrap();
     assert_eq!(stack.native.top_chunk, large_chunk);
     assert_eq!(stack.allocator.requests.borrow().len(), 3);
-    assert_eq!(
-        unsafe { std::slice::from_raw_parts(retained, 8) },
-        &[0x6d; 8]
-    );
+    assert_eq!(unsafe { std::slice::from_raw_parts(retained, 8) }, &[0x6d; 8]);
     unsafe { mem::mark_pop(&root) };
     assert_eq!(stack.pointers(), [0; 3]);
 
     // Reinitialization replaces all fields of an existing mark as well.
     let mut recaptured = outer;
     unsafe { mem::mark_init(&mut recaptured, &mut *stack.native) };
-    assert_eq!(
-        recaptured.mem,
-        (&mut *stack.native as *mut FMemStack).cast()
-    );
+    assert_eq!(recaptured.mem, (&mut *stack.native as *mut FMemStack).cast());
     assert!(recaptured.top.is_null());
     assert!(recaptured.saved_chunk.is_null());
 }
@@ -279,8 +251,7 @@ fn slow_checks_reject_invalid_stacks_before_growth() {
     assert_eq!(stack.allocator.assertions.get(), 2);
     stack.native.end = original_end;
     stack.allocator.assertions.set(0);
-    let result =
-        unsafe { mem::push_bytes(&mut stack.native, 0, 1, false, FILE, &stack.allocator) }.unwrap();
+    let result = unsafe { mem::push_bytes(&mut stack.native, 0, 1, false, FILE, &stack.allocator) }.unwrap();
     assert_eq!(result, original_top);
     assert_eq!(stack.allocator.assertions.get(), 0);
 }

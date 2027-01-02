@@ -46,14 +46,9 @@ fn integer_machine_boundaries_division_shifts_and_selection() {
     }
     for a in [i32::MIN, -1, 0, 1, i32::MAX] {
         for b in [i32::MIN, -1, 0, 1, i32::MAX] {
-            for (op, expected) in [
-                (150, a < b),
-                (151, a > b),
-                (152, a <= b),
-                (153, a >= b),
-                (154, a == b),
-                (155, a != b),
-            ] {
+            for (op, expected) in
+                [(150, a < b), (151, a > b), (152, a <= b), (153, a >= b), (154, a == b), (155, a != b)]
+            {
                 assert_eq!(vm::integer(op, a, b, 0), i32::from(expected));
             }
         }
@@ -135,10 +130,7 @@ fn float_operations_preserve_ieee_selection_and_precision() {
     let negative_nan = f32::from_bits(0xffc1_2345);
     assert_eq!(vm::float(169, -0.0, 0.0, 0.0).to_bits(), 0);
     assert_eq!(vm::float(186, -0.0, 0.0, 0.0).to_bits(), 0x8000_0000);
-    assert_eq!(
-        vm::float(186, negative_nan, 0.0, 0.0).to_bits(),
-        0x7fc1_2345
-    );
+    assert_eq!(vm::float(186, negative_nan, 0.0, 0.0).to_bits(), 0x7fc1_2345);
     assert_eq!(vm::float(171, -0.0, 3.0, 0.0).to_bits(), 0x8000_0000);
     assert_eq!(vm::float(172, 1.0, -0.0, 0.0), f32::NEG_INFINITY);
     assert!(vm::float(172, 0.0, 0.0, 0.0).is_nan());
@@ -150,10 +142,7 @@ fn float_operations_preserve_ieee_selection_and_precision() {
     for op in [244, 245] {
         assert_eq!(vm::float(op, -0.0, 0.0, 0.0).to_bits(), 0x8000_0000);
         assert_eq!(vm::float(op, negative_nan, 2.0, 0.0), 2.0);
-        assert_eq!(
-            vm::float(op, 2.0, negative_nan, 0.0).to_bits(),
-            negative_nan.to_bits()
-        );
+        assert_eq!(vm::float(op, 2.0, negative_nan, 0.0).to_bits(), negative_nan.to_bits());
     }
     assert_eq!(vm::float(246, negative_nan, 0.0, 1.0), 1.0);
     assert_eq!(vm::float(246, 0.5, 2.0, 1.0), 2.0);
@@ -163,10 +152,7 @@ fn float_operations_preserve_ieee_selection_and_precision() {
     assert_eq!(vm::float_compare(181, negative_nan, negative_nan), 1);
     assert_eq!(vm::float_compare(180, -0.0, 0.0), 1);
     assert_eq!(vm::float_compare(210, 0.0, 1.0e-4_f32), 1);
-    assert_eq!(
-        vm::float_compare(210, 0.0, f32::from_bits(1.0e-4_f32.to_bits() + 1)),
-        0
-    );
+    assert_eq!(vm::float_compare(210, 0.0, f32::from_bits(1.0e-4_f32.to_bits() + 1)), 0);
     for (op, old, rhs, expected) in [
         (182, 1.5, 2.0, 3.0),
         (183, 1.0, -0.0, f32::NEG_INFINITY),
@@ -187,10 +173,7 @@ fn float_operations_preserve_ieee_selection_and_precision() {
             185 => 175,
             _ => unreachable!(),
         };
-        assert_eq!(
-            a.to_bits(),
-            vm::float(arithmetic_op, expected, rhs, 0.0).to_bits()
-        );
+        assert_eq!(a.to_bits(), vm::float(arithmetic_op, expected, rhs, 0.0).to_bits());
     }
 }
 
@@ -207,16 +190,9 @@ fn float_libm_uses_double_arguments_then_narrows() {
             (193, ansi_math::sqrt),
         ] {
             let expected = function(a as f64) as f32;
-            assert_eq!(
-                vm::float(op, a, 0.0, 0.0).to_bits(),
-                expected.to_bits(),
-                "native {op}"
-            );
+            assert_eq!(vm::float(op, a, 0.0, 0.0).to_bits(), expected.to_bits(), "native {op}");
         }
-        assert_eq!(
-            vm::float(170, a, 1.25, 0.0).to_bits(),
-            (ansi_math::pow(a as f64, 1.25) as f32).to_bits()
-        );
+        assert_eq!(vm::float(170, a, 1.25, 0.0).to_bits(), (ansi_math::pow(a as f64, 1.25) as f32).to_bits());
     }
 }
 
@@ -226,14 +202,8 @@ fn interpolation_keeps_native_fused_rounding() {
     let v = f32::from_bits(0x3f80_0001);
     let a = -1.0;
     let b = f32::from_bits(0xb400_0000);
-    assert_eq!(
-        vm::float(247, v, a, b).to_bits(),
-        v.mul_add(b - a, a).to_bits()
-    );
-    assert_ne!(
-        vm::float(247, v, a, b).to_bits(),
-        (a + v * (b - a)).to_bits()
-    );
+    assert_eq!(vm::float(247, v, a, b).to_bits(), v.mul_add(b - a, a).to_bits());
+    assert_ne!(vm::float(247, v, a, b).to_bits(), (a + v * (b - a)).to_bits());
     assert_eq!(vm::float(248, 0.0, 10.0, 20.0), 10.0);
     assert_eq!(vm::float(248, 1.0, 10.0, 20.0), 20.0);
     assert_eq!(vm::float(248, 0.25, 0.0, 1.0), 0.15625);
@@ -284,44 +254,24 @@ unsafe extern "C" fn mock_trace(
         c.trace_error
     })
 }
-static RAND_SERVICES: vm::Hp2VmScalarRandServices = vm::Hp2VmScalarRandServices {
-    rand: mock_rand,
-    frand: mock_frand,
-    trace: mock_trace,
-};
+static RAND_SERVICES: vm::Hp2VmScalarRandServices =
+    vm::Hp2VmScalarRandServices { rand: mock_rand, frand: mock_frand, trace: mock_trace };
 
 #[test]
 fn random_draw_computes_modulo_and_orders_draw_before_trace_errors() {
     for (rand_error, trace_error, raw, bound) in [(0, 0, 23, 10), (7, 0, 23, 10), (0, 9, 23, 10)] {
-        RAND_CTX.with(|c| {
-            *c.borrow_mut() = RandCtx {
-                raw,
-                rand_error,
-                trace_error,
-                ..Default::default()
-            }
-        });
+        RAND_CTX.with(|c| *c.borrow_mut() = RandCtx { raw, rand_error, trace_error, ..Default::default() });
         let mut result = 99;
         let object = 0x10usize as *mut c_void;
         let stack = 0x20usize as *mut c_void;
         let status = unsafe { vm::random_draw(object, stack, bound, &mut result, &RAND_SERVICES) };
         if rand_error == 0 {
-            assert_eq!(
-                status,
-                if trace_error == 0 {
-                    Ok(())
-                } else {
-                    Err(trace_error)
-                }
-            );
+            assert_eq!(status, if trace_error == 0 { Ok(()) } else { Err(trace_error) });
             assert_eq!(result, raw % bound);
             RAND_CTX.with(|c| {
                 let c = c.borrow();
                 assert_eq!(c.events, ["rand", "trace"]);
-                assert_eq!(
-                    c.traced,
-                    Some((object as usize, stack as usize, raw, bound, raw % bound))
-                );
+                assert_eq!(c.traced, Some((object as usize, stack as usize, raw, bound, raw % bound)));
             });
         } else {
             assert_eq!(status, Err(rand_error));
@@ -334,31 +284,11 @@ fn random_draw_computes_modulo_and_orders_draw_before_trace_errors() {
 #[test]
 fn random_float_writes_frand_output_and_propagates_errors() {
     for rand_error in [0, 7] {
-        RAND_CTX.with(|c| {
-            *c.borrow_mut() = RandCtx {
-                value: -0.0,
-                rand_error,
-                ..Default::default()
-            }
-        });
+        RAND_CTX.with(|c| *c.borrow_mut() = RandCtx { value: -0.0, rand_error, ..Default::default() });
         let mut result = 99.0_f32;
         let status = unsafe { vm::random_float(&mut result, &RAND_SERVICES) };
-        assert_eq!(
-            status,
-            if rand_error == 0 {
-                Ok(())
-            } else {
-                Err(rand_error)
-            }
-        );
-        assert_eq!(
-            result.to_bits(),
-            if rand_error == 0 {
-                (-0.0_f32).to_bits()
-            } else {
-                99.0_f32.to_bits()
-            }
-        );
+        assert_eq!(status, if rand_error == 0 { Ok(()) } else { Err(rand_error) });
+        assert_eq!(result.to_bits(), if rand_error == 0 { (-0.0_f32).to_bits() } else { 99.0_f32.to_bits() });
         RAND_CTX.with(|c| assert_eq!(c.borrow().events, ["frand"]));
     }
 }
@@ -409,11 +339,7 @@ impl BoolInvocation {
     }
 }
 
-unsafe extern "C" fn bool_nested_operand(
-    _: *mut c_void,
-    _: *mut c_void,
-    result: *mut c_void,
-) -> i32 {
+unsafe extern "C" fn bool_nested_operand(_: *mut c_void, _: *mut c_void, result: *mut c_void) -> i32 {
     unsafe { result.cast::<u32>().write(0x8000_0000) };
     0
 }
@@ -466,15 +392,9 @@ fn direct_short_circuit_keeps_all_bool_bits_and_skips_rhs_side_effects_and_debug
                 let evaluates = (lhs == 0) == or;
                 assert_eq!(status, Ok(()));
                 assert_eq!(invocation.calls, if evaluates { 2 } else { 1 });
-                assert_eq!(
-                    invocation.output,
-                    u32::from(if evaluates { rhs != 0 } else { lhs != 0 })
-                );
+                assert_eq!(invocation.output, u32::from(if evaluates { rhs != 0 } else { lhs != 0 }));
                 assert_eq!(invocation.frame.code, unsafe {
-                    invocation
-                        .code
-                        .as_mut_ptr()
-                        .add(if evaluates { 6 } else { 12 })
+                    invocation.code.as_mut_ptr().add(if evaluates { 6 } else { 12 })
                 });
             }
         }
@@ -507,9 +427,7 @@ fn direct_short_circuit_reentry_and_errors_preserve_live_cursor_and_unwritten_re
                 (_, false) => 6,
                 (_, true) => 21,
             };
-            assert_eq!(invocation.frame.code, unsafe {
-                invocation.code.as_mut_ptr().add(offset)
-            });
+            assert_eq!(invocation.frame.code, unsafe { invocation.code.as_mut_ptr().add(offset) });
         }
     }
     let mut invocation = BoolInvocation::new(0, 2);
@@ -527,9 +445,7 @@ fn direct_short_circuit_reentry_and_errors_preserve_live_cursor_and_unwritten_re
     }
     assert_eq!(invocation.calls, 1);
     assert_eq!(invocation.output, 0);
-    assert_eq!(invocation.frame.code, unsafe {
-        invocation.code.as_mut_ptr().add(4)
-    });
+    assert_eq!(invocation.frame.code, unsafe { invocation.code.as_mut_ptr().add(4) });
 }
 
 // Adversarial GNatives callbacks exercise the parsing boundary, not a reflected

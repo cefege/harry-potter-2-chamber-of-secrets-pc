@@ -25,11 +25,7 @@ static mut UNIX_PATH_CAPACITY: usize = 0;
 /// caller at a time: the cached buffer and its capacity are process-global.
 pub unsafe fn unix_path(path: *const c_char) -> Option<*mut c_char> {
     // SAFETY: `path` is null or NUL-terminated by contract.
-    let length = if path.is_null() {
-        0
-    } else {
-        unsafe { libc::strlen(path) }
-    };
+    let length = if path.is_null() { 0 } else { unsafe { libc::strlen(path) } };
     if length == usize::MAX {
         return None;
     }
@@ -85,27 +81,18 @@ unsafe fn normalize_root_text(dir: *const Tchar) -> *mut Tchar {
     }
     // SAFETY: the system allocator contract; the result is intentionally
     // never freed (see doc comment above).
-    let result = unsafe {
-        unix_alloc::system_malloc((source_length + 2) * size_of::<Tchar>()).cast::<Tchar>()
-    };
+    let result =
+        unsafe { unix_alloc::system_malloc((source_length + 2) * size_of::<Tchar>()).cast::<Tchar>() };
 
     let mut dest_length = 0usize;
     let mut source = dir;
     loop {
         // SAFETY: `source` is null (treated as empty) or NUL-terminated.
-        let raw = if source.is_null() {
-            0
-        } else {
-            unsafe { *source }
-        };
+        let raw = if source.is_null() { 0 } else { unsafe { *source } };
         if raw == 0 {
             break;
         }
-        let ch = if raw == b'\\' as Tchar {
-            b'/' as Tchar
-        } else {
-            raw
-        };
+        let ch = if raw == b'\\' as Tchar { b'/' as Tchar } else { raw };
         // Windows UNC roots need both leading separators.
         if ch == b'/' as Tchar
             && dest_length > 0
@@ -239,15 +226,9 @@ mod windows_root_tests {
     fn canonical_windows_roots_lose_the_extended_length_prefix() {
         let retail = r"C:\Users\Zoë Ångström\AppData\Local\Harry Potter 2\Data\Retail";
         assert_eq!(plain(&format!(r"\\?\{retail}")).as_deref(), Some(retail));
-        assert_eq!(
-            plain(r"\\?\UNC\nas\Jeux\Harry Potter 2").as_deref(),
-            Some(r"\\nas\Jeux\Harry Potter 2")
-        );
+        assert_eq!(plain(r"\\?\UNC\nas\Jeux\Harry Potter 2").as_deref(), Some(r"\\nas\Jeux\Harry Potter 2"));
         assert_eq!(plain(retail).as_deref(), Some(retail));
-        assert_eq!(
-            plain(r"\\?\Volume{0b7e2b2c-0000-0000-0000-100000000000}\Games"),
-            None
-        );
+        assert_eq!(plain(r"\\?\Volume{0b7e2b2c-0000-0000-0000-100000000000}\Games"), None);
         let deep = format!(r"\\?\D:\{}Retail", r"Données de jeu 🎮\".repeat(24));
         assert!(deep.chars().count() > 260, "longer than MAX_PATH");
         assert_eq!(plain(&deep).as_deref(), Some(&deep[4..]));

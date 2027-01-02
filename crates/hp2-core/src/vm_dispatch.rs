@@ -65,20 +65,25 @@ pub unsafe fn process_internal(
         let accepted = accept_internal_with::<i32>(|query| {
             use InternalEntryQuery::*;
             match query {
-                RemoteConsumed => { status((services.remote)(context, &mut value))?; Ok(value != 0) }
-                Probing => { status((services.probing)(context, &mut value))?; Ok(value != 0) }
+                RemoteConsumed => {
+                    status((services.remote)(context, &mut value))?;
+                    Ok(value != 0)
+                }
+                Probing => {
+                    status((services.probing)(context, &mut value))?;
+                    Ok(value != 0)
+                }
                 SingularActive => Ok((services.object_flags)(context) & singular != 0),
             }
         })?;
-        if !accepted { return Ok(()); }
+        if !accepted {
+            return Ok(());
+        }
         status((services.trace_enter)(context))?;
         status((services.set_flags)(context, singular))?;
         status((services.initialize_buffer)(context))?;
         if guard_enabled != 0 && crate::vm_guard::enter_recursion() {
-            status((services.recursion_error)(
-                context,
-                crate::vm_guard::HP2_VM_RECURSE_LIMIT,
-            ))?;
+            status((services.recursion_error)(context, crate::vm_guard::HP2_VM_RECURSE_LIMIT))?;
         }
         while (services.opcode)(context) != EX_RETURN {
             status((services.step)(context, 0))?;
@@ -157,24 +162,32 @@ pub(crate) fn accept_event_with<E>(
 /// Context and live object/function state must remain valid through callbacks.
 /// Native scopes must invoke their Rust continuations synchronously, catching
 /// native exceptions and preserving the first error status.
-pub unsafe fn process_event(
-    context: *mut c_void,
-    services: &Hp2VmEventServices,
-) -> Result<(), i32> {
+pub unsafe fn process_event(context: *mut c_void, services: &Hp2VmEventServices) -> Result<(), i32> {
     unsafe {
         let mut value = 0;
         let accepted = accept_event_with::<i32>(|query| {
             use EventEntryQuery::*;
             match query {
                 Scriptable => Ok((services.scriptable)(context) != 0),
-                Probing => { status((services.probing)(context, &mut value))?; Ok(value != 0) }
-                PendingKill => { status((services.pending_kill)(context, &mut value))?; Ok(value != 0) }
+                Probing => {
+                    status((services.probing)(context, &mut value))?;
+                    Ok(value != 0)
+                }
+                PendingKill => {
+                    status((services.pending_kill)(context, &mut value))?;
+                    Ok(value != 0)
+                }
                 IndexedNative => Ok((services.native_index)(context) != 0),
                 NativeFunction => Ok((services.function_flags)(context) & FUNC_NATIVE != 0),
-                RemoteConsumed => { status((services.remote)(context, &mut value))?; Ok(value != 0) }
+                RemoteConsumed => {
+                    status((services.remote)(context, &mut value))?;
+                    Ok(value != 0)
+                }
             }
         })?;
-        if !accepted { return Ok(()); }
+        if !accepted {
+            return Ok(());
+        }
         status((services.check_parameters)(context))?;
         status((services.outer_scope)(context))
     }
@@ -186,10 +199,7 @@ pub unsafe fn process_event(
 /// describe valid local/parameter storage; metadata getters must be nonthrowing
 /// and nonreentrant. Parameters must not overlap the owned locals. An unused
 /// return offset may be a legacy void sentinel; handlers must not dereference it.
-pub unsafe fn event_accepted(
-    context: *mut c_void,
-    services: &Hp2VmEventServices,
-) -> Result<(), i32> {
+pub unsafe fn event_accepted(context: *mut c_void, services: &Hp2VmEventServices) -> Result<(), i32> {
     unsafe {
         let tag = (services.entry_tag)(context);
         *tag = (*tag).wrapping_add(1);

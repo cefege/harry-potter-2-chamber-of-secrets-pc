@@ -23,8 +23,7 @@ pub struct Hp2FStringArchiveServices {
     pub string_resize_for_load: unsafe extern "C" fn(string: *mut c_void, count: i32) -> i32,
     pub string_set_num: unsafe extern "C" fn(string: *mut c_void, count: i32),
     pub string_empty: unsafe extern "C" fn(string: *mut c_void) -> i32,
-    pub wire_allocate:
-        unsafe extern "C" fn(context: *mut c_void, count: i32, output: *mut *mut u16) -> i32,
+    pub wire_allocate: unsafe extern "C" fn(context: *mut c_void, count: i32, output: *mut *mut u16) -> i32,
     pub tchar_to_ansi: unsafe extern "C" fn(value: i32) -> u8,
     pub ansi_to_tchar: unsafe extern "C" fn(value: u8) -> i32,
     pub string_length_overflow: unsafe extern "C" fn() -> i32,
@@ -33,11 +32,7 @@ pub struct Hp2FStringArchiveServices {
 unsafe fn host_scalar(text: *const Tchar, index: &mut i32) -> u32 {
     let raw = unsafe { *text.add(*index as usize) } as i64;
     *index += 1;
-    if (0..=0x10ffff).contains(&raw) && !(0xd800..=0xdfff).contains(&raw) {
-        raw as u32
-    } else {
-        0xfffd
-    }
+    if (0..=0x10ffff).contains(&raw) && !(0xd800..=0xdfff).contains(&raw) { raw as u32 } else { 0xfffd }
 }
 
 unsafe fn load_string(
@@ -75,8 +70,7 @@ unsafe fn load_string(
             return 1;
         }
         for index in 0..wire_units {
-            let status =
-                unsafe { (svc.archive_serialize_unicode)(ar, &mut *wire.add(index as usize)) };
+            let status = unsafe { (svc.archive_serialize_unicode)(ar, &mut *wire.add(index as usize)) };
             if status != 0 {
                 return status;
             }
@@ -95,7 +89,9 @@ unsafe fn load_string(
             output += 1;
             Ok::<(), i32>(())
         });
-        if let Err(status) = result { return status; }
+        if let Err(status) = result {
+            return status;
+        }
         unsafe { (svc.string_set_num)(string, output as i32) };
     }
 
@@ -115,11 +111,7 @@ unsafe fn load_string(
 /// `ar`, `string`, and the service context must be live Unreal objects for the
 /// duration of the call. The callbacks must follow the documented status
 /// contract; string data pointers must cover the reported FString length.
-pub unsafe fn serialize(
-    ar: *mut c_void,
-    string: *mut c_void,
-    svc: &Hp2FStringArchiveServices,
-) -> i32 {
+pub unsafe fn serialize(ar: *mut c_void, string: *mut c_void, svc: &Hp2FStringArchiveServices) -> i32 {
     let status = unsafe { (svc.archive_count_string)(ar, string) };
     if status != 0 {
         return status;
@@ -173,7 +165,9 @@ pub unsafe fn serialize(
                 let status = unsafe { (svc.archive_serialize_unicode)(ar, &mut unit) };
                 if status == 0 { Ok(()) } else { Err(status) }
             });
-            if let Err(status) = result { return status; }
+            if let Err(status) = result {
+                return status;
+            }
         }
     }
     0
@@ -196,16 +190,24 @@ pub fn decode_utf32<E>(
     let count = saved_num.unsigned_abs() as usize;
     let mut output = Vec::with_capacity(count);
     if saved_num >= 0 {
-        for _ in 0..count { output.push(u32::from(read_unit(FStringWireUnit::Ansi)? as u8)); }
-        if output.last() == Some(&0) { output.pop(); }
+        for _ in 0..count {
+            output.push(u32::from(read_unit(FStringWireUnit::Ansi)? as u8));
+        }
+        if output.last() == Some(&0) {
+            output.pop();
+        }
     } else {
         let mut units = Vec::with_capacity(count);
-        for _ in 0..count { units.push(read_unit(FStringWireUnit::Utf16)?); }
+        for _ in 0..count {
+            units.push(read_unit(FStringWireUnit::Utf16)?);
+        }
         decode_utf16_to(&units, |scalar| {
             output.push(scalar);
             Ok::<(), E>(())
         })?;
-        if output.last() == Some(&0) { output.pop(); }
+        if output.last() == Some(&0) {
+            output.pop();
+        }
     }
     Ok(output)
 }
@@ -231,7 +233,9 @@ pub fn encode_utf32<E>(
     mut write_unit: impl FnMut(FStringWireUnit, u16) -> Result<(), E>,
 ) -> Result<(), E> {
     if ansi {
-        for scalar in text { write_unit(FStringWireUnit::Ansi, *scalar as u16)?; }
+        for scalar in text {
+            write_unit(FStringWireUnit::Ansi, *scalar as u16)?;
+        }
         write_unit(FStringWireUnit::Ansi, 0)
     } else {
         for scalar in text {
@@ -257,9 +261,17 @@ pub fn decode_utf16_to<E>(
                 if (0xdc00..=0xdfff).contains(&second) {
                     input += 1;
                     0x10000 + ((first - 0xd800) << 10) + (second - 0xdc00)
-                } else { 0xfffd }
-            } else { 0xfffd }
-        } else if (0xdc00..=0xdfff).contains(&first) { 0xfffd } else { first };
+                } else {
+                    0xfffd
+                }
+            } else {
+                0xfffd
+            }
+        } else if (0xdc00..=0xdfff).contains(&first) {
+            0xfffd
+        } else {
+            first
+        };
         write_scalar(scalar)?;
         output += 1;
     }
@@ -267,10 +279,15 @@ pub fn decode_utf16_to<E>(
 }
 
 /// Emits one Unicode scalar as one or two UTF-16 code units.
-pub fn encode_utf16_scalar<E>(scalar: u32, mut write_unit: impl FnMut(u16) -> Result<(), E>) -> Result<(), E> {
+pub fn encode_utf16_scalar<E>(
+    scalar: u32,
+    mut write_unit: impl FnMut(u16) -> Result<(), E>,
+) -> Result<(), E> {
     let character = char::from_u32(scalar).unwrap_or(char::REPLACEMENT_CHARACTER);
     let mut units = [0u16; 2];
-    for unit in character.encode_utf16(&mut units).iter() { write_unit(*unit)?; }
+    for unit in character.encode_utf16(&mut units).iter() {
+        write_unit(*unit)?;
+    }
     Ok(())
 }
 
@@ -312,15 +329,9 @@ mod tests {
         // High-byte ANSI {0xe9} -> 0x02 header, 0xe9, NUL.
         assert_eq!(wire(&[0xe9]), [0x02, 0xe9, 0x00]);
         // UTF-16LE "A\u03a9" -> 0x83 header, A, Omega, NUL (little-endian).
-        assert_eq!(
-            wire(&[0x41, 0x03a9]),
-            [0x83, 0x41, 0x00, 0xa9, 0x03, 0x00, 0x00]
-        );
+        assert_eq!(wire(&[0x41, 0x03a9]), [0x83, 0x41, 0x00, 0xa9, 0x03, 0x00, 0x00]);
         // Non-BMP U+1F642 -> 0x83 header, surrogate pair D83D DE42, NUL.
-        assert_eq!(
-            wire(&[0x1f642]),
-            [0x83, 0x3d, 0xd8, 0x42, 0xde, 0x00, 0x00]
-        );
+        assert_eq!(wire(&[0x1f642]), [0x83, 0x3d, 0xd8, 0x42, 0xde, 0x00, 0x00]);
         // Invalid host scalar 0x110000 -> 0x82 header, U+FFFD, NUL.
         assert_eq!(wire(&[0x110000]), [0x82, 0xfd, 0xff, 0x00, 0x00]);
     }

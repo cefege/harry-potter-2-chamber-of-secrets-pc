@@ -219,8 +219,7 @@ fn lazy_serialize(native: Native, width: usize) -> Result<(), i32> {
             // intentionally a separate call, as in the original expression.
             native.command(LEGACY_CHECK, count)?;
             let mut size = CheckedSize {
-                size: (native.value(TELL)? as usize)
-                    .wrapping_add((count as usize).wrapping_mul(width)),
+                size: (native.value(TELL)? as usize).wrapping_add((count as usize).wrapping_mul(width)),
                 result: 0,
             };
             native.call(CHECKED_SIZE, 0, (&mut size as *mut CheckedSize).cast())?;
@@ -249,11 +248,7 @@ fn lazy_serialize(native: Native, width: usize) -> Result<(), i32> {
 }
 
 fn save_array(native: Native, index: i32, count: i32, operation: i32) -> Result<(), i32> {
-    let mut range = Range {
-        index,
-        count,
-        operation,
-    };
+    let mut range = Range { index, count, operation };
     native.call(SAVE_ARRAY, 0, (&mut range as *mut Range).cast())
 }
 
@@ -273,16 +268,7 @@ fn transaction(native: Native, action: i32, arg: i32, value: *mut c_void) -> Res
                 native.call(INSERT, arg, value)?;
             }
             if native.value(UNDO_EXISTS)? != 0 {
-                save_array(
-                    native,
-                    arg,
-                    count,
-                    if action == action::TRANSACTION_INSERT {
-                        1
-                    } else {
-                        -1
-                    },
-                )?;
+                save_array(native, arg, count, if action == action::TRANSACTION_INSERT { 1 } else { -1 })?;
             }
             if action == action::TRANSACTION_REMOVE {
                 native.call(REMOVE, arg, value)?;
@@ -310,12 +296,7 @@ fn transaction(native: Native, action: i32, arg: i32, value: *mut c_void) -> Res
                 index = native.value(NUM)?;
             } else {
                 index = 0;
-                transaction(
-                    native,
-                    action::TRANSACTION_ADD,
-                    arg,
-                    (&mut index as *mut i32).cast(),
-                )?;
+                transaction(native, action::TRANSACTION_ADD, arg, (&mut index as *mut i32).cast())?;
                 let mut count = arg;
                 native.call(ZERO_RANGE, index, (&mut count as *mut i32).cast())?;
             }
@@ -375,11 +356,7 @@ pub unsafe fn run(
     arg: i32,
     value: *mut c_void,
 ) -> Result<(), i32> {
-    let native = Native {
-        object,
-        archive,
-        callback,
-    };
+    let native = Native { object, archive, callback };
     match action {
         action::ARRAY => serialize(native),
         action::REFERENCE => native.command(COUNT_INDEX, 0),
@@ -401,8 +378,9 @@ pub unsafe fn run(
         }
         action::ARRAY_EMPTY => empty(native, arg),
         action::ARRAY_REMOVE => remove(native, arg, unsafe { value.cast::<i32>().read() }),
-        action::TRANSACTION_ADD..=action::TRANSACTION_MODIFY_ALL
-        | action::TRANSACTION_ADD_ZEROED => transaction(native, action, arg, value),
+        action::TRANSACTION_ADD..=action::TRANSACTION_MODIFY_ALL | action::TRANSACTION_ADD_ZEROED => {
+            transaction(native, action, arg, value)
+        }
         action::BUFFER_WRITE..=action::BUFFER_AT_END => buffer(native, action, arg, value),
         _ => Err(1),
     }
@@ -474,16 +452,7 @@ mod tests {
 
     impl Fixture {
         fn execute(&mut self, action: i32, arg: i32, value: *mut c_void) -> Result<(), i32> {
-            unsafe {
-                run(
-                    (self as *mut Self).cast(),
-                    ptr::null_mut(),
-                    service,
-                    action,
-                    arg,
-                    value,
-                )
-            }
+            unsafe { run((self as *mut Self).cast(), ptr::null_mut(), service, action, arg, value) }
         }
 
         fn simple(&mut self, action: i32) -> Result<(), i32> {
@@ -496,11 +465,7 @@ mod tests {
         }
 
         fn operations(&self, operation: i32) -> Vec<i32> {
-            self.calls
-                .iter()
-                .filter(|(op, _)| *op == operation)
-                .map(|(_, arg)| *arg)
-                .collect()
+            self.calls.iter().filter(|(op, _)| *op == operation).map(|(_, arg)| *arg).collect()
         }
     }
 
@@ -574,8 +539,7 @@ mod tests {
                     }
                 }
                 REMOVE_CHECK => {
-                    if f.checks && (arg < 0 || arg > f.num || arg.wrapping_add(out.read()) > f.num)
-                    {
+                    if f.checks && (arg < 0 || arg > f.num || arg.wrapping_add(out.read()) > f.num) {
                         return 74;
                     }
                 }
@@ -598,11 +562,9 @@ mod tests {
                     }
                     size.result = size.size as i32;
                 }
-                SAVED_ARCHIVE => value.cast::<*mut c_void>().write(if f.attached {
-                    object
-                } else {
-                    ptr::null_mut()
-                }),
+                SAVED_ARCHIVE => {
+                    value.cast::<*mut c_void>().write(if f.attached { object } else { ptr::null_mut() })
+                }
                 SAVED_POS => out.write(f.saved_pos),
                 SET_SAVED_POS => f.saved_pos = arg,
                 ATTACH => {
@@ -623,8 +585,7 @@ mod tests {
                 EMPTY => f.num = 0,
                 SAVE_ARRAY => {
                     let range = &*value.cast::<Range>();
-                    f.transactions
-                        .push((range.index, range.count, range.operation, f.num));
+                    f.transactions.push((range.index, range.count, range.operation, f.num));
                 }
                 ADD => {
                     out.write(f.num);
@@ -651,13 +612,7 @@ mod tests {
 
     #[test]
     fn fast_load_counts_old_storage_and_zero_replacement_has_no_payload() {
-        let mut f = Fixture {
-            loading: true,
-            fast: true,
-            num: 7,
-            max: 12,
-            ..Fixture::default()
-        };
+        let mut f = Fixture { loading: true, fast: true, num: 7, max: 12, ..Fixture::default() };
         assert_eq!(f.simple(action::ARRAY), Ok(()));
         assert_eq!(f.counted, [(7, 12)]);
         assert_eq!((f.num, f.max, f.pos), (0, 0, 1));
@@ -674,30 +629,16 @@ mod tests {
 
     #[test]
     fn typed_load_destroys_before_empty_and_constructs_each_element() {
-        let mut f = Fixture {
-            loading: true,
-            destruct: true,
-            num: 3,
-            max: 8,
-            wire_count: 2,
-            ..Fixture::default()
-        };
+        let mut f =
+            Fixture { loading: true, destruct: true, num: 3, max: 8, wire_count: 2, ..Fixture::default() };
         assert_eq!(f.simple(action::ARRAY), Ok(()));
         assert_eq!(f.operations(DESTRUCT), [0, 1, 2]);
         assert_eq!(f.operations(EMPTY_STORAGE), [2]);
         assert_eq!(f.operations(CONSTRUCT_SERIALIZE), [0, 0]);
         assert_eq!((f.num, f.max, f.pos), (2, 2, 9));
         let destruct_last = f.calls.iter().rposition(|(op, _)| *op == DESTRUCT).unwrap();
-        let empty = f
-            .calls
-            .iter()
-            .position(|(op, _)| *op == EMPTY_STORAGE)
-            .unwrap();
-        let construct = f
-            .calls
-            .iter()
-            .position(|(op, _)| *op == CONSTRUCT_SERIALIZE)
-            .unwrap();
+        let empty = f.calls.iter().position(|(op, _)| *op == EMPTY_STORAGE).unwrap();
+        let construct = f.calls.iter().position(|(op, _)| *op == CONSTRUCT_SERIALIZE).unwrap();
         assert!(destruct_last < empty && empty < construct);
     }
 
@@ -719,10 +660,7 @@ mod tests {
 
         f.calls.clear();
         let mut count = 4i32;
-        assert_eq!(
-            f.execute(action::ARRAY_REMOVE, 0, (&mut count as *mut i32).cast()),
-            Err(74)
-        );
+        assert_eq!(f.execute(action::ARRAY_REMOVE, 0, (&mut count as *mut i32).cast()), Err(74));
         assert_eq!(f.calls, [(REMOVE_CHECK, 0)]);
     }
 
@@ -745,11 +683,7 @@ mod tests {
 
     #[test]
     fn neutral_archive_serializes_typed_items_and_rechecks_live_count() {
-        let mut f = Fixture {
-            num: 3,
-            shrink_on_item: true,
-            ..Fixture::default()
-        };
+        let mut f = Fixture { num: 3, shrink_on_item: true, ..Fixture::default() };
         assert_eq!(f.simple(action::ARRAY), Ok(()));
         assert_eq!(f.operations(ITEM_SERIALIZE), [0]);
         assert_eq!(f.pos, 5);
@@ -759,72 +693,32 @@ mod tests {
     #[test]
     fn transaction_suppresses_both_directions_and_preserves_undo_order() {
         for loading in [false, true] {
-            let mut f = Fixture {
-                loading,
-                saving: !loading,
-                trans: true,
-                ..Fixture::default()
-            };
+            let mut f = Fixture { loading, saving: !loading, trans: true, ..Fixture::default() };
             assert_eq!(f.simple(action::TRANSACTION), Ok(()));
             assert_eq!(f.calls, [(TRANS, 0)]);
         }
-        let mut f = Fixture {
-            undo: true,
-            num: 4,
-            ..Fixture::default()
-        };
+        let mut f = Fixture { undo: true, num: 4, ..Fixture::default() };
         let mut index = -1i32;
-        assert_eq!(
-            f.execute(action::TRANSACTION_ADD, 2, (&mut index as *mut i32).cast()),
-            Ok(())
-        );
+        assert_eq!(f.execute(action::TRANSACTION_ADD, 2, (&mut index as *mut i32).cast()), Ok(()));
         assert_eq!((index, f.num), (4, 6));
         assert_eq!(f.transactions, [(4, 2, 1, 6)]);
         let mut count = 2i32;
-        assert_eq!(
-            f.execute(
-                action::TRANSACTION_REMOVE,
-                1,
-                (&mut count as *mut i32).cast()
-            ),
-            Ok(())
-        );
+        assert_eq!(f.execute(action::TRANSACTION_REMOVE, 1, (&mut count as *mut i32).cast()), Ok(()));
         assert_eq!(f.transactions[1], (1, 2, -1, 6));
         assert_eq!(f.num, 4);
         f.fail = Some((SAVE_ARRAY, 0));
-        assert_eq!(
-            f.execute(
-                action::TRANSACTION_REMOVE,
-                0,
-                (&mut count as *mut i32).cast()
-            ),
-            Err(73)
-        );
+        assert_eq!(f.execute(action::TRANSACTION_REMOVE, 0, (&mut count as *mut i32).cast()), Err(73));
         assert_eq!(f.num, 4);
-        assert_eq!(
-            f.execute(action::TRANSACTION_ADD, 2, (&mut index as *mut i32).cast()),
-            Err(73)
-        );
+        assert_eq!(f.execute(action::TRANSACTION_ADD, 2, (&mut index as *mut i32).cast()), Err(73));
         assert_eq!(f.num, 6);
         assert_eq!(index, 4); // Return value is not published after undo failure.
     }
 
     #[test]
     fn zero_add_and_disabled_undo_do_not_evaluate_unused_leaves() {
-        let mut f = Fixture {
-            undo: true,
-            num: 7,
-            ..Fixture::default()
-        };
+        let mut f = Fixture { undo: true, num: 7, ..Fixture::default() };
         let mut index = -1i32;
-        assert_eq!(
-            f.execute(
-                action::TRANSACTION_ADD_ZEROED,
-                0,
-                (&mut index as *mut i32).cast()
-            ),
-            Ok(())
-        );
+        assert_eq!(f.execute(action::TRANSACTION_ADD_ZEROED, 0, (&mut index as *mut i32).cast()), Ok(()));
         assert_eq!(index, 7);
         assert_eq!(f.calls, [(NUM, 0)]);
         f.calls.clear();
@@ -832,14 +726,7 @@ mod tests {
         assert_eq!(f.simple(action::TRANSACTION_MODIFY_ALL), Ok(()));
         assert_eq!(f.calls, [(UNDO_EXISTS, 0)]);
         f.calls.clear();
-        assert_eq!(
-            f.execute(
-                action::TRANSACTION_ADD_ZEROED,
-                2,
-                (&mut index as *mut i32).cast()
-            ),
-            Ok(())
-        );
+        assert_eq!(f.execute(action::TRANSACTION_ADD_ZEROED, 2, (&mut index as *mut i32).cast()), Ok(()));
         assert_eq!((index, f.num), (7, 9));
         assert_eq!(f.operations(ZERO_RANGE), [7]);
     }
@@ -847,14 +734,8 @@ mod tests {
     #[test]
     fn lazy_version_boundary_attaches_at_the_original_count_position() {
         for version in [61, 62] {
-            let mut f = Fixture {
-                loading: true,
-                version,
-                pos: 1,
-                wire_count: 3,
-                wire_end: 18,
-                ..Fixture::default()
-            };
+            let mut f =
+                Fixture { loading: true, version, pos: 1, wire_count: 3, wire_end: 18, ..Fixture::default() };
             assert_eq!(f.lazy_serialize(4), Ok(()));
             assert!(f.attached);
             assert_eq!(f.saved_pos, if version == 61 { 1 } else { 5 });
@@ -871,13 +752,7 @@ mod tests {
 
     #[test]
     fn legacy_checks_keep_short_circuit_and_checked_size_error_order() {
-        let mut f = Fixture {
-            loading: true,
-            version: 61,
-            pos: 1,
-            wire_count: -1,
-            ..Fixture::default()
-        };
+        let mut f = Fixture { loading: true, version: 61, pos: 1, wire_count: -1, ..Fixture::default() };
         assert_eq!(f.lazy_serialize(4), Err(74));
         assert!(f.attached);
         assert!(f.operations(TELL).is_empty());
@@ -944,13 +819,7 @@ mod tests {
 
     #[test]
     fn unload_preserves_gnu_lazy_flag_and_manual_detachment_lifetime() {
-        let mut f = Fixture {
-            attached: true,
-            saved_pos: -5,
-            lazy: false,
-            num: 3,
-            ..Fixture::default()
-        };
+        let mut f = Fixture { attached: true, saved_pos: -5, lazy: false, num: 3, ..Fixture::default() };
         assert_eq!(f.execute(action::LAZY_UNLOAD, 1, ptr::null_mut()), Ok(()));
         assert_eq!((f.num, f.saved_pos), (3, -5));
         assert!(f.operations(EMPTY).is_empty());
@@ -965,21 +834,13 @@ mod tests {
 
     #[test]
     fn modern_save_backpatches_and_neutral_or_legacy_archives_do_not() {
-        let mut f = Fixture {
-            saving: true,
-            pos: 1,
-            ..Fixture::default()
-        };
+        let mut f = Fixture { saving: true, pos: 1, ..Fixture::default() };
         assert_eq!(f.lazy_serialize(4), Ok(()));
         assert_eq!(f.integers, [(1, 1), (1, 18)]);
         assert_eq!(f.operations(SEEK), [1, 18]);
         assert_eq!(f.pos, 18);
         for (saving, version) in [(true, 61), (false, 79)] {
-            let mut f = Fixture {
-                saving,
-                version,
-                ..Fixture::default()
-            };
+            let mut f = Fixture { saving, version, ..Fixture::default() };
             assert_eq!(f.lazy_serialize(4), Ok(()));
             assert_eq!(f.operations(BASE_SERIALIZE), [0]);
             assert!(f.integers.is_empty());
@@ -989,47 +850,30 @@ mod tests {
 
     #[test]
     fn buffer_zero_length_still_dispatches_copy_and_growth_is_not_truncation() {
-        let mut f = Fixture {
-            num: 5,
-            pos: 2,
-            ..Fixture::default()
-        };
+        let mut f = Fixture { num: 5, pos: 2, ..Fixture::default() };
         assert_eq!(f.execute(action::BUFFER_WRITE, 0, ptr::null_mut()), Ok(()));
         assert_eq!(f.operations(WRITE_MANY), [0]);
         assert_eq!((f.num, f.pos), (5, 2));
         assert_eq!(f.execute(action::BUFFER_WRITE, 1, ptr::null_mut()), Ok(()));
         assert_eq!(f.operations(WRITE_ONE), [1]);
         assert_eq!((f.num, f.pos), (5, 3));
-        assert_eq!(
-            f.execute(action::BUFFER_SEEK_WRITE, 8, ptr::null_mut()),
-            Ok(())
-        );
+        assert_eq!(f.execute(action::BUFFER_SEEK_WRITE, 8, ptr::null_mut()), Ok(()));
         assert_eq!(f.execute(action::BUFFER_WRITE, 2, ptr::null_mut()), Ok(()));
         assert_eq!(f.operations(BUFFER_GROW), [5]);
         assert_eq!((f.num, f.pos), (10, 10));
         assert!(f.operations(SEEK_CHECK).is_empty());
         let mut end = 0i32;
-        assert_eq!(
-            f.execute(action::BUFFER_AT_END, 0, (&mut end as *mut i32).cast()),
-            Ok(())
-        );
+        assert_eq!(f.execute(action::BUFFER_AT_END, 0, (&mut end as *mut i32).cast()), Ok(()));
         assert_eq!(end, 1);
     }
 
     #[test]
     fn buffer_checks_and_copy_failure_precede_cursor_update() {
-        let mut f = Fixture {
-            num: 5,
-            pos: 4,
-            ..Fixture::default()
-        };
+        let mut f = Fixture { num: 5, pos: 4, ..Fixture::default() };
         assert_eq!(f.execute(action::BUFFER_READ, 2, ptr::null_mut()), Err(74));
         assert_eq!(f.calls, [(READ_CHECK, 2)]);
         assert_eq!(f.pos, 4);
-        assert_eq!(
-            f.execute(action::BUFFER_SEEK_READ, -1, ptr::null_mut()),
-            Err(74)
-        );
+        assert_eq!(f.execute(action::BUFFER_SEEK_READ, -1, ptr::null_mut()), Err(74));
         assert_eq!(f.pos, 4);
         f.fail = Some((READ_ONE, 1));
         assert_eq!(f.execute(action::BUFFER_READ, 1, ptr::null_mut()), Err(73));
@@ -1041,11 +885,7 @@ mod tests {
 
     #[test]
     fn buffer_position_arithmetic_keeps_signed_wrapping() {
-        let mut f = Fixture {
-            num: i32::MAX,
-            pos: i32::MAX,
-            ..Fixture::default()
-        };
+        let mut f = Fixture { num: i32::MAX, pos: i32::MAX, ..Fixture::default() };
         assert_eq!(f.execute(action::BUFFER_WRITE, 1, ptr::null_mut()), Ok(()));
         assert_eq!(f.pos, i32::MIN);
         assert!(f.operations(BUFFER_GROW).is_empty());

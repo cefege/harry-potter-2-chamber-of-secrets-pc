@@ -10,8 +10,7 @@ pub struct ParseObjectServices {
     /// Calls `appStricmp`; nonzero status means a C++ exception was captured.
     pub stricmp: unsafe extern "C" fn(*const c_void, *const c_void, *mut i32) -> i32,
     /// Calls `UObject::StaticFindObject`; nonzero status means an exception was captured.
-    pub find_object:
-        unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, *mut *mut c_void) -> i32,
+    pub find_object: unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_void, *mut *mut c_void) -> i32,
 }
 
 /// Parses an object path while leaving object-table lookup in the C++ runtime.
@@ -52,9 +51,7 @@ pub unsafe fn parse_object(
 
     let mut comparison = 0;
     // SAFETY: both arguments are terminated TCHAR strings and comparison is writable.
-    if unsafe { (services.stricmp)(text.as_ptr().cast(), localized_none.cast(), &mut comparison) }
-        != 0
-    {
+    if unsafe { (services.stricmp)(text.as_ptr().cast(), localized_none.cast(), &mut comparison) } != 0 {
         return Err(Threw);
     }
     if comparison == 0 {
@@ -87,18 +84,10 @@ mod tests {
     }
     fn upper(value: Tchar) -> u32 {
         let value = value as u32;
-        if (b'a' as u32..=b'z' as u32).contains(&value) {
-            value - 32
-        } else {
-            value
-        }
+        if (b'a' as u32..=b'z' as u32).contains(&value) { value - 32 } else { value }
     }
 
-    unsafe extern "C" fn mock_stricmp(
-        left: *const c_void,
-        right: *const c_void,
-        result: *mut i32,
-    ) -> i32 {
+    unsafe extern "C" fn mock_stricmp(left: *const c_void, right: *const c_void, result: *mut i32) -> i32 {
         let mut left = left.cast::<Tchar>();
         let mut right = right.cast::<Tchar>();
         loop {
@@ -146,10 +135,7 @@ mod tests {
         let stream = wide(stream);
         let matched = wide("object=");
         let localized_none = wide("NONE");
-        let services = ParseObjectServices {
-            stricmp: mock_stricmp,
-            find_object: mock_find_object,
-        };
+        let services = ParseObjectServices { stricmp: mock_stricmp, find_object: mock_find_object };
         let mut destination = initial as *mut c_void;
         // SAFETY: input strings and output storage live for the call; test
         // callbacks use only these terminated strings and the fake pointer.

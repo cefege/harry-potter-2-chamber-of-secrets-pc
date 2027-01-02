@@ -2,7 +2,10 @@
 
 use crate::class_lifecycle;
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
-use crate::core_class_specs::{NATIVE_CLASSES, NativeClassSpec, NativeRecordKind, StartupDefault, StartupPropertyKind, StartupScalarKind, StartupStructField};
+use crate::core_class_specs::{
+    NATIVE_CLASSES, NativeClassSpec, NativeRecordKind, StartupDefault, StartupPropertyKind,
+    StartupScalarKind, StartupStructField,
+};
 use crate::core_records::{ClassRecord, FactoryRecord};
 use crate::name_owner::FindName;
 use crate::object_owner::{ClassData, OwnedClassRecord, OwnedObject};
@@ -23,7 +26,8 @@ use std::ptr;
 /// # Safety
 /// Access denotes a fresh CoreOwner with no previously published records.
 pub(crate) unsafe fn publish_native_classes(
-    access: CoreAccess<'_>, declarations: &'static [NativeClassSpec],
+    access: CoreAccess<'_>,
+    declarations: &'static [NativeClassSpec],
 ) -> RuntimeResult<()> {
     if access.object_count() != 0 {
         return Err(RuntimeError::new("Native classes require fresh Core storage"));
@@ -40,7 +44,10 @@ pub(crate) unsafe fn publish_native_classes(
         }
     }
     for (index, spec) in NATIVE_CLASSES.iter().chain(declarations.iter()).enumerate() {
-        if NATIVE_CLASSES.iter().chain(declarations.iter()).take(index)
+        if NATIVE_CLASSES
+            .iter()
+            .chain(declarations.iter())
+            .take(index)
             .any(|prior| prior.package == spec.package && prior.short_name == spec.short_name)
         {
             return Err(RuntimeError::new("Duplicate native class identity")
@@ -53,30 +60,57 @@ pub(crate) unsafe fn publish_native_classes(
     for spec in NATIVE_CLASSES.iter().chain(declarations.iter()) {
         let name = access.intern_str(spec.short_name, FindName::Intrinsic)?;
         staged.push(OwnedObject::allocate(
-            Layout::new::<OwnedClassRecord>(), ptr::null_mut(), ptr::null_mut(), name, spec.object_flags,
+            Layout::new::<OwnedClassRecord>(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            name,
+            spec.object_flags,
         )?);
     }
     let meta = staged[class_index].as_ptr().cast::<UClass>();
     let package_class = staged[package_index].as_ptr();
     let mut packages = Vec::with_capacity(count);
     let core_name = access.intern_str("Core", FindName::Add)?;
-    packages.push(("Core", OwnedObject::allocate(
-        NativeRecordKind::Package.layout(), package_class.cast(), ptr::null_mut(), core_name, 4,
-    )?));
+    packages.push((
+        "Core",
+        OwnedObject::allocate(
+            NativeRecordKind::Package.layout(),
+            package_class.cast(),
+            ptr::null_mut(),
+            core_name,
+            4,
+        )?,
+    ));
     for spec in NATIVE_CLASSES.iter().chain(declarations.iter()) {
         if !packages.iter().any(|(package, _)| *package == spec.package) {
             let name = access.intern_str(spec.package, FindName::Add)?;
-            packages.push((spec.package, OwnedObject::allocate(
-                NativeRecordKind::Package.layout(), package_class.cast(), ptr::null_mut(), name, 4,
-            )?));
+            packages.push((
+                spec.package,
+                OwnedObject::allocate(
+                    NativeRecordKind::Package.layout(),
+                    package_class.cast(),
+                    ptr::null_mut(),
+                    name,
+                    4,
+                )?,
+            ));
         }
     }
-    let package_pointer = |name: &str| packages.iter().find(|(package, _)| *package == name)
-        .map(|(_, owner)| owner.as_ptr()).ok_or_else(|| RuntimeError::new("Native class package is missing").with_context(name));
+    let package_pointer = |name: &str| {
+        packages
+            .iter()
+            .find(|(package, _)| *package == name)
+            .map(|(_, owner)| owner.as_ptr())
+            .ok_or_else(|| RuntimeError::new("Native class package is missing").with_context(name))
+    };
     let core_pointer = package_pointer("Core")?;
     let transient_name = access.intern_str("Transient", FindName::Add)?;
     let transient = OwnedObject::allocate(
-        NativeRecordKind::Package.layout(), package_class.cast(), ptr::null_mut(), transient_name, 0,
+        NativeRecordKind::Package.layout(),
+        package_class.cast(),
+        ptr::null_mut(),
+        transient_name,
+        0,
     )?;
     let transient_pointer = transient.as_ptr();
 
@@ -99,7 +133,9 @@ pub(crate) unsafe fn publish_native_classes(
             (*class.cast::<UObject>()).outer = package_pointer(spec.package)?.cast();
             class_lifecycle::initialize_field_registration_data(class.cast(), superclass.cast(), true);
             class_lifecycle::initialize_struct_registration_data(
-                class.cast::<UStruct>(), layout.size() as i32, properties_align,
+                class.cast::<UStruct>(),
+                layout.size() as i32,
+                properties_align,
             );
             class_lifecycle::initialize_state_registration_data(class.cast());
             (*class).class_flags = spec.flags | 0x00002 | 0x00010;
@@ -110,17 +146,22 @@ pub(crate) unsafe fn publish_native_classes(
             if !spec.properties.is_empty() || !spec.defaults.is_empty() || has_static_constructor {
                 (*class).class_static_constructor = identity.cast_mut().cast();
             }
-            OwnedClassRecord::initialize(class.cast(), ClassData {
-                kind: spec.kind,
-                ops,
-                constructor_identity: identity as usize,
-                native_spec: Some(spec),
-            });
+            OwnedClassRecord::initialize(
+                class.cast(),
+                ClassData {
+                    kind: spec.kind,
+                    ops,
+                    constructor_identity: identity as usize,
+                    native_spec: Some(spec),
+                },
+            );
         }
     }
     for (_, package) in packages {
         let pointer = package.as_ptr();
-        unsafe { object_storage::add_owned(access.storage(), package, -1)?; }
+        unsafe {
+            object_storage::add_owned(access.storage(), package, -1)?;
+        }
         access.register_loaded_native_module(pointer);
     }
     for mut record in staged {
@@ -141,34 +182,37 @@ pub(crate) unsafe fn publish_native_classes(
     Ok(())
 }
 
-fn spec_index(
-    name: &str, package: &str, declarations: &[NativeClassSpec],
-) -> RuntimeResult<usize> {
+fn spec_index(name: &str, package: &str, declarations: &[NativeClassSpec]) -> RuntimeResult<usize> {
     let (qualified_package, short_name) = match name.split_once('.') {
         Some((package, short_name)) => (Some(package), short_name),
         None => (None, name),
     };
     let requested_package = qualified_package.unwrap_or(package);
     let find = |package: &str| {
-        NATIVE_CLASSES.iter().chain(declarations.iter()).position(|spec| {
-            spec.package == package && spec.short_name == short_name
-        })
+        NATIVE_CLASSES
+            .iter()
+            .chain(declarations.iter())
+            .position(|spec| spec.package == package && spec.short_name == short_name)
     };
     find(requested_package)
-        .or_else(|| (qualified_package.is_none() && requested_package != "Core").then(|| find("Core")).flatten())
+        .or_else(|| {
+            (qualified_package.is_none() && requested_package != "Core").then(|| find("Core")).flatten()
+        })
         .ok_or_else(|| RuntimeError::new("Unknown native class declaration").with_context(name))
 }
 
 unsafe fn startup_default_declaration(
-    access: CoreAccess<'_>, mut class: *mut UClass, field: &str,
+    access: CoreAccess<'_>,
+    mut class: *mut UClass,
+    field: &str,
 ) -> RuntimeResult<Option<&'static crate::core_class_specs::StartupProperty>> {
     while !class.is_null() {
         if let Some(spec) = unsafe { access.class_metadata(class)? }.native_spec
-            && let Some(declaration) = spec.properties.iter()
-                .find(|property| property.name == field && property.array_dim == 1)
-            {
-                return Ok(Some(declaration));
-            }
+            && let Some(declaration) =
+                spec.properties.iter().find(|property| property.name == field && property.array_dim == 1)
+        {
+            return Ok(Some(declaration));
+        }
         class = unsafe { (*class).super_field.cast() };
     }
     Ok(None)
@@ -180,22 +224,29 @@ unsafe fn startup_default_declaration(
 /// The class and default buffer are initialized and remain live through object
 /// construction, linking, and the ordinary output/config callbacks they invoke.
 pub(crate) unsafe fn static_constructor(
-    access: CoreAccess<'_>, class: *mut UClass, default: *mut UObject,
+    access: CoreAccess<'_>,
+    class: *mut UClass,
+    default: *mut UObject,
 ) -> RuntimeResult<()> {
     let metadata = unsafe { access.class_metadata(class)? };
-    let spec = metadata.native_spec
+    let spec = metadata
+        .native_spec
         .ok_or_else(|| RuntimeError::new("Static constructor has no native declaration"))?;
     unsafe { (metadata.ops.static_constructor)(access, class, default) }?;
     // Native class constructors establish referenced structs before enums, and
     // establish all such types before appending this class's property list.
     for declaration in spec.properties {
         if let StartupPropertyKind::Struct { name, fields } = declaration.kind {
-            unsafe { create_startup_struct(access, name, fields, declaration.object_flags)?; }
+            unsafe {
+                create_startup_struct(access, name, fields, declaration.object_flags)?;
+            }
         }
     }
     for declaration in spec.properties {
         if let StartupPropertyKind::ByteEnum { name, values } = declaration.kind {
-            unsafe { create_startup_enum(access, class, name, values)?; }
+            unsafe {
+                create_startup_enum(access, class, name, values)?;
+            }
         }
     }
     for declaration in spec.properties {
@@ -209,12 +260,21 @@ pub(crate) unsafe fn static_constructor(
             StartupPropertyKind::Object { .. } => "ObjectProperty",
             StartupPropertyKind::Class { .. } => "ClassProperty",
             StartupPropertyKind::Struct { .. } => "StructProperty",
-            StartupPropertyKind::Array | StartupPropertyKind::ArrayOfString | StartupPropertyKind::ArrayOfName => "ArrayProperty",
+            StartupPropertyKind::Array
+            | StartupPropertyKind::ArrayOfString
+            | StartupPropertyKind::ArrayOfName => "ArrayProperty",
         })?;
         let name = access.intern_str(declaration.name, FindName::Add)?;
         let property = unsafe {
-            access.construct_object(property_class, class.cast(), name, declaration.object_flags, ptr::null_mut())?
-        }.cast::<UProperty>();
+            access.construct_object(
+                property_class,
+                class.cast(),
+                name,
+                declaration.object_flags,
+                ptr::null_mut(),
+            )?
+        }
+        .cast::<UProperty>();
         let category = access.intern_str(declaration.category, FindName::Add)?;
         unsafe {
             crate::native_property_offsets::initialize_cpp_prefix_data(property, declaration.property_flags);
@@ -245,7 +305,8 @@ pub(crate) unsafe fn static_constructor(
                 unsafe { (*property.cast::<UByteProperty>()).r#enum = enumeration.cast() };
             }
             StartupPropertyKind::Struct { name, fields } => {
-                let structure = unsafe { create_startup_struct(access, name, fields, declaration.object_flags)? };
+                let structure =
+                    unsafe { create_startup_struct(access, name, fields, declaration.object_flags)? };
                 unsafe { (*property.cast::<UStructProperty>()).r#struct = structure.cast() };
             }
             _ => {}
@@ -256,12 +317,19 @@ pub(crate) unsafe fn static_constructor(
             _ => None,
         };
         if let Some(inner_class) = inner_class {
-            let inner_name = declaration.inner_name
+            let inner_name = declaration
+                .inner_name
                 .ok_or_else(|| RuntimeError::new("Native array declaration has no inner name"))?;
             let inner_class = access.native_class(inner_class)?;
             let inner_name = access.intern_str(inner_name, FindName::Add)?;
             let inner = unsafe {
-                access.construct_object(inner_class, property.cast(), inner_name, declaration.object_flags, ptr::null_mut())?
+                access.construct_object(
+                    inner_class,
+                    property.cast(),
+                    inner_name,
+                    declaration.object_flags,
+                    ptr::null_mut(),
+                )?
             };
             unsafe { (*property.cast::<UArrayProperty>()).inner = inner.cast() };
         }
@@ -277,8 +345,10 @@ pub(crate) unsafe fn static_constructor(
                     unsafe { startup_default_declaration(access, class, field)? }
                 {
                     let StartupPropertyKind::Bool { bit_mask } = declaration.kind else {
-                        return Err(RuntimeError::new("Native boolean default has no scalar boolean declaration")
-                            .with_context(field));
+                        return Err(RuntimeError::new(
+                            "Native boolean default has no scalar boolean declaration",
+                        )
+                        .with_context(field));
                     };
                     (declaration.offset, bit_mask)
                 } else {
@@ -286,7 +356,11 @@ pub(crate) unsafe fn static_constructor(
                     let mask = match field {
                         "bCreateNew" => 1,
                         "bText" => 1 << 3,
-                        _ => return Err(RuntimeError::new("Unknown native boolean default").with_context(field)),
+                        _ => {
+                            return Err(
+                                RuntimeError::new("Unknown native boolean default").with_context(field)
+                            );
+                        }
                     };
                     (std::mem::offset_of!(FactoryRecord, factory_bits), mask)
                 };
@@ -297,16 +371,27 @@ pub(crate) unsafe fn static_constructor(
             }
             StartupDefault::SetByte { field, value } => {
                 let declaration = unsafe { startup_default_declaration(access, class, field)? }
-                    .filter(|property| matches!(property.kind, StartupPropertyKind::Byte | StartupPropertyKind::ByteEnum { .. }))
-                    .ok_or_else(|| RuntimeError::new("Native byte default has no scalar byte declaration")
-                        .with_context(field))?;
-                unsafe { default.cast::<u8>().add(declaration.offset).write(value); }
+                    .filter(|property| {
+                        matches!(
+                            property.kind,
+                            StartupPropertyKind::Byte | StartupPropertyKind::ByteEnum { .. }
+                        )
+                    })
+                    .ok_or_else(|| {
+                        RuntimeError::new("Native byte default has no scalar byte declaration")
+                            .with_context(field)
+                    })?;
+                unsafe {
+                    default.cast::<u8>().add(declaration.offset).write(value);
+                }
             }
             StartupDefault::SetFloat { field, value } => {
                 let declaration = unsafe { startup_default_declaration(access, class, field)? }
                     .filter(|property| property.kind == StartupPropertyKind::Float)
-                    .ok_or_else(|| RuntimeError::new("Native float default has no scalar float declaration")
-                        .with_context(field))?;
+                    .ok_or_else(|| {
+                        RuntimeError::new("Native float default has no scalar float declaration")
+                            .with_context(field)
+                    })?;
                 unsafe {
                     default.cast::<u8>().add(declaration.offset).cast::<f32>().write_unaligned(value);
                 }
@@ -314,19 +399,20 @@ pub(crate) unsafe fn static_constructor(
             StartupDefault::SetInt { field, value } => {
                 let declaration = unsafe { startup_default_declaration(access, class, field)? }
                     .filter(|property| property.kind == StartupPropertyKind::Int)
-                    .ok_or_else(|| RuntimeError::new("Native integer default has no scalar integer declaration")
-                        .with_context(field))?;
+                    .ok_or_else(|| {
+                        RuntimeError::new("Native integer default has no scalar integer declaration")
+                            .with_context(field)
+                    })?;
                 unsafe {
                     default.cast::<u8>().add(declaration.offset).cast::<i32>().write_unaligned(value);
                 }
             }
-            StartupDefault::AppendString { field: "Formats", value } => {
-                unsafe {
-                    crate::core_array::append_string_utf8(
-                        ptr::addr_of_mut!((*default.cast::<FactoryRecord>()).formats), value,
-                    )?;
-                }
-            }
+            StartupDefault::AppendString { field: "Formats", value } => unsafe {
+                crate::core_array::append_string_utf8(
+                    ptr::addr_of_mut!((*default.cast::<FactoryRecord>()).formats),
+                    value,
+                )?;
+            },
             StartupDefault::SetClass { field, .. } | StartupDefault::AppendString { field, .. } => {
                 return Err(RuntimeError::new("Unknown native default field").with_context(field));
             }
@@ -343,10 +429,12 @@ unsafe fn create_startup_enum(
     let class = access.native_class("Enum")?;
     let name_index = access.intern_str(name, FindName::Add)?;
     let existing = unsafe { access.find_object(class.cast(), owner_class.cast(), name_index, true) };
-    if !existing.is_null() { return Ok(existing.cast()); }
-    let enumeration = unsafe {
-        access.construct_object(class, owner_class.cast(), name_index, 4, ptr::null_mut())?
-    }.cast::<UEnum>();
+    if !existing.is_null() {
+        return Ok(existing.cast());
+    }
+    let enumeration =
+        unsafe { access.construct_object(class, owner_class.cast(), name_index, 4, ptr::null_mut())? }
+            .cast::<UEnum>();
     for value in values {
         let index = access.intern_str(value, FindName::Add)?;
         let names = unsafe { ptr::addr_of_mut!((*enumeration).names) };
@@ -357,10 +445,14 @@ unsafe fn create_startup_enum(
         };
         let item = unsafe {
             crate::array_storage::add(
-                slots, 1, std::mem::size_of::<FName>() as i32, ptr::null(),
+                slots,
+                1,
+                std::mem::size_of::<FName>() as i32,
+                ptr::null(),
                 crate::array_storage::system_allocator(),
             )
-        }.map_err(|_| RuntimeError::new("Failed to extend native enum names"))?;
+        }
+        .map_err(|_| RuntimeError::new("Failed to extend native enum names"))?;
         let data = unsafe { ptr::addr_of!((*names).data).read_unaligned().cast::<FName>() };
         unsafe { data.add(item as usize).write_unaligned(FName { index }) };
     }
@@ -381,9 +473,9 @@ unsafe fn create_startup_struct(
         access.register_startup_struct(existing.cast(), fields)?;
         return Ok(existing.cast());
     }
-    let structure = unsafe {
-        access.construct_object(class, outer.cast(), name_index, object_flags, ptr::null_mut())?
-    }.cast::<UStruct>();
+    let structure =
+        unsafe { access.construct_object(class, outer.cast(), name_index, object_flags, ptr::null_mut())? }
+            .cast::<UStruct>();
     access.register_startup_struct(structure.cast(), fields)?;
     for field in fields {
         let (property_class_name, width) = match field.kind {
@@ -394,8 +486,15 @@ unsafe fn create_startup_struct(
         let property_class = access.native_class(property_class_name)?;
         let field_name = access.intern_str(field.name, FindName::Add)?;
         let property = unsafe {
-            access.construct_object(property_class, structure.cast(), field_name, object_flags, ptr::null_mut())?
-        }.cast::<UProperty>();
+            access.construct_object(
+                property_class,
+                structure.cast(),
+                field_name,
+                object_flags,
+                ptr::null_mut(),
+            )?
+        }
+        .cast::<UProperty>();
         unsafe {
             crate::native_property_offsets::initialize_cpp_prefix_data(property, 0);
             (*property).offset = field.offset as i32;
@@ -405,6 +504,8 @@ unsafe fn create_startup_struct(
             crate::native_property_offsets::add_cpp_property(structure, property.cast());
         }
     }
-    unsafe { access.link_struct(structure, None, true)?; }
+    unsafe {
+        access.link_struct(structure, None, true)?;
+    }
     Ok(structure)
 }

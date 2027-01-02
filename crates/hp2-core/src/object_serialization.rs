@@ -43,13 +43,7 @@ pub enum Hp2ObjectSerializationLeaf {
 
 #[repr(C)]
 pub struct Hp2ObjectSerializationServices {
-    pub call: unsafe extern "C" fn(
-        *mut c_void,
-        Hp2ObjectSerializationLeaf,
-        usize,
-        usize,
-        *mut usize,
-    ) -> i32,
+    pub call: unsafe extern "C" fn(*mut c_void, Hp2ObjectSerializationLeaf, usize, usize, *mut usize) -> i32,
 }
 
 /// Runs UObject serialization through a typed operation closure.
@@ -71,9 +65,7 @@ fn serialize_with<E>(
         let class = call(Class, 0, 0)?;
         call(Preload, class, 0)?;
     }
-    if (call(IsLoading, 0, 0)? == 0 && call(IsSaving, 0, 0)? == 0)
-        || call(IsTrans, 0, 0)? != 0
-    {
+    if (call(IsLoading, 0, 0)? == 0 && call(IsSaving, 0, 0)? == 0) || call(IsTrans, 0, 0)? != 0 {
         let archive = call(Name, 0, 0)?;
         let archive = call(Outer, archive, 0)?;
         call(SerializeClass, archive, 0)?;
@@ -121,11 +113,10 @@ fn serialize_with<E>(
                 }
                 call(Offset, (&mut offset as *mut i32) as usize, 0)?;
                 if offset != -1
-                    && (offset < 0
-                        || {
-                            let node = call(FrameNode, 0, 0)?;
-                            offset >= call(ScriptCount, node, 0)? as i32
-                        })
+                    && (offset < 0 || {
+                        let node = call(FrameNode, 0, 0)?;
+                        offset >= call(ScriptCount, node, 0)? as i32
+                    })
                 {
                     call(InvalidOffset, offset as usize, 0)?;
                 }
@@ -149,9 +140,7 @@ fn serialize_with<E>(
     }
     *stack_guard = 0;
     if call(Class, 0, 0)? != call(StaticClass, 0, 0)? {
-        if (call(IsLoading, 0, 0)? != 0 || call(IsSaving, 0, 0)? != 0)
-            && call(IsTrans, 0, 0)? == 0
-        {
+        if (call(IsLoading, 0, 0)? != 0 || call(IsSaving, 0, 0)? != 0) && call(IsTrans, 0, 0)? == 0 {
             call(TaggedProperties, 0, 0)?;
         } else {
             call(BinaryProperties, 0, 0)?;

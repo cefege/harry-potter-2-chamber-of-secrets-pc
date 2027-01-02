@@ -61,11 +61,7 @@ unsafe fn sort_suffixes(
                 let index = position as usize;
                 (
                     ranks.add(index).read(),
-                    if index + span < count {
-                        ranks.add(index + span).read()
-                    } else {
-                        i32::MAX
-                    },
+                    if index + span < count { ranks.add(index + span).read() } else { i32::MAX },
                 )
             };
             positions.sort_unstable_by_key(|&position| key(position));
@@ -109,18 +105,12 @@ pub unsafe fn encode(io: &CodecIo<'_>) -> CodecResult<i32> {
         while !io.at_end()? {
             let total_size = io.total_size()?;
             let position = io.tell()?;
-            length = total_size
-                .wrapping_sub(position)
-                .min(MAX_BUFFER_SIZE as i32);
+            length = total_size.wrapping_sub(position).min(MAX_BUFFER_SIZE as i32);
             io.read(buffer, length)?;
             sort_suffixes(buffer, positions, ranks, next_ranks, length);
             let mut index = 0_i32;
             while index < length.wrapping_add(1) {
-                io.check_value(
-                    Hp2CodecFailure::ArrayIndex,
-                    (index as u32) < POSITION_COUNT as u32,
-                    index,
-                )?;
+                io.check_value(Hp2CodecFailure::ArrayIndex, (index as u32) < POSITION_COUNT as u32, index)?;
                 let position = positions.add(index as usize).read();
                 if position == 1 {
                     first = index;
@@ -138,11 +128,7 @@ pub unsafe fn encode(io: &CodecIo<'_>) -> CodecResult<i32> {
             io.write((&raw mut last).cast::<u8>(), 4)?;
             index = 0;
             while index < length.wrapping_add(1) {
-                io.check_value(
-                    Hp2CodecFailure::ArrayIndex,
-                    (index as u32) < POSITION_COUNT as u32,
-                    index,
-                )?;
+                io.check_value(Hp2CodecFailure::ArrayIndex, (index as u32) < POSITION_COUNT as u32, index)?;
                 let position = positions.add(index as usize).read();
                 let source = if position != 0 { position - 1 } else { 0 };
                 // Position zero duplicates buffer[0], so output mutation there must
@@ -180,16 +166,10 @@ pub unsafe fn decode(io: &CodecIo<'_>) -> CodecResult<i32> {
             io.read(length.cast::<u8>(), 4)?;
             io.read(first.cast::<u8>(), 4)?;
             io.read(last.cast::<u8>(), 4)?;
-            io.check(
-                Hp2CodecFailure::BwtBlockLimit,
-                length.read() <= POSITION_COUNT as i32,
-            )?;
+            io.check(Hp2CodecFailure::BwtBlockLimit, length.read() <= POSITION_COUNT as i32)?;
             let total_size = io.total_size()?;
             let position = io.tell()?;
-            io.check(
-                Hp2CodecFailure::BwtRemaining,
-                length.read() <= total_size.wrapping_sub(position),
-            )?;
+            io.check(Hp2CodecFailure::BwtRemaining, length.read() <= total_size.wrapping_sub(position))?;
             length.write(length.read().wrapping_add(1));
             io.read(buffer, length.read())?;
 
@@ -229,11 +209,7 @@ pub unsafe fn decode(io: &CodecIo<'_>) -> CodecResult<i32> {
                 };
                 let target = totals[symbol].assume_init() + counts[symbol];
                 counts[symbol] += 1;
-                io.check_value(
-                    Hp2CodecFailure::ArrayIndex,
-                    (target as u32) < POSITION_COUNT as u32,
-                    target,
-                )?;
+                io.check_value(Hp2CodecFailure::ArrayIndex, (target as u32) < POSITION_COUNT as u32, target)?;
                 temp.add(target as usize).write(index);
                 index += 1;
             }
@@ -241,19 +217,11 @@ pub unsafe fn decode(io: &CodecIo<'_>) -> CodecResult<i32> {
             index = first.read();
             let mut emitted = 0_i32;
             while emitted < length.read().wrapping_sub(1) {
-                io.check_value(
-                    Hp2CodecFailure::ArrayIndex,
-                    (index as u32) < POSITION_COUNT as u32,
-                    index,
-                )?;
+                io.check_value(Hp2CodecFailure::ArrayIndex, (index as u32) < POSITION_COUNT as u32, index)?;
                 io.write(buffer.add(index as usize), 1)?;
                 // The update also happens after the final emitted byte, as in the
                 // native for-loop, and must retain its native array-bound failure.
-                io.check_value(
-                    Hp2CodecFailure::ArrayIndex,
-                    (index as u32) < POSITION_COUNT as u32,
-                    index,
-                )?;
+                io.check_value(Hp2CodecFailure::ArrayIndex, (index as u32) < POSITION_COUNT as u32, index)?;
                 index = temp.add(index as usize).read();
                 emitted += 1;
             }

@@ -64,8 +64,7 @@ pub struct Hp2ObjectAllocationServices {
     pub allocate: unsafe extern "C" fn(*mut c_void, i32, *mut *mut c_void) -> i32,
     pub destroy: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
     pub reserve: unsafe extern "C" fn(*mut c_void, i32) -> i32,
-    pub init_properties:
-        unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void) -> i32,
+    pub init_properties: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void, *mut c_void) -> i32,
     pub add: unsafe extern "C" fn(*mut c_void, *mut c_void, i32) -> i32,
     pub assert_valid: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
     pub load_config: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32,
@@ -92,30 +91,18 @@ pub trait ObjectAllocationOps {
     fn assert_constructor(&self, class: *mut c_void) -> Result<(), Self::Error>;
     fn register_count(&self) -> i32;
     fn package_class(&self) -> Result<*mut c_void, Self::Error>;
-    fn validation_error(
-        &self,
-        code: i32,
-        class: *mut c_void,
-        outer: *mut c_void,
-    ) -> Result<(), Self::Error>;
+    fn validation_error(&self, code: i32, class: *mut c_void, outer: *mut c_void) -> Result<(), Self::Error>;
     fn name(&self) -> i32;
-    fn unique_name(&self, class: *mut c_void, outer: *mut c_void)
-    -> Result<(), Self::Error>;
+    fn unique_name(&self, class: *mut c_void, outer: *mut c_void) -> Result<(), Self::Error>;
     fn check_conflicts(&self) -> bool;
     fn hash_head(&self, outer: *mut c_void) -> Result<*mut c_void, Self::Error>;
     fn conflict(&self, object: *mut c_void, class: *mut c_void) -> Result<(), Self::Error>;
     fn select_tag(&self, class: *mut c_void, registered: bool) -> Result<(), Self::Error>;
-    fn find(&self, class: *mut c_void, outer: *mut c_void)
-    -> Result<*mut c_void, Self::Error>;
+    fn find(&self, class: *mut c_void, outer: *mut c_void) -> Result<*mut c_void, Self::Error>;
     fn cast(&self, object: *mut c_void, kind: i32) -> Result<*mut c_void, Self::Error>;
-    fn assert_replacement(
-        &self,
-        supplied: *mut c_void,
-        object: *mut c_void,
-    ) -> Result<(), Self::Error>;
+    fn assert_replacement(&self, supplied: *mut c_void, object: *mut c_void) -> Result<(), Self::Error>;
     fn replacing(&self, object: *mut c_void) -> Result<(), Self::Error>;
-    fn no_replace(&self, object: *mut c_void, class: *mut c_void)
-    -> Result<(), Self::Error>;
+    fn no_replace(&self, object: *mut c_void, class: *mut c_void) -> Result<(), Self::Error>;
     fn snapshot_replacement(
         &self,
         class: *mut c_void,
@@ -151,26 +138,18 @@ unsafe fn allocation_preflight<O: ObjectAllocationOps>(
     ops.assert_constructor(request.in_class)?;
     let error = if request.in_class.is_null() {
         Some(0)
-    } else if unsafe { (*request.in_class.cast::<UObject>()).index } == -1
-        && ops.register_count() == 0
-    {
+    } else if unsafe { (*request.in_class.cast::<UObject>()).index } == -1 && ops.register_count() == 0 {
         Some(1)
     } else if unsafe { (*request.in_class.cast::<UClass>()).class_flags } & CLASS_ABSTRACT != 0 {
         Some(2)
     } else {
-        let unpackaged = if request.outer.is_null() {
-            ops.package_class()? != request.in_class
-        } else {
-            false
-        };
+        let unpackaged =
+            if request.outer.is_null() { ops.package_class()? != request.in_class } else { false };
         if unpackaged {
             Some(3)
         } else if !request.outer.is_null()
             && !unsafe {
-                object_model::is_a(
-                    request.outer,
-                    (*request.in_class.cast::<UClass>()).class_within,
-                )
+                object_model::is_a(request.outer, (*request.in_class.cast::<UClass>()).class_within)
             }
         {
             Some(4)
@@ -248,9 +227,7 @@ pub unsafe fn allocate_tagged_with_ops<O: ObjectAllocationOps>(
     let mut flags = request.flags;
     let snapshot = if object.is_null() {
         if request.supplied.is_null() {
-            object = ops.allocate_record(unsafe {
-                (*request.in_class.cast::<UClass>()).properties_size
-            })?;
+            object = ops.allocate_record(unsafe { (*request.in_class.cast::<UClass>()).properties_size })?;
         } else {
             object = request.supplied;
         }
@@ -335,15 +312,8 @@ impl ObjectAllocationOps for LegacyAllocationOps<'_> {
         status(unsafe { (self.services.package_class)(self.context, &mut package) })?;
         Ok(package)
     }
-    fn validation_error(
-        &self,
-        code: i32,
-        class: *mut c_void,
-        outer: *mut c_void,
-    ) -> Result<(), i32> {
-        status(unsafe {
-            (self.services.validation_error)(self.context, code, class, outer)
-        })
+    fn validation_error(&self, code: i32, class: *mut c_void, outer: *mut c_void) -> Result<(), i32> {
+        status(unsafe { (self.services.validation_error)(self.context, code, class, outer) })
     }
     fn name(&self) -> i32 {
         unsafe { (self.services.name)(self.context) }
@@ -400,7 +370,11 @@ impl ObjectAllocationOps for LegacyAllocationOps<'_> {
                 class_flags: if class.is_null() { 0 } else { (*class).class_flags & CLASS_ABSTRACT },
                 constructor: if class.is_null() { null_mut() } else { (*class).class_constructor },
                 properties_size: if class.is_null() { 0 } else { (*class).properties_size },
-                properties_align: if class.is_null() { 0 } else { (*class.cast::<UStruct>()).properties_align },
+                properties_align: if class.is_null() {
+                    0
+                } else {
+                    (*class.cast::<UStruct>()).properties_align
+                },
                 property,
                 offset: if property.is_null() { 0 } else { (*property).offset },
                 cpp_property: if property.is_null() { 0 } else { (*property).cpp_property },
@@ -507,11 +481,8 @@ pub struct Hp2ObjectConstructionServices {
         *const Hp2ObjectConstructionServices,
         *mut *mut c_void,
     ) -> i32,
-    pub allocate: unsafe extern "C" fn(
-        *mut c_void,
-        *const Hp2ObjectAllocationRequest,
-        *mut *mut c_void,
-    ) -> i32,
+    pub allocate:
+        unsafe extern "C" fn(*mut c_void, *const Hp2ObjectAllocationRequest, *mut *mut c_void) -> i32,
 }
 /// Operations needed by the shared post-allocation constructor policy.
 ///
@@ -531,10 +502,7 @@ pub trait ObjectConstructionOps {
     ///
     /// # Safety
     /// The request's pointers must remain valid for the allocation operation.
-    unsafe fn allocate(
-        &self,
-        request: &Hp2ObjectAllocationRequest,
-    ) -> Result<*mut c_void, Self::Error>;
+    unsafe fn allocate(&self, request: &Hp2ObjectAllocationRequest) -> Result<*mut c_void, Self::Error>;
     /// Snapshot the current constructor identity from the live class metadata.
     fn constructor_snapshot(&self, class: *mut c_void) -> Result<Self::Constructor, Self::Error>;
     /// Invoke the previously snapshotted constructor identity.
@@ -620,23 +588,19 @@ impl ObjectConstructionOps for LegacyConstructionOps<'_> {
         status(unsafe { (self.services.assert_error)(self.context) })
     }
 
-    unsafe fn allocate(
-        &self,
-        request: &Hp2ObjectAllocationRequest,
-    ) -> Result<*mut c_void, Self::Error> {
+    unsafe fn allocate(&self, request: &Hp2ObjectAllocationRequest) -> Result<*mut c_void, Self::Error> {
         let mut result = null_mut();
         status(unsafe { (self.services.allocate)(self.context, request, &mut result) })?;
         Ok(result)
     }
 
-    fn constructor_snapshot(
-        &self,
-        class: *mut c_void,
-    ) -> Result<Self::Constructor, Self::Error> {
+    fn constructor_snapshot(&self, class: *mut c_void) -> Result<Self::Constructor, Self::Error> {
         let address = unsafe { (*class.cast::<UClass>()).class_constructor };
         // SAFETY: The allocation policy's validation checked this live native
         // constructor; this snapshot is intentionally taken after allocation.
-        Ok(unsafe { std::mem::transmute::<*mut libc::c_void, unsafe extern "C" fn(*mut libc::c_void) -> i32>(address) })
+        Ok(unsafe {
+            std::mem::transmute::<*mut libc::c_void, unsafe extern "C" fn(*mut libc::c_void) -> i32>(address)
+        })
     }
 
     unsafe fn invoke_constructor(
@@ -647,7 +611,6 @@ impl ObjectConstructionOps for LegacyConstructionOps<'_> {
         status(unsafe { constructor(object) })
     }
 }
-
 
 /// # Safety
 /// Context and immutable request/services must survive callbacks. `with_tag`
@@ -683,7 +646,5 @@ pub unsafe fn construct_tagged(
     // SAFETY: The legacy adapter preserves the existing allocation callback
     // and native checked-constructor boundary. Constructor selection remains
     // a post-allocation lookup shared with direct Rust owners.
-    unsafe {
-        construct_after_check(&LegacyConstructionOps { context, services }, request)
-    }
+    unsafe { construct_after_check(&LegacyConstructionOps { context, services }, request) }
 }

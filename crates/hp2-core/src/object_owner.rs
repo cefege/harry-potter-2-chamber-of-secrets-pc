@@ -5,18 +5,18 @@
 //! Class operations first perform virtual Destroy and later finalize native
 //! members before the slot releases memory.
 
+use crate::canonical_vm_native::{FrameFreeNativeSpec, VmNativeSpec};
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
-use crate::object_bootstrap::{Hp2ObjectHeaderKind, initialize_header};
 use crate::core_class_specs::{NativeClassSpec, NativeRecordKind};
-use crate::canonical_vm_native::{VmNativeSpec, FrameFreeNativeSpec};
 use crate::core_native_catalog::CoreNative;
 use crate::core_records::ClassRecord;
 use crate::object_archive::ObjectArchive;
+use crate::object_bootstrap::{Hp2ObjectHeaderKind, initialize_header};
 use crate::script_profile::ScriptObjectOrigin;
 use hp2_abi::engine::generated::{UFunction, UObject};
 use std::alloc::Layout;
 use std::ffi::c_void;
-use std::mem::{align_of, size_of, MaybeUninit};
+use std::mem::{MaybeUninit, align_of, size_of};
 use std::ptr::NonNull;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -174,18 +174,27 @@ pub struct ClassOps {
     pub destroy: for<'a> unsafe fn(CoreAccess<'a>, *mut UObject) -> RuntimeResult<()>,
     /// Runs once after all explicit Destroy work and before identity/allocation release.
     pub finalize_members: for<'a> unsafe fn(CoreAccess<'a>, *mut UObject) -> RuntimeResult<()>,
-    pub serialize: for<'a, 'b> unsafe fn(CoreAccess<'a>, *mut UObject, &ObjectArchive<'b>) -> RuntimeResult<()>,
-    pub static_constructor: for<'a> unsafe fn(CoreAccess<'a>, *mut hp2_abi::engine::generated::UClass, *mut UObject) -> RuntimeResult<()>,
+    pub serialize:
+        for<'a, 'b> unsafe fn(CoreAccess<'a>, *mut UObject, &ObjectArchive<'b>) -> RuntimeResult<()>,
+    pub static_constructor: for<'a> unsafe fn(
+        CoreAccess<'a>,
+        *mut hp2_abi::engine::generated::UClass,
+        *mut UObject,
+    ) -> RuntimeResult<()>,
     pub post_load: for<'a> unsafe fn(CoreAccess<'a>, *mut UObject) -> RuntimeResult<()>,
     pub initialize_execution: for<'a> unsafe fn(CoreAccess<'a>, *mut UObject) -> RuntimeResult<()>,
     pub post_edit_change: for<'a> unsafe fn(CoreAccess<'a>, *mut UObject) -> RuntimeResult<()>,
-    pub visit_references: for<'a, 'b> unsafe fn(CoreAccess<'a>, *mut UObject, &ObjectArchive<'b>) -> RuntimeResult<()>,
+    pub visit_references:
+        for<'a, 'b> unsafe fn(CoreAccess<'a>, *mut UObject, &ObjectArchive<'b>) -> RuntimeResult<()>,
     pub is_pending_kill: for<'a> unsafe fn(CoreAccess<'a>, *mut UObject) -> RuntimeResult<bool>,
-    pub process_remote_function: for<'a> unsafe fn(
-        CoreAccess<'a>, *mut UObject, *mut UFunction, *mut c_void,
-    ) -> RuntimeResult<bool>,
+    pub process_remote_function:
+        for<'a> unsafe fn(CoreAccess<'a>, *mut UObject, *mut UFunction, *mut c_void) -> RuntimeResult<bool>,
     pub execute_event: for<'a> unsafe fn(
-        CoreAccess<'a>, *mut UObject, *mut UFunction, *mut c_void, *mut c_void,
+        CoreAccess<'a>,
+        *mut UObject,
+        *mut UFunction,
+        *mut c_void,
+        *mut c_void,
     ) -> RuntimeResult<()>,
 }
 
@@ -286,7 +295,9 @@ impl OwnedFunctionRecord {
 
     /// # Safety
     /// The pointer identifies a live, fully allocated canonical function record.
-    pub(crate) unsafe fn compiled(record: *const Self) -> RuntimeResult<Option<crate::script_binding::CachedScriptBinding>> {
+    pub(crate) unsafe fn compiled(
+        record: *const Self,
+    ) -> RuntimeResult<Option<crate::script_binding::CachedScriptBinding>> {
         if !unsafe { (*record).initialized } {
             return Err(RuntimeError::new("Function metadata is not initialized"));
         }
@@ -295,8 +306,13 @@ impl OwnedFunctionRecord {
 
     /// # Safety
     /// The complete canonical function allocation is live and initialized.
-    pub(crate) unsafe fn cache_compiled(record: *mut Self, binding: crate::script_binding::CachedScriptBinding) {
-        unsafe { (*record).compiled.set(Some(binding)); }
+    pub(crate) unsafe fn cache_compiled(
+        record: *mut Self,
+        binding: crate::script_binding::CachedScriptBinding,
+    ) {
+        unsafe {
+            (*record).compiled.set(Some(binding));
+        }
     }
 
     /// # Safety

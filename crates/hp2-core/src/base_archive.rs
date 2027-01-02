@@ -41,8 +41,7 @@ pub struct Hp2BaseArchiveIo {
 #[derive(Clone, Copy)]
 pub struct Hp2BaseArchiveServices {
     pub context: *mut c_void,
-    pub invoke:
-        Option<unsafe extern "C" fn(*mut c_void, Hp2BaseArchiveLeaf, *mut Hp2BaseArchiveIo) -> i32>,
+    pub invoke: Option<unsafe extern "C" fn(*mut c_void, Hp2BaseArchiveLeaf, *mut Hp2BaseArchiveIo) -> i32>,
 }
 
 /// The native archive leaf was missing or reported failure.
@@ -60,11 +59,7 @@ impl std::error::Error for BaseArchiveError {}
 impl Hp2BaseArchiveServices {
     fn call(self, leaf: Hp2BaseArchiveLeaf, io: &mut Hp2BaseArchiveIo) -> Result<(), BaseArchiveError> {
         let invoke = self.invoke.ok_or(BaseArchiveError)?;
-        if unsafe { invoke(self.context, leaf, io) } == 0 {
-            Ok(())
-        } else {
-            Err(BaseArchiveError)
-        }
+        if unsafe { invoke(self.context, leaf, io) } == 0 { Ok(()) } else { Err(BaseArchiveError) }
     }
 }
 
@@ -88,11 +83,7 @@ pub fn serialize_bits_with<E>(
     length: i32,
     mut invoke: impl FnMut(Hp2BaseArchiveLeaf, &mut Hp2BaseArchiveIo) -> Result<(), E>,
 ) -> Result<(), E> {
-    let mut io = Hp2BaseArchiveIo {
-        data,
-        length: length.wrapping_add(7) / 8,
-        value: 0,
-    };
+    let mut io = Hp2BaseArchiveIo { data, length: length.wrapping_add(7) / 8, value: 0 };
     invoke(Hp2BaseArchiveLeaf::Serialize, &mut io)?;
     invoke(Hp2BaseArchiveLeaf::Loading, &mut io)?;
     if io.value != 0 {
@@ -112,11 +103,7 @@ pub unsafe fn run(
     data: *mut c_void,
     length: i32,
 ) -> Result<i32, BaseArchiveError> {
-    let mut io = Hp2BaseArchiveIo {
-        data,
-        length,
-        value: 0,
-    };
+    let mut io = Hp2BaseArchiveIo { data, length, value: 0 };
     match op {
         Hp2BaseArchiveOp::SerializeBits => {
             serialize_bits_with(data, length, |leaf, io| services.call(leaf, io))?;
@@ -136,11 +123,7 @@ pub unsafe fn run(
             let mut wire = 0u16;
             if io.value == 0 {
                 services.call(Hp2BaseArchiveLeaf::ReadHostWchar, &mut io)?;
-                wire = if (0..=0xffff).contains(&io.value) {
-                    io.value as u16
-                } else {
-                    0xfffd
-                };
+                wire = if (0..=0xffff).contains(&io.value) { io.value as u16 } else { 0xfffd };
             }
             io.data = (&raw mut wire).cast();
             services.call(Hp2BaseArchiveLeaf::SerializeWire, &mut io)?;

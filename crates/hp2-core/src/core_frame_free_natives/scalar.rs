@@ -3,15 +3,17 @@
 //! Every handler is a thin typed wrapper over the pure kernels in `vm_scalar`; the operand
 //! order and result widths are those of the original `P_GET_*` sequence for the declaration.
 
-use super::{live_address, ARG0, ARG1, RETURN};
+use super::{ARG0, ARG1, RETURN, live_address};
 use crate::core_access::{CoreAccess, RuntimeResult};
-use crate::vm_scalar;
 use crate::script_call::{CallValue, NativeCall};
+use crate::vm_scalar;
 use hp2_abi::engine::generated::UObject;
 
 /// `Not_PreBool` and `XorXor`-style natives reading the `u32` boolean kernel: `OP` selects it.
 pub(super) unsafe fn boolean<const OP: u32, const COUNT: usize>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = u32::from(call.boolean(ARG0, 0)?);
     let b = if COUNT > 1 { u32::from(call.boolean(ARG1, 0)?) } else { 0 };
@@ -23,7 +25,9 @@ pub(super) unsafe fn boolean<const OP: u32, const COUNT: usize>(
 /// Bytecode reaches these opcodes through the lazy short-circuit path in `vm_owner`, which
 /// skips the right operand; a declared-function caller supplies both values eagerly.
 pub(super) unsafe fn short_circuit<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = call.boolean(ARG0, 0)?;
     let b = call.boolean(ARG1, 0)?;
@@ -32,7 +36,9 @@ pub(super) unsafe fn short_circuit<const OP: u32>(
 
 /// One through three integer operands and an integer result.
 pub(super) unsafe fn integer<const OP: u32, const COUNT: usize>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let mut values = [0_i32; 3];
     for (index, value) in values.iter_mut().enumerate().take(COUNT) {
@@ -43,7 +49,9 @@ pub(super) unsafe fn integer<const OP: u32, const COUNT: usize>(
 
 /// Binary integer comparison with a boolean result.
 pub(super) unsafe fn integer_compare<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = call.int(ARG0, 0)?;
     let b = call.int(ARG1, 0)?;
@@ -52,7 +60,9 @@ pub(super) unsafe fn integer_compare<const OP: u32>(
 
 /// One through three float operands and a float result.
 pub(super) unsafe fn float<const OP: u32, const COUNT: usize>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let mut values = [0.0_f32; 3];
     for (index, value) in values.iter_mut().enumerate().take(COUNT) {
@@ -63,7 +73,9 @@ pub(super) unsafe fn float<const OP: u32, const COUNT: usize>(
 
 /// Binary float comparison with a boolean result.
 pub(super) unsafe fn float_compare<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let a = call.float(ARG0, 0)?;
     let b = call.float(ARG1, 0)?;
@@ -80,7 +92,9 @@ pub(super) unsafe fn float_compare<const OP: u32>(
 
 /// Reads the live out value, applies `kernel` to a local copy and publishes `(value, result)`.
 unsafe fn assign<T: Copy>(
-    call: &mut NativeCall<'_>, kind: &'static str, size: usize,
+    call: &mut NativeCall<'_>,
+    kind: &'static str,
+    size: usize,
     kernel: impl FnOnce(*mut T, *mut T),
     publish: impl FnOnce(&mut NativeCall<'_>, T, T) -> RuntimeResult<()>,
 ) -> RuntimeResult<()> {
@@ -94,22 +108,30 @@ unsafe fn assign<T: Copy>(
 
 /// `Byte` compound assignment, pre/post increment and decrement.
 pub(super) unsafe fn byte_assign<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let rhs = if OP <= 136 { call.byte(ARG1, 0)? } else { 0 };
     unsafe {
-        assign::<u8>(call, "Core.ByteProperty", 1,
+        assign::<u8>(
+            call,
+            "Core.ByteProperty",
+            1,
             |target, result| vm_scalar::byte_assign(OP, target, rhs, result),
             |call, target, result| {
                 call.set_byte(ARG0, 0, target)?;
                 call.set_byte(RETURN, 0, result)
-            })
+            },
+        )
     }
 }
 
 /// `Int` compound assignment (float or integer right-hand side), pre/post increment/decrement.
 pub(super) unsafe fn integer_assign<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let (integer_rhs, float_rhs) = match OP {
         159 | 160 => (0, call.float(ARG1, 0)?),
@@ -117,26 +139,36 @@ pub(super) unsafe fn integer_assign<const OP: u32>(
         _ => (0, 0.0),
     };
     unsafe {
-        assign::<i32>(call, "Core.IntProperty", 4,
+        assign::<i32>(
+            call,
+            "Core.IntProperty",
+            4,
             |target, result| vm_scalar::integer_assign(OP, target, integer_rhs, float_rhs, result),
             |call, target, result| {
                 call.set_int(ARG0, 0, target)?;
                 call.set_int(RETURN, 0, result)
-            })
+            },
+        )
     }
 }
 
 /// `Float` compound assignment.
 pub(super) unsafe fn float_assign<const OP: u32>(
-    _access: CoreAccess<'_>, _object: *mut UObject, call: &mut NativeCall<'_>,
+    _access: CoreAccess<'_>,
+    _object: *mut UObject,
+    call: &mut NativeCall<'_>,
 ) -> RuntimeResult<()> {
     let rhs = call.float(ARG1, 0)?;
     unsafe {
-        assign::<f32>(call, "Core.FloatProperty", 4,
+        assign::<f32>(
+            call,
+            "Core.FloatProperty",
+            4,
             |target, result| vm_scalar::float_assign(OP, target, rhs, result),
             |call, target, result| {
                 call.set_float(ARG0, 0, target)?;
                 call.set_float(RETURN, 0, result)
-            })
+            },
+        )
     }
 }

@@ -4,7 +4,10 @@ use hp2_core::{
     canonical_vm_native::{CanonicalVmNative, VmNativeSpec},
     core_access::{RuntimeError, RuntimeResult},
     object_owner::CanonicalNativeBinding,
-    vm_owner::{EventBoundary, StepControl, VmCallOp, VmExecutor, VmFlowOp, VmHost, VmPropertyOp, VmStringOp, VmSystemOp},
+    vm_owner::{
+        EventBoundary, StepControl, VmCallOp, VmExecutor, VmFlowOp, VmHost, VmPropertyOp, VmStringOp,
+        VmSystemOp,
+    },
 };
 use std::{alloc::Layout, cell::Cell, ffi::c_void, ptr::NonNull};
 
@@ -25,41 +28,180 @@ struct ResultHost(Cell<Option<Seen>>);
 // must fail visibly, rather than silently simulating an engine operation.
 macro_rules! unused_host_leaves {
     () => {
-        fn object_at(&self, _: i32) -> RuntimeResult<*mut c_void> { panic!("unexpected object_at") }
-        fn native_binding(&self, _: *mut UFunction) -> RuntimeResult<CanonicalNativeBinding> { panic!("unexpected native_binding") }
-        fn external_native(&self, _: u32) -> RuntimeResult<Option<&'static VmNativeSpec>> { panic!("unexpected external_native") }
-        unsafe fn execute_external_native(&self, _: CanonicalVmNative, _: *mut c_void, _: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> { panic!("unexpected execute_external_native") }
-        fn name_text(&self, _: i32) -> RuntimeResult<Vec<u32>> { panic!("unexpected name_text") }
-        fn find_name(&self, _: &[u32]) -> RuntimeResult<i32> { panic!("unexpected find_name") }
-        fn none_name(&self) -> RuntimeResult<i32> { panic!("unexpected none_name") }
-        fn log(&self, _: i32, _: &[u32]) -> RuntimeResult<()> { panic!("unexpected log") }
-        fn config_get(&self, _: &[u32], _: &[u32]) -> RuntimeResult<Option<Vec<u32>>> { panic!("unexpected config_get") }
-        fn config_set(&self, _: &[u32], _: &[u32], _: &[u32]) -> RuntimeResult<()> { panic!("unexpected config_set") }
-        fn archive_object_reference(&self, _: *mut c_void) -> RuntimeResult<*mut c_void> { panic!("unexpected archive_object_reference") }
-        fn property_address(&self, _: *mut c_void, _: *mut c_void) -> RuntimeResult<*mut u8> { panic!("unexpected property_address") }
-        fn reference_argument(&self, _: &VmExecutor<'_, Self>, _: *mut FFrame, _: *mut c_void, _: usize) -> RuntimeResult<*mut c_void> { panic!("unexpected reference_argument") }
-        fn assign_string_constant(&self, _: &VmExecutor<'_, Self>, _: bool, _: *mut FFrame, _: *mut c_void) -> RuntimeResult<()> { panic!("unexpected assign_string_constant") }
-        fn allocate_locals(&self, _: Layout) -> RuntimeResult<NonNull<u8>> { panic!("unexpected allocate_locals") }
-        fn free_locals(&self, _: NonNull<u8>, _: Layout) { panic!("unexpected free_locals") }
-        fn construct_locals(&self, _: *mut UFunction, _: *mut u8) -> RuntimeResult<()> { panic!("unexpected construct_locals") }
-        fn destroy_locals(&self, _: *mut UFunction, _: *mut u8) -> RuntimeResult<()> { panic!("unexpected destroy_locals") }
-        fn string_argument(&self, _: &VmExecutor<'_, Self>, _: *mut FFrame, _: *mut TArrayRaw) -> RuntimeResult<()> { panic!("unexpected string_argument") }
-        fn release_string(&self, _: *mut TArrayRaw) -> RuntimeResult<()> { panic!("unexpected release_string") }
-        fn execute_property(&self, _: &VmExecutor<'_, Self>, _: VmPropertyOp, _: *mut c_void, _: *mut FFrame, _: *mut c_void) -> RuntimeResult<StepControl> { panic!("unexpected execute_property") }
-        fn execute_call(&self, _: &VmExecutor<'_, Self>, _: VmCallOp, _: *mut c_void, _: *mut FFrame, _: *mut c_void) -> RuntimeResult<StepControl> { panic!("unexpected execute_call") }
-        fn execute_system(&self, _: &VmExecutor<'_, Self>, _: VmSystemOp, _: u32, _: *mut c_void, _: *mut FFrame, _: *mut c_void) -> RuntimeResult<StepControl> { panic!("unexpected execute_system") }
-        fn execute_string(&self, _: &VmExecutor<'_, Self>, _: VmStringOp, _: u32, _: *mut c_void, _: *mut FFrame, _: *mut c_void) -> RuntimeResult<StepControl> { panic!("unexpected execute_string") }
-        fn execute_flow(&self, _: &VmExecutor<'_, Self>, _: VmFlowOp, _: *mut c_void, _: *mut FFrame, _: *mut c_void) -> RuntimeResult<StepControl> { panic!("unexpected execute_flow") }
-        fn event_boundary(&self, _: EventBoundary, _: *mut c_void, _: *mut UFunction, _: *mut FFrame) -> RuntimeResult<()> { panic!("unexpected event_boundary") }
-        fn check_runaway(&self, _: *mut c_void, _: *mut UFunction, _: *mut FFrame, _: u64) -> RuntimeResult<()> { panic!("unexpected check_runaway") }
+        fn object_at(&self, _: i32) -> RuntimeResult<*mut c_void> {
+            panic!("unexpected object_at")
+        }
+        fn native_binding(&self, _: *mut UFunction) -> RuntimeResult<CanonicalNativeBinding> {
+            panic!("unexpected native_binding")
+        }
+        fn external_native(&self, _: u32) -> RuntimeResult<Option<&'static VmNativeSpec>> {
+            panic!("unexpected external_native")
+        }
+        unsafe fn execute_external_native(
+            &self,
+            _: CanonicalVmNative,
+            _: *mut c_void,
+            _: *mut FFrame,
+            _: *mut c_void,
+        ) -> RuntimeResult<()> {
+            panic!("unexpected execute_external_native")
+        }
+        fn name_text(&self, _: i32) -> RuntimeResult<Vec<u32>> {
+            panic!("unexpected name_text")
+        }
+        fn find_name(&self, _: &[u32]) -> RuntimeResult<i32> {
+            panic!("unexpected find_name")
+        }
+        fn none_name(&self) -> RuntimeResult<i32> {
+            panic!("unexpected none_name")
+        }
+        fn log(&self, _: i32, _: &[u32]) -> RuntimeResult<()> {
+            panic!("unexpected log")
+        }
+        fn config_get(&self, _: &[u32], _: &[u32]) -> RuntimeResult<Option<Vec<u32>>> {
+            panic!("unexpected config_get")
+        }
+        fn config_set(&self, _: &[u32], _: &[u32], _: &[u32]) -> RuntimeResult<()> {
+            panic!("unexpected config_set")
+        }
+        fn archive_object_reference(&self, _: *mut c_void) -> RuntimeResult<*mut c_void> {
+            panic!("unexpected archive_object_reference")
+        }
+        fn property_address(&self, _: *mut c_void, _: *mut c_void) -> RuntimeResult<*mut u8> {
+            panic!("unexpected property_address")
+        }
+        fn reference_argument(
+            &self,
+            _: &VmExecutor<'_, Self>,
+            _: *mut FFrame,
+            _: *mut c_void,
+            _: usize,
+        ) -> RuntimeResult<*mut c_void> {
+            panic!("unexpected reference_argument")
+        }
+        fn assign_string_constant(
+            &self,
+            _: &VmExecutor<'_, Self>,
+            _: bool,
+            _: *mut FFrame,
+            _: *mut c_void,
+        ) -> RuntimeResult<()> {
+            panic!("unexpected assign_string_constant")
+        }
+        fn allocate_locals(&self, _: Layout) -> RuntimeResult<NonNull<u8>> {
+            panic!("unexpected allocate_locals")
+        }
+        fn free_locals(&self, _: NonNull<u8>, _: Layout) {
+            panic!("unexpected free_locals")
+        }
+        fn construct_locals(&self, _: *mut UFunction, _: *mut u8) -> RuntimeResult<()> {
+            panic!("unexpected construct_locals")
+        }
+        fn destroy_locals(&self, _: *mut UFunction, _: *mut u8) -> RuntimeResult<()> {
+            panic!("unexpected destroy_locals")
+        }
+        fn string_argument(
+            &self,
+            _: &VmExecutor<'_, Self>,
+            _: *mut FFrame,
+            _: *mut TArrayRaw,
+        ) -> RuntimeResult<()> {
+            panic!("unexpected string_argument")
+        }
+        fn release_string(&self, _: *mut TArrayRaw) -> RuntimeResult<()> {
+            panic!("unexpected release_string")
+        }
+        fn execute_property(
+            &self,
+            _: &VmExecutor<'_, Self>,
+            _: VmPropertyOp,
+            _: *mut c_void,
+            _: *mut FFrame,
+            _: *mut c_void,
+        ) -> RuntimeResult<StepControl> {
+            panic!("unexpected execute_property")
+        }
+        fn execute_call(
+            &self,
+            _: &VmExecutor<'_, Self>,
+            _: VmCallOp,
+            _: *mut c_void,
+            _: *mut FFrame,
+            _: *mut c_void,
+        ) -> RuntimeResult<StepControl> {
+            panic!("unexpected execute_call")
+        }
+        fn execute_system(
+            &self,
+            _: &VmExecutor<'_, Self>,
+            _: VmSystemOp,
+            _: u32,
+            _: *mut c_void,
+            _: *mut FFrame,
+            _: *mut c_void,
+        ) -> RuntimeResult<StepControl> {
+            panic!("unexpected execute_system")
+        }
+        fn execute_string(
+            &self,
+            _: &VmExecutor<'_, Self>,
+            _: VmStringOp,
+            _: u32,
+            _: *mut c_void,
+            _: *mut FFrame,
+            _: *mut c_void,
+        ) -> RuntimeResult<StepControl> {
+            panic!("unexpected execute_string")
+        }
+        fn execute_flow(
+            &self,
+            _: &VmExecutor<'_, Self>,
+            _: VmFlowOp,
+            _: *mut c_void,
+            _: *mut FFrame,
+            _: *mut c_void,
+        ) -> RuntimeResult<StepControl> {
+            panic!("unexpected execute_flow")
+        }
+        fn event_boundary(
+            &self,
+            _: EventBoundary,
+            _: *mut c_void,
+            _: *mut UFunction,
+            _: *mut FFrame,
+        ) -> RuntimeResult<()> {
+            panic!("unexpected event_boundary")
+        }
+        fn check_runaway(
+            &self,
+            _: *mut c_void,
+            _: *mut UFunction,
+            _: *mut FFrame,
+            _: u64,
+        ) -> RuntimeResult<()> {
+            panic!("unexpected check_runaway")
+        }
     };
 }
 
 impl VmHost for LegacyHost {
     unused_host_leaves!();
 
-    fn interpreted_call(&self, object: *mut c_void, function: *mut UFunction, frame: *mut FFrame, observed: *mut c_void, from_script: bool, execute: impl FnOnce() -> RuntimeResult<()>) -> RuntimeResult<()> {
-        assert!(self.0.replace(Some(Seen { object, function, frame, observed, body: None, from_script })).is_none(), "host must be entered exactly once");
+    fn interpreted_call(
+        &self,
+        object: *mut c_void,
+        function: *mut UFunction,
+        frame: *mut FFrame,
+        observed: *mut c_void,
+        from_script: bool,
+        execute: impl FnOnce() -> RuntimeResult<()>,
+    ) -> RuntimeResult<()> {
+        assert!(
+            self.0
+                .replace(Some(Seen { object, function, frame, observed, body: None, from_script }))
+                .is_none(),
+            "host must be entered exactly once"
+        );
         execute()
     }
 }
@@ -67,8 +209,22 @@ impl VmHost for LegacyHost {
 impl VmHost for ResultHost {
     unused_host_leaves!();
 
-    fn interpreted_call_with_result(&self, object: *mut c_void, function: *mut UFunction, frame: *mut FFrame, observed: *mut c_void, body: *mut c_void, from_script: bool, execute: impl FnOnce() -> RuntimeResult<()>) -> RuntimeResult<()> {
-        assert!(self.0.replace(Some(Seen { object, function, frame, observed, body: Some(body), from_script })).is_none(), "host must be entered exactly once");
+    fn interpreted_call_with_result(
+        &self,
+        object: *mut c_void,
+        function: *mut UFunction,
+        frame: *mut FFrame,
+        observed: *mut c_void,
+        body: *mut c_void,
+        from_script: bool,
+        execute: impl FnOnce() -> RuntimeResult<()>,
+    ) -> RuntimeResult<()> {
+        assert!(
+            self.0
+                .replace(Some(Seen { object, function, frame, observed, body: Some(body), from_script }))
+                .is_none(),
+            "host must be entered exactly once"
+        );
         execute()
     }
 }
@@ -100,20 +256,50 @@ fn exercise<H: VmHost>(host: &H, seen: &Cell<Option<Seen>>, result_aware: bool) 
                 };
                 let result = if locals_hook {
                     host.interpreted_call_with_locals_snapshot(
-                        object, function, frame, observed, body, from_script,
-                        script.as_mut_ptr(), script.len(), locals.as_mut_ptr(), locals.len(), 12, execute,
+                        object,
+                        function,
+                        frame,
+                        observed,
+                        body,
+                        from_script,
+                        script.as_mut_ptr(),
+                        script.len(),
+                        locals.as_mut_ptr(),
+                        locals.len(),
+                        12,
+                        execute,
                     )
                 } else {
                     host.interpreted_call_with_script_snapshot(
-                        object, function, frame, observed, body, from_script,
-                        script.as_mut_ptr(), script.len(), execute,
+                        object,
+                        function,
+                        frame,
+                        observed,
+                        body,
+                        from_script,
+                        script.as_mut_ptr(),
+                        script.len(),
+                        execute,
                     )
                 };
                 assert_eq!(count.get(), 1, "the forwarded closure must run exactly once");
-                assert_eq!(seen.get(), Some(Seen { object, function, frame, observed, body: result_aware.then_some(body), from_script }));
+                assert_eq!(
+                    seen.get(),
+                    Some(Seen {
+                        object,
+                        function,
+                        frame,
+                        observed,
+                        body: result_aware.then_some(body),
+                        from_script
+                    })
+                );
                 if fail {
                     let error = result.expect_err("closure failure must propagate");
-                    assert_eq!(error.diagnostic(), "snapshot closure failure".chars().map(u32::from).collect::<Vec<_>>());
+                    assert_eq!(
+                        error.diagnostic(),
+                        "snapshot closure failure".chars().map(u32::from).collect::<Vec<_>>()
+                    );
                     assert!(error.context().is_empty(), "default forwarding must not add context");
                 } else {
                     result.expect("closure success must propagate");
@@ -143,14 +329,27 @@ struct ScriptSnapshotHost(Cell<Option<ScriptSeen>>);
 impl VmHost for ScriptSnapshotHost {
     unused_host_leaves!();
     fn interpreted_call_with_script_snapshot(
-        &self, object: *mut c_void, function: *mut UFunction, frame: *mut FFrame,
-        observed: *mut c_void, body: *mut c_void, from_script: bool,
-        script: *mut u8, script_length: usize, execute: impl FnOnce() -> RuntimeResult<()>,
+        &self,
+        object: *mut c_void,
+        function: *mut UFunction,
+        frame: *mut FFrame,
+        observed: *mut c_void,
+        body: *mut c_void,
+        from_script: bool,
+        script: *mut u8,
+        script_length: usize,
+        execute: impl FnOnce() -> RuntimeResult<()>,
     ) -> RuntimeResult<()> {
-        assert!(self.0.replace(Some(ScriptSeen {
-            call: Seen { object, function, frame, observed, body: Some(body), from_script },
-            script, script_length,
-        })).is_none(), "old snapshot override must be entered exactly once");
+        assert!(
+            self.0
+                .replace(Some(ScriptSeen {
+                    call: Seen { object, function, frame, observed, body: Some(body), from_script },
+                    script,
+                    script_length,
+                }))
+                .is_none(),
+            "old snapshot override must be entered exactly once"
+        );
         execute()
     }
 }
@@ -177,20 +376,38 @@ fn locals_snapshot_default_forwards_existing_snapshot_override() {
             host.0.set(None);
             let calls = Cell::new(0);
             let result = host.interpreted_call_with_locals_snapshot(
-                object, function, frame, observed, body, from_script,
-                script.as_mut_ptr(), script.len(), locals.as_mut_ptr(), locals.len(), 12, || {
+                object,
+                function,
+                frame,
+                observed,
+                body,
+                from_script,
+                script.as_mut_ptr(),
+                script.len(),
+                locals.as_mut_ptr(),
+                locals.len(),
+                12,
+                || {
                     calls.set(calls.get() + 1);
                     if fail { Err(RuntimeError::new("locals forwarding closure failure")) } else { Ok(()) }
                 },
             );
             assert_eq!(calls.get(), 1, "closure runs exactly once");
-            assert_eq!(host.0.get(), Some(ScriptSeen {
-                call: Seen { object, function, frame, observed, body: Some(body), from_script },
-                script: script.as_mut_ptr(), script_length: script.len(),
-            }), "old override receives the original arguments and script snapshot");
+            assert_eq!(
+                host.0.get(),
+                Some(ScriptSeen {
+                    call: Seen { object, function, frame, observed, body: Some(body), from_script },
+                    script: script.as_mut_ptr(),
+                    script_length: script.len(),
+                }),
+                "old override receives the original arguments and script snapshot"
+            );
             if fail {
                 let error = result.expect_err("closure error must propagate unchanged");
-                assert_eq!(error.diagnostic(), "locals forwarding closure failure".chars().map(u32::from).collect::<Vec<_>>());
+                assert_eq!(
+                    error.diagnostic(),
+                    "locals forwarding closure failure".chars().map(u32::from).collect::<Vec<_>>()
+                );
                 assert!(error.context().is_empty(), "no context added by default forwarding");
             } else {
                 result.expect("closure success must propagate");

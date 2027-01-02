@@ -120,7 +120,9 @@ pub(crate) fn validate_signature(signature: &ScriptSignature) -> RuntimeResult<C
         if field.element_size == 0 || field.array_dim == 0 {
             return Err(RuntimeError::new("native call field has zero extent"));
         }
-        let end = field.element_size.checked_mul(field.array_dim)
+        let end = field
+            .element_size
+            .checked_mul(field.array_dim)
             .and_then(|size| field.offset.checked_add(size))
             .ok_or_else(|| RuntimeError::new("native call field extent overflows"))?;
         if end > signature.properties_size {
@@ -157,8 +159,9 @@ pub(crate) fn validate_signature(signature: &ScriptSignature) -> RuntimeResult<C
         return Err(RuntimeError::new("native call parameter count mismatch"));
     }
     match shape.return_field {
-        Some(field) if signature.return_value_offset != u16::MAX
-            && field.offset == usize::from(signature.return_value_offset) => {}
+        Some(field)
+            if signature.return_value_offset != u16::MAX
+                && field.offset == usize::from(signature.return_value_offset) => {}
         None if signature.return_value_offset == u16::MAX => {}
         _ => return Err(RuntimeError::new("native call return offset mismatch")),
     }
@@ -191,7 +194,9 @@ impl<'call> NativeCall<'call> {
         let shape = validate_signature(signature)?;
         // SAFETY: validation above establishes the signature; storage retains
         // the caller's explicit lifetime, type and reentry requirements.
-        unsafe { Self::from_validated(signature, shape, parameters, result, presence, out_destinations, true, 0) }
+        unsafe {
+            Self::from_validated(signature, shape, parameters, result, presence, out_destinations, true, 0)
+        }
     }
 
     /// Creates a call with a separate output-only result that has no prior value.
@@ -205,11 +210,25 @@ impl<'call> NativeCall<'call> {
     /// already-constructed value. Read or destroy the result only after
     /// [`NativeCall::return_is_initialized`] reports completion.
     pub unsafe fn new_output(
-        signature: &'call ScriptSignature, parameters: CallStorage, result: CallStorage,
-        presence: &'call [bool], out_destinations: &'call [OutDestination],
+        signature: &'call ScriptSignature,
+        parameters: CallStorage,
+        result: CallStorage,
+        presence: &'call [bool],
+        out_destinations: &'call [OutDestination],
     ) -> RuntimeResult<Self> {
         let shape = validate_signature(signature)?;
-        unsafe { Self::from_validated(signature, shape, parameters, Some(result), presence, out_destinations, false, 0) }
+        unsafe {
+            Self::from_validated(
+                signature,
+                shape,
+                parameters,
+                Some(result),
+                presence,
+                out_destinations,
+                false,
+                0,
+            )
+        }
     }
 
     /// `new` for a native that takes some arguments by caller reference (see
@@ -219,16 +238,33 @@ impl<'call> NativeCall<'call> {
     /// # Safety
     /// As `new`.
     pub unsafe fn new_with_references(
-        signature: &'call ScriptSignature, parameters: CallStorage, result: Option<CallStorage>,
-        presence: &'call [bool], out_destinations: &'call [OutDestination], references: u64,
+        signature: &'call ScriptSignature,
+        parameters: CallStorage,
+        result: Option<CallStorage>,
+        presence: &'call [bool],
+        out_destinations: &'call [OutDestination],
+        references: u64,
     ) -> RuntimeResult<Self> {
         let shape = validate_signature(signature)?;
         // SAFETY: as `new`.
-        unsafe { Self::from_validated(signature, shape, parameters, result, presence, out_destinations, true, references) }
+        unsafe {
+            Self::from_validated(
+                signature,
+                shape,
+                parameters,
+                result,
+                presence,
+                out_destinations,
+                true,
+                references,
+            )
+        }
     }
 
     /// Argument ordinals this call may write back through a caller lvalue besides declared outs.
-    pub fn reference_arguments(&self) -> u64 { self.references }
+    pub fn reference_arguments(&self) -> u64 {
+        self.references
+    }
 
     /// Reuses a cold-validated signature while checking this call's destinations.
     ///
@@ -237,9 +273,14 @@ impl<'call> NativeCall<'call> {
     /// With `result_initialized == false`, a separate result is output-only:
     /// getters reject it until a complete write. Raw writers must publish completion.
     pub(crate) unsafe fn from_validated(
-        signature: &'call ScriptSignature, shape: CallShape, parameters: CallStorage,
-        result: Option<CallStorage>, presence: &'call [bool],
-        out_destinations: &'call [OutDestination], result_initialized: bool, references: u64,
+        signature: &'call ScriptSignature,
+        shape: CallShape,
+        parameters: CallStorage,
+        result: Option<CallStorage>,
+        presence: &'call [bool],
+        out_destinations: &'call [OutDestination],
+        result_initialized: bool,
+        references: u64,
     ) -> RuntimeResult<Self> {
         let size = usize::from(signature.parms_size);
         if parameters.len < size || (size != 0 && parameters.address.is_null()) {
@@ -258,8 +299,21 @@ impl<'call> NativeCall<'call> {
             _ => {}
         }
         let call = Self {
-            references, iteration: None, outputs_live: Cell::new(false), caller: None, trace_scope_open: false, signature, parameters, result, locals: None, presence, defaults_resolved: Cell::new(0), out_destinations, shape,
-            result_initialized: Cell::new(result_initialized), result_sink: None,
+            references,
+            iteration: None,
+            outputs_live: Cell::new(false),
+            caller: None,
+            trace_scope_open: false,
+            signature,
+            parameters,
+            result,
+            locals: None,
+            presence,
+            defaults_resolved: Cell::new(0),
+            out_destinations,
+            shape,
+            result_initialized: Cell::new(result_initialized),
+            result_sink: None,
             _storage: PhantomData,
         };
         let mut previous = None;
@@ -269,7 +323,8 @@ impl<'call> NativeCall<'call> {
             }
             let field = call.argument_field(destination.argument)?;
             let by_reference = destination.argument < 64 && references & (1 << destination.argument) != 0;
-            if (field.property_flags & CPF_OUT_PARM == 0 && !by_reference) || !presence[destination.argument] {
+            if (field.property_flags & CPF_OUT_PARM == 0 && !by_reference) || !presence[destination.argument]
+            {
                 return Err(RuntimeError::new("native call destination is not a present out argument"));
             }
             let size = field.element_size * field.array_dim;
@@ -277,7 +332,8 @@ impl<'call> NativeCall<'call> {
                 return Err(RuntimeError::new("native call out storage is too small or null"));
             }
             if (field.kind == "Core.BoolProperty") != (destination.bit_mask != 0)
-                || (destination.bit_mask != 0 && !destination.bit_mask.is_power_of_two()) {
+                || (destination.bit_mask != 0 && !destination.bit_mask.is_power_of_two())
+            {
                 return Err(RuntimeError::new("native call out destination mask mismatch"));
             }
             previous = Some(destination.argument);
@@ -292,24 +348,33 @@ impl<'call> NativeCall<'call> {
     /// values and stays rooted until parameter copyback and local destruction.
     /// The owner transfers the prefix's value ownership, not a second owned copy.
     pub(crate) unsafe fn for_local_storage<'stage>(
-        &'stage self, storage: CallStorage, result_sink: &'stage Cell<bool>,
+        &'stage self,
+        storage: CallStorage,
+        result_sink: &'stage Cell<bool>,
     ) -> RuntimeResult<NativeCall<'stage>> {
-        if storage.len != self.signature.properties_size || storage.address.is_null()
+        if storage.len != self.signature.properties_size
+            || storage.address.is_null()
             || (self.signature.properties_align != 0
                 && !(storage.address as usize).is_multiple_of(self.signature.properties_align))
         {
             return Err(RuntimeError::new("native call compiled local storage mismatch"));
         }
         Ok(NativeCall {
-            references: self.references, iteration: self.iteration, outputs_live: Cell::new(self.outputs_live.get()),
+            references: self.references,
+            iteration: self.iteration,
+            outputs_live: Cell::new(self.outputs_live.get()),
             caller: self.caller,
             trace_scope_open: self.trace_scope_open,
             signature: self.signature,
             parameters: CallStorage { address: storage.address, len: usize::from(self.signature.parms_size) },
-            result: self.result, locals: Some(storage), presence: self.presence,
+            result: self.result,
+            locals: Some(storage),
+            presence: self.presence,
             defaults_resolved: Cell::new(self.defaults_resolved.get()),
-            out_destinations: self.out_destinations, shape: self.shape,
-            result_initialized: Cell::new(self.return_is_initialized()), result_sink: Some(result_sink),
+            out_destinations: self.out_destinations,
+            shape: self.shape,
+            result_initialized: Cell::new(self.return_is_initialized()),
+            result_sink: Some(result_sink),
             _storage: PhantomData,
         })
     }
@@ -317,14 +382,26 @@ impl<'call> NativeCall<'call> {
     /// Runs a call through a view whose publication sink is owned outside the view.
     /// The sidecar outlives the synchronous callback, including reentrant GC.
     pub(crate) fn with_result_sink<R>(
-        &mut self, sink: &Cell<bool>, body: impl FnOnce(&mut NativeCall<'_>) -> R,
+        &mut self,
+        sink: &Cell<bool>,
+        body: impl FnOnce(&mut NativeCall<'_>) -> R,
     ) -> R {
         let mut staged = NativeCall {
-            references: self.references, iteration: self.iteration, outputs_live: Cell::new(self.outputs_live.get()),
-            caller: self.caller, trace_scope_open: self.trace_scope_open, signature: self.signature,
-            parameters: self.parameters, result: self.result, locals: self.locals, presence: self.presence,
-            defaults_resolved: Cell::new(self.defaults_resolved.get()), out_destinations: self.out_destinations,
-            shape: self.shape, result_initialized: Cell::new(self.return_is_initialized()), result_sink: Some(sink),
+            references: self.references,
+            iteration: self.iteration,
+            outputs_live: Cell::new(self.outputs_live.get()),
+            caller: self.caller,
+            trace_scope_open: self.trace_scope_open,
+            signature: self.signature,
+            parameters: self.parameters,
+            result: self.result,
+            locals: self.locals,
+            presence: self.presence,
+            defaults_resolved: Cell::new(self.defaults_resolved.get()),
+            out_destinations: self.out_destinations,
+            shape: self.shape,
+            result_initialized: Cell::new(self.return_is_initialized()),
+            result_sink: Some(sink),
             _storage: PhantomData,
         };
         let outcome = body(&mut staged);
@@ -334,11 +411,12 @@ impl<'call> NativeCall<'call> {
         self.defaults_resolved.set(staged.defaults_resolved.get());
         if sink.get() || staged.result_initialized.get() {
             // SAFETY: the callback or another owner published the complete result.
-            unsafe { self.mark_return_initialized(); }
+            unsafe {
+                self.mark_return_initialized();
+            }
         }
         outcome
     }
-
 
     /// Whether the effective return already owns an initialized property value.
     ///
@@ -355,17 +433,27 @@ impl<'call> NativeCall<'call> {
     /// owns valid canonical values, not a partial or independently destroyed copy.
     pub unsafe fn mark_return_initialized(&self) {
         self.result_initialized.set(true);
-        if let Some(sink) = self.result_sink { sink.set(true); }
+        if let Some(sink) = self.result_sink {
+            sink.set(true);
+        }
     }
 
     fn note_write(&self, value: CallValue, array_dim: usize) {
         if value == CallValue::Return && array_dim == 1 {
             self.result_initialized.set(true);
-            if let Some(sink) = self.result_sink { sink.set(true); }
+            if let Some(sink) = self.result_sink {
+                sink.set(true);
+            }
         }
     }
 
-    fn read_scalar(&self, value: CallValue, element: usize, kinds: &[&str], size: usize) -> RuntimeResult<ValueAddress<'call>> {
+    fn read_scalar(
+        &self,
+        value: CallValue,
+        element: usize,
+        kinds: &[&str],
+        size: usize,
+    ) -> RuntimeResult<ValueAddress<'call>> {
         if value == CallValue::Return && self.result.is_some() && !self.result_initialized.get() {
             return Err(RuntimeError::new("native call return is not initialized"));
         }
@@ -373,50 +461,76 @@ impl<'call> NativeCall<'call> {
     }
 
     /// Returns the borrowed validated signature, including local descriptors.
-    pub fn signature(&self) -> &'call ScriptSignature { self.signature }
+    pub fn signature(&self) -> &'call ScriptSignature {
+        self.signature
+    }
 
     /// Returns the parameter region for the call owner and its GC visitor.
-    pub fn parameter_storage(&self) -> CallStorage { self.parameters }
+    pub fn parameter_storage(&self) -> CallStorage {
+        self.parameters
+    }
 
     /// Returns the separate result region, if one was supplied.
-    pub fn result_storage(&self) -> Option<CallStorage> { self.result }
+    pub fn result_storage(&self) -> Option<CallStorage> {
+        self.result
+    }
 
     /// Returns explicit copyback targets in caller argument order.
-    pub fn out_destinations(&self) -> &'call [OutDestination] { self.out_destinations }
+    pub fn out_destinations(&self) -> &'call [OutDestination] {
+        self.out_destinations
+    }
 
     /// Returns the caller's argument-presence flags in descriptor order.
-    pub fn presence(&self) -> &'call [bool] { self.presence }
+    pub fn presence(&self) -> &'call [bool] {
+        self.presence
+    }
 
     /// Reports whether an argument was supplied, independently of its value.
     pub fn is_present(&self, argument: usize) -> RuntimeResult<bool> {
-        self.presence.get(argument).copied()
+        self.presence
+            .get(argument)
+            .copied()
             .ok_or_else(|| RuntimeError::new("native call argument index out of range"))
     }
 
     /// The calling script function, if the owner or compiled caller recorded one.
-    pub fn caller(&self) -> Option<NativeCaller> { self.caller }
+    pub fn caller(&self) -> Option<NativeCaller> {
+        self.caller
+    }
 
     /// Installs the interpreted foreach loop host. The call owner does this; a compiled caller has none.
-    pub fn set_iteration(&mut self, host: IterationHost<'call>) { self.iteration = Some(host); }
+    pub fn set_iteration(&mut self, host: IterationHost<'call>) {
+        self.iteration = Some(host);
+    }
 
     /// The foreach host, if the caller is an interpreted `foreach`. `Copy`, so a handler's step
     /// closure may keep borrowing `call` mutably. Taking it marks the call `outputs_live`: the
     /// handler writes the caller's out lvalues at every step, so the owner skips slot copyback.
     pub fn iteration_host(&self) -> Option<IterationHost<'call>> {
-        if self.iteration.is_some() { self.outputs_live.set(true); }
+        if self.iteration.is_some() {
+            self.outputs_live.set(true);
+        }
         self.iteration
     }
 
     /// Whether the handler publishes out values live (iterators), making owner copyback wrong.
-    pub fn outputs_live(&self) -> bool { self.outputs_live.get() }
+    pub fn outputs_live(&self) -> bool {
+        self.outputs_live.get()
+    }
 
     /// Records the compiled caller's identity before `execute_script_function`.
-    pub fn set_caller(&mut self, caller: NativeCaller) { self.caller = Some(caller); }
+    pub fn set_caller(&mut self, caller: NativeCaller) {
+        self.caller = Some(caller);
+    }
 
     /// Whether the call owner already opened this native's RNG trace scope before the arguments.
-    pub fn trace_scope_open(&self) -> bool { self.trace_scope_open }
+    pub fn trace_scope_open(&self) -> bool {
+        self.trace_scope_open
+    }
     /// Marks the RNG trace scope as opened (and held) by the call owner.
-    pub fn set_trace_scope_open(&mut self) { self.trace_scope_open = true; }
+    pub fn set_trace_scope_open(&mut self) {
+        self.trace_scope_open = true;
+    }
 
     /// Address of an argument's parameter slot, for a native's omitted-optional default hook.
     pub(crate) fn argument_slot(&self, argument: usize) -> RuntimeResult<*mut u8> {
@@ -430,7 +544,9 @@ impl<'call> NativeCall<'call> {
     }
 
     pub(crate) fn mark_default_resolved(&self, argument: usize) -> RuntimeResult<()> {
-        if argument >= 64 { return Err(RuntimeError::new("native call argument has no default-resolution flag")); }
+        if argument >= 64 {
+            return Err(RuntimeError::new("native call argument has no default-resolution flag"));
+        }
         self.defaults_resolved.set(self.defaults_resolved.get() | 1 << argument);
         Ok(())
     }
@@ -442,9 +558,14 @@ impl<'call> NativeCall<'call> {
         if self.shape.contiguous_arguments {
             return Ok(&self.signature.fields[argument]);
         }
-        self.signature.fields.iter().filter(|field| {
-            field.property_flags & CPF_PARM != 0 && field.property_flags & CPF_RETURN_PARM == 0
-        }).nth(argument).ok_or_else(|| RuntimeError::new("native call argument index out of range"))
+        self.signature
+            .fields
+            .iter()
+            .filter(|field| {
+                field.property_flags & CPF_PARM != 0 && field.property_flags & CPF_RETURN_PARM == 0
+            })
+            .nth(argument)
+            .ok_or_else(|| RuntimeError::new("native call argument index out of range"))
     }
 
     /// Returns an element's checked raw address and its reflected descriptor.
@@ -456,9 +577,13 @@ impl<'call> NativeCall<'call> {
     pub fn value_address(&self, value: CallValue, element: usize) -> RuntimeResult<ValueAddress<'call>> {
         let field = match value {
             CallValue::Argument(index) => self.argument_field(index)?,
-            CallValue::Return => self.shape.return_field
-                .ok_or_else(|| RuntimeError::new("native call has no return value"))?,
-            CallValue::Local(index) => self.signature.fields.get(index)
+            CallValue::Return => {
+                self.shape.return_field.ok_or_else(|| RuntimeError::new("native call has no return value"))?
+            }
+            CallValue::Local(index) => self
+                .signature
+                .fields
+                .get(index)
                 .filter(|field| field.property_flags & CPF_PARM == 0)
                 .ok_or_else(|| RuntimeError::new("native call local field index out of range"))?,
         };
@@ -467,8 +592,11 @@ impl<'call> NativeCall<'call> {
         }
         let (storage, base_offset) = match (value, self.result) {
             (CallValue::Return, Some(result)) => (result, 0),
-            (CallValue::Local(_), _) => (self.locals
-                .ok_or_else(|| RuntimeError::new("native call has no initialized local storage"))?, field.offset),
+            (CallValue::Local(_), _) => (
+                self.locals
+                    .ok_or_else(|| RuntimeError::new("native call has no initialized local storage"))?,
+                field.offset,
+            ),
             _ => (self.parameters, field.offset),
         };
         let offset = base_offset + element * field.element_size;
@@ -478,7 +606,13 @@ impl<'call> NativeCall<'call> {
         Ok(ValueAddress { field, address, extent: field.element_size })
     }
 
-    fn scalar(&self, value: CallValue, element: usize, kinds: &[&str], size: usize) -> RuntimeResult<ValueAddress<'call>> {
+    fn scalar(
+        &self,
+        value: CallValue,
+        element: usize,
+        kinds: &[&str],
+        size: usize,
+    ) -> RuntimeResult<ValueAddress<'call>> {
         let slot = self.value_address(value, element)?;
         if !kinds.contains(&slot.field.kind) || slot.extent != size {
             return Err(RuntimeError::new("native call value kind or width mismatch"));
@@ -496,7 +630,9 @@ impl<'call> NativeCall<'call> {
     pub fn set_byte(&mut self, value: CallValue, element: usize, data: u8) -> RuntimeResult<()> {
         let slot = self.scalar(value, element, &["Core.ByteProperty"], 1)?;
         // SAFETY: the checked slot is writable by the constructor contract.
-        unsafe { slot.address.write(data) }; self.note_write(value, slot.field.array_dim); Ok(())
+        unsafe { slot.address.write(data) };
+        self.note_write(value, slot.field.array_dim);
+        Ok(())
     }
     /// Reads a signed integer parameter or return element.
     pub fn int(&self, value: CallValue, element: usize) -> RuntimeResult<i32> {
@@ -508,7 +644,9 @@ impl<'call> NativeCall<'call> {
     pub fn set_int(&mut self, value: CallValue, element: usize, data: i32) -> RuntimeResult<()> {
         let slot = self.scalar(value, element, &["Core.IntProperty"], 4)?;
         // SAFETY: the checked writable slot may be packed.
-        unsafe { slot.address.cast::<i32>().write_unaligned(data) }; self.note_write(value, slot.field.array_dim); Ok(())
+        unsafe { slot.address.cast::<i32>().write_unaligned(data) };
+        self.note_write(value, slot.field.array_dim);
+        Ok(())
     }
     /// Reads a floating-point element without changing its bits.
     pub fn float(&self, value: CallValue, element: usize) -> RuntimeResult<f32> {
@@ -520,7 +658,9 @@ impl<'call> NativeCall<'call> {
     pub fn set_float(&mut self, value: CallValue, element: usize, data: f32) -> RuntimeResult<()> {
         let slot = self.scalar(value, element, &["Core.FloatProperty"], 4)?;
         // SAFETY: the checked writable slot may be packed.
-        unsafe { slot.address.cast::<f32>().write_unaligned(data) }; self.note_write(value, slot.field.array_dim); Ok(())
+        unsafe { slot.address.cast::<f32>().write_unaligned(data) };
+        self.note_write(value, slot.field.array_dim);
+        Ok(())
     }
     /// Reads the canonical four-byte name representation.
     pub fn name(&self, value: CallValue, element: usize) -> RuntimeResult<[u8; 4]> {
@@ -535,11 +675,18 @@ impl<'call> NativeCall<'call> {
     pub unsafe fn set_name(&mut self, value: CallValue, element: usize, data: [u8; 4]) -> RuntimeResult<()> {
         let slot = self.scalar(value, element, &["Core.NameProperty"], 4)?;
         // SAFETY: the checked writable slot holds a name value.
-        unsafe { slot.address.cast::<[u8; 4]>().write_unaligned(data) }; self.note_write(value, slot.field.array_dim); Ok(())
+        unsafe { slot.address.cast::<[u8; 4]>().write_unaligned(data) };
+        self.note_write(value, slot.field.array_dim);
+        Ok(())
     }
     /// Reads an object or class pointer from a potentially packed slot.
     pub fn object(&self, value: CallValue, element: usize) -> RuntimeResult<*mut UObject> {
-        let slot = self.read_scalar(value, element, &["Core.ObjectProperty", "Core.ClassProperty"], size_of::<*mut UObject>())?;
+        let slot = self.read_scalar(
+            value,
+            element,
+            &["Core.ObjectProperty", "Core.ClassProperty"],
+            size_of::<*mut UObject>(),
+        )?;
         // SAFETY: the checked initialized slot contains an object pointer.
         Ok(unsafe { slot.address.cast::<*mut UObject>().read_unaligned() })
     }
@@ -548,18 +695,36 @@ impl<'call> NativeCall<'call> {
     /// # Safety
     /// A non-null pointer must identify a live, property-compatible object in
     /// the owning Core, and its lifetime and GC reachability must be maintained.
-    pub unsafe fn set_object(&mut self, value: CallValue, element: usize, data: *mut UObject) -> RuntimeResult<()> {
-        let slot = self.scalar(value, element, &["Core.ObjectProperty", "Core.ClassProperty"], size_of::<*mut UObject>())?;
+    pub unsafe fn set_object(
+        &mut self,
+        value: CallValue,
+        element: usize,
+        data: *mut UObject,
+    ) -> RuntimeResult<()> {
+        let slot = self.scalar(
+            value,
+            element,
+            &["Core.ObjectProperty", "Core.ClassProperty"],
+            size_of::<*mut UObject>(),
+        )?;
         // SAFETY: the checked writable slot holds an object pointer.
-        unsafe { slot.address.cast::<*mut UObject>().write_unaligned(data) }; self.note_write(value, slot.field.array_dim); Ok(())
+        unsafe { slot.address.cast::<*mut UObject>().write_unaligned(data) };
+        self.note_write(value, slot.field.array_dim);
+        Ok(())
     }
     /// Reads the reflected bit from a packed boolean word.
     pub fn boolean(&self, value: CallValue, element: usize) -> RuntimeResult<bool> {
         let slot = self.read_scalar(value, element, &["Core.BoolProperty"], 4)?;
-        if slot.field.bit_mask == 0 { return Err(RuntimeError::new("native call bool has no mask")); }
+        if slot.field.bit_mask == 0 {
+            return Err(RuntimeError::new("native call bool has no mask"));
+        }
         // SAFETY: the checked initialized slot holds a packed boolean word.
         let word = unsafe { slot.address.cast::<u32>().read_unaligned() };
-        Ok(if value == CallValue::Return && self.result.is_some() { word != 0 } else { word & slot.field.bit_mask != 0 })
+        Ok(if value == CallValue::Return && self.result.is_some() {
+            word != 0
+        } else {
+            word & slot.field.bit_mask != 0
+        })
     }
     /// Changes only the reflected bit of a packed boolean word.
     pub fn set_boolean(&mut self, value: CallValue, element: usize, data: bool) -> RuntimeResult<()> {
@@ -567,12 +732,16 @@ impl<'call> NativeCall<'call> {
         // ProcessInternal's separate UBOOL result is a whole 0/1 word, not the
         // reflected property's bit in a packed local/parameter word.
         if value == CallValue::Return && self.result.is_some() {
-            unsafe { slot.address.cast::<u32>().write_unaligned(u32::from(data)); }
+            unsafe {
+                slot.address.cast::<u32>().write_unaligned(u32::from(data));
+            }
             self.note_write(value, slot.field.array_dim);
             return Ok(());
         }
         let mask = slot.field.bit_mask;
-        if mask == 0 { return Err(RuntimeError::new("native call bool has no mask")); }
+        if mask == 0 {
+            return Err(RuntimeError::new("native call bool has no mask"));
+        }
         // SAFETY: this is an initialized packed local/parameter word.
         unsafe {
             let address = slot.address.cast::<u32>();
@@ -585,8 +754,13 @@ impl<'call> NativeCall<'call> {
 
     /// Reads the canonical three-float Vector, preserving component bits.
     pub fn vector(&self, value: CallValue, element: usize) -> RuntimeResult<hp2_abi::FVector> {
-        let slot = self.read_scalar(value, element, &["Core.StructProperty"], size_of::<hp2_abi::FVector>())?;
-        if !slot.field.type_identity.is_some_and(|identity| identity.eq_ignore_ascii_case("Core.Object.Vector")) {
+        let slot =
+            self.read_scalar(value, element, &["Core.StructProperty"], size_of::<hp2_abi::FVector>())?;
+        if !slot
+            .field
+            .type_identity
+            .is_some_and(|identity| identity.eq_ignore_ascii_case("Core.Object.Vector"))
+        {
             return Err(RuntimeError::new("native call value is not a Vector"));
         }
         // SAFETY: this initialized, checked struct contains exactly three floats.
@@ -594,23 +768,41 @@ impl<'call> NativeCall<'call> {
     }
 
     /// Writes a complete Vector, publishing a separate output-only result.
-    pub fn set_vector(&mut self, value: CallValue, element: usize, data: hp2_abi::FVector) -> RuntimeResult<()> {
+    pub fn set_vector(
+        &mut self,
+        value: CallValue,
+        element: usize,
+        data: hp2_abi::FVector,
+    ) -> RuntimeResult<()> {
         let slot = self.scalar(value, element, &["Core.StructProperty"], size_of::<hp2_abi::FVector>())?;
-        if !slot.field.type_identity.is_some_and(|identity| identity.eq_ignore_ascii_case("Core.Object.Vector")) {
+        if !slot
+            .field
+            .type_identity
+            .is_some_and(|identity| identity.eq_ignore_ascii_case("Core.Object.Vector"))
+        {
             return Err(RuntimeError::new("native call value is not a Vector"));
         }
         // SAFETY: Vector has no managed fields; its complete packed value is writable.
-        unsafe { slot.address.cast::<hp2_abi::FVector>().write_unaligned(data); }
+        unsafe {
+            slot.address.cast::<hp2_abi::FVector>().write_unaligned(data);
+        }
         self.note_write(value, slot.field.array_dim);
         Ok(())
     }
 
     /// Reads a string parameter or initialized return as a UTF-32 snapshot up to its first NUL.
     pub fn string(&self, value: CallValue, element: usize) -> RuntimeResult<Vec<u32>> {
-        let slot = self.read_scalar(value, element, &["Core.StrProperty"], size_of::<hp2_abi::engine::generated::TArrayRaw>())?;
+        let slot = self.read_scalar(
+            value,
+            element,
+            &["Core.StrProperty"],
+            size_of::<hp2_abi::engine::generated::TArrayRaw>(),
+        )?;
         // SAFETY: the checked initialized slot holds a canonical FString header.
         let header = unsafe { slot.address.cast::<hp2_abi::engine::generated::TArrayRaw>().read_unaligned() };
-        if header.num <= 0 || header.data.is_null() { return Ok(Vec::new()); }
+        if header.num <= 0 || header.data.is_null() {
+            return Ok(Vec::new());
+        }
         // SAFETY: a non-empty canonical FString owns `num` four-byte TCHAR units.
         let units = unsafe { std::slice::from_raw_parts(header.data.cast::<u32>(), header.num as usize) };
         Ok(units.iter().copied().take_while(|&unit| unit != 0).collect())
@@ -619,10 +811,19 @@ impl<'call> NativeCall<'call> {
     ///
     /// A separate output-only result is constructed immediately before assignment.
     pub fn set_string(&mut self, value: CallValue, element: usize, text: &[u32]) -> RuntimeResult<()> {
-        let slot = self.scalar(value, element, &["Core.StrProperty"], size_of::<hp2_abi::engine::generated::TArrayRaw>())?;
+        let slot = self.scalar(
+            value,
+            element,
+            &["Core.StrProperty"],
+            size_of::<hp2_abi::engine::generated::TArrayRaw>(),
+        )?;
         if value == CallValue::Return && !self.return_is_initialized() {
             // SAFETY: output-only return storage is writable and owns no prior value.
-            unsafe { slot.address.cast::<hp2_abi::engine::generated::TArrayRaw>().write_unaligned(std::mem::zeroed()); }
+            unsafe {
+                slot.address
+                    .cast::<hp2_abi::engine::generated::TArrayRaw>()
+                    .write_unaligned(std::mem::zeroed());
+            }
         }
         crate::core_vm::write_string(slot.address.cast(), text)?;
         self.note_write(value, slot.field.array_dim);
@@ -632,13 +833,24 @@ impl<'call> NativeCall<'call> {
     /// the element count, so a constant `""` stays zero-element), as the interpreter's string
     /// assignment does.
     pub fn set_string_image(&mut self, value: CallValue, element: usize, image: &[u32]) -> RuntimeResult<()> {
-        let slot = self.scalar(value, element, &["Core.StrProperty"], size_of::<hp2_abi::engine::generated::TArrayRaw>())?;
+        let slot = self.scalar(
+            value,
+            element,
+            &["Core.StrProperty"],
+            size_of::<hp2_abi::engine::generated::TArrayRaw>(),
+        )?;
         if value == CallValue::Return && !self.return_is_initialized() {
             // SAFETY: output-only return storage is writable and owns no prior value.
-            unsafe { slot.address.cast::<hp2_abi::engine::generated::TArrayRaw>().write_unaligned(std::mem::zeroed()); }
+            unsafe {
+                slot.address
+                    .cast::<hp2_abi::engine::generated::TArrayRaw>()
+                    .write_unaligned(std::mem::zeroed());
+            }
         }
         // SAFETY: the checked slot is a constructed FString; the image is a separate snapshot.
-        unsafe { crate::script_aot::wr_str(slot.address, image)?; }
+        unsafe {
+            crate::script_aot::wr_str(slot.address, image)?;
+        }
         self.note_write(value, slot.field.array_dim);
         Ok(())
     }

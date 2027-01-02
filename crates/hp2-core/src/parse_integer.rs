@@ -41,11 +41,17 @@ pub unsafe fn parse_int_with<E>(
     length: impl FnOnce(*const Tchar) -> Result<usize, E>,
     number: impl FnOnce(*const Tchar) -> Result<i32, E>,
 ) -> Result<bool, E> {
-    if stream.is_null() || matched.is_null() || value.is_null() { return Ok(false); }
+    if stream.is_null() || matched.is_null() || value.is_null() {
+        return Ok(false);
+    }
     let found = unsafe { search::strfind(stream, matched) };
-    if found.is_null() { return Ok(false); }
+    if found.is_null() {
+        return Ok(false);
+    }
     let parsed = number(unsafe { found.add(length(matched)?) })?;
-    unsafe { *value = parsed; }
+    unsafe {
+        *value = parsed;
+    }
     Ok(true)
 }
 
@@ -73,23 +79,26 @@ pub unsafe fn parse_integer(
     }
 
     if kind == IntegerParseKind::Int {
-        return unsafe { parse_int_with(
-            stream, matched, value.cast(),
-            |text| ansi::strlen(ansi_services, text).map(|size| size as usize),
-            |text| {
-                let mut parsed = 0;
-                if (services.atoi)(text.cast(), &mut parsed) != 0 { Err(Threw) } else { Ok(parsed) }
-            },
-        ) };
+        return unsafe {
+            parse_int_with(
+                stream,
+                matched,
+                value.cast(),
+                |text| ansi::strlen(ansi_services, text).map(|size| size as usize),
+                |text| {
+                    let mut parsed = 0;
+                    if (services.atoi)(text.cast(), &mut parsed) != 0 { Err(Threw) } else { Ok(parsed) }
+                },
+            )
+        };
     }
 
     if matches!(kind, IntegerParseKind::Qword | IntegerParseKind::Sqword) {
         let mut text = [0 as Tchar; 4096];
         // SAFETY: `text` is a positive-sized writable buffer and the inputs
         // satisfy the string parser's contract.
-        if !unsafe {
-            crate::text_parse::parse_string(stream, matched, text.as_mut_ptr(), text.len() as i32)
-        } {
+        if !unsafe { crate::text_parse::parse_string(stream, matched, text.as_mut_ptr(), text.len() as i32) }
+        {
             return Ok(false);
         }
         let mut cursor = text.as_ptr();
@@ -158,14 +167,12 @@ pub unsafe fn parse_integer(
         IntegerParseKind::Word => {
             // SAFETY: caller provides storage for the selected output type.
             unsafe { *value.cast::<u16>() = parsed as u16 };
-            parsed as u16 != 0
-                || unsafe { (*number >= b'0' as Tchar) && (*number <= b'9' as Tchar) }
+            parsed as u16 != 0 || unsafe { (*number >= b'0' as Tchar) && (*number <= b'9' as Tchar) }
         }
         IntegerParseKind::Sword => {
             // SAFETY: caller provides storage for the selected output type.
             unsafe { *value.cast::<i16>() = parsed as i16 };
-            parsed as i16 != 0
-                || unsafe { (*number >= b'0' as Tchar) && (*number <= b'9' as Tchar) }
+            parsed as i16 != 0 || unsafe { (*number >= b'0' as Tchar) && (*number <= b'9' as Tchar) }
         }
         IntegerParseKind::Int | IntegerParseKind::Qword | IntegerParseKind::Sqword => unreachable!(),
         IntegerParseKind::Dword => unreachable!(),
@@ -202,16 +209,10 @@ mod tests {
         }
         let mut parsed = 0i32;
         while unsafe { *cursor >= b'0' as Tchar && *cursor <= b'9' as Tchar } {
-            parsed = parsed
-                .wrapping_mul(10)
-                .wrapping_add(unsafe { *cursor - b'0' as Tchar } as i32);
+            parsed = parsed.wrapping_mul(10).wrapping_add(unsafe { *cursor - b'0' as Tchar } as i32);
             cursor = unsafe { cursor.add(1) };
         }
-        if negative {
-            parsed.wrapping_neg()
-        } else {
-            parsed
-        }
+        if negative { parsed.wrapping_neg() } else { parsed }
     }
 
     unsafe extern "C" fn atoi(value: *const c_void, out: *mut i32) -> i32 {
@@ -233,11 +234,8 @@ mod tests {
     fn parse<T>(stream: &str, matched: &str, kind: IntegerParseKind, value: &mut T) -> bool {
         let stream = wide(stream);
         let matched = wide(matched);
-        let ansi_services = Hp2AnsiServices {
-            fail_assert,
-            to_ansi,
-            size_exceeds_int_contract: size_contract,
-        };
+        let ansi_services =
+            Hp2AnsiServices { fail_assert, to_ansi, size_exceeds_int_contract: size_contract };
         let services = ParseIntegerServices { atoi, strtoi };
         // SAFETY: test strings and output are live and NUL-terminated/writable.
         unsafe {
@@ -256,82 +254,42 @@ mod tests {
     #[test]
     fn preserves_signed_unsigned_conversion_and_result_rules() {
         let mut byte = 0u8;
-        assert!(parse(
-            "count=300",
-            "count=",
-            IntegerParseKind::Byte,
-            &mut byte
-        ));
+        assert!(parse("count=300", "count=", IntegerParseKind::Byte, &mut byte));
         assert_eq!(byte, 44);
 
         let mut signed = 0i32;
-        assert!(parse(
-            "count=-12",
-            "count=",
-            IntegerParseKind::Int,
-            &mut signed
-        ));
+        assert!(parse("count=-12", "count=", IntegerParseKind::Int, &mut signed));
         assert_eq!(signed, -12);
 
         let mut dword = 0u32;
-        assert!(parse(
-            "count=-1",
-            "count=",
-            IntegerParseKind::Dword,
-            &mut dword
-        ));
+        assert!(parse("count=-1", "count=", IntegerParseKind::Dword, &mut dword));
         assert_eq!(dword, u32::MAX);
     }
 
     #[test]
     fn quadword_overloads_parse_quoted_decimal_and_keep_signed_bits() {
         let mut unsigned = 0u64;
-        assert!(parse(
-            "value=-42",
-            "value=",
-            IntegerParseKind::Qword,
-            &mut unsigned
-        ));
+        assert!(parse("value=-42", "value=", IntegerParseKind::Qword, &mut unsigned));
         assert_eq!(unsigned, u64::MAX - 41);
 
         let mut signed = 0i64;
-        assert!(parse(
-            "value=\"-9223372036854775808\"",
-            "value=",
-            IntegerParseKind::Sqword,
-            &mut signed,
-        ));
+        assert!(parse("value=\"-9223372036854775808\"", "value=", IntegerParseKind::Sqword, &mut signed,));
         assert_eq!(signed, i64::MIN);
     }
 
     #[test]
     fn narrow_overloads_distinguish_zero_digit_from_non_numeric_text() {
         let mut value = 1u16;
-        assert!(parse(
-            "value=0",
-            "value=",
-            IntegerParseKind::Word,
-            &mut value
-        ));
+        assert!(parse("value=0", "value=", IntegerParseKind::Word, &mut value));
         assert_eq!(value, 0);
-        assert!(!parse(
-            "value=x",
-            "value=",
-            IntegerParseKind::Word,
-            &mut value
-        ));
+        assert!(!parse("value=x", "value=", IntegerParseKind::Word, &mut value));
         assert_eq!(value, 0);
     }
 
     #[test]
     fn missing_key_leaves_output_unchanged() {
         let mut value = 31i16;
-        assert!(!parse(
-            "other=7",
-            "value=",
-            IntegerParseKind::Sword,
-            &mut value
-        ));
+        assert!(!parse("other=7", "value=", IntegerParseKind::Sword, &mut value));
         assert_eq!(value, 31);
     }
 }

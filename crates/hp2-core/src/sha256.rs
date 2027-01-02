@@ -11,16 +11,8 @@ pub struct Sha256Context {
     buffer_length: usize,
 }
 
-const INITIAL_STATE: [u32; 8] = [
-    0x6a09_e667,
-    0xbb67_ae85,
-    0x3c6e_f372,
-    0xa54f_f53a,
-    0x510e_527f,
-    0x9b05_688c,
-    0x1f83_d9ab,
-    0x5be0_cd19,
-];
+const INITIAL_STATE: [u32; 8] =
+    [0x6a09_e667, 0xbb67_ae85, 0x3c6e_f372, 0xa54f_f53a, 0x510e_527f, 0x9b05_688c, 0x1f83_d9ab, 0x5be0_cd19];
 
 const ROUND_CONSTANTS: [u32; 64] = [
     0x428a_2f98,
@@ -153,7 +145,9 @@ pub unsafe fn final_digest(digest: *mut u8, context: *mut Sha256Context) {
     // `update` advances `buffer_length` through `context` on every pass.
     loop {
         // SAFETY: `context` satisfies this function's contract.
-        if unsafe { (*context).buffer_length } == 56 { break; }
+        if unsafe { (*context).buffer_length } == 56 {
+            break;
+        }
         // SAFETY: `context` satisfies this function's contract; `pad_low`
         // lives through the call.
         unsafe { update(context, &pad_low, 1) };
@@ -188,10 +182,8 @@ fn transform(state: &mut [u32; 8], block: &[u8; 64]) {
         let s1 = schedule[index - 2].rotate_right(17)
             ^ schedule[index - 2].rotate_right(19)
             ^ (schedule[index - 2] >> 10);
-        schedule[index] = schedule[index - 16]
-            .wrapping_add(s0)
-            .wrapping_add(schedule[index - 7])
-            .wrapping_add(s1);
+        schedule[index] =
+            schedule[index - 16].wrapping_add(s0).wrapping_add(schedule[index - 7]).wrapping_add(s1);
     }
 
     let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
@@ -233,12 +225,7 @@ mod tests {
     use super::{Sha256Context, final_digest, init, update};
 
     fn digest(parts: &[&[u8]]) -> [u8; 32] {
-        let mut context = Sha256Context {
-            state: [0; 8],
-            bit_count: 0,
-            buffer: [0; 64],
-            buffer_length: 0,
-        };
+        let mut context = Sha256Context { state: [0; 8], bit_count: 0, buffer: [0; 64], buffer_length: 0 };
         // SAFETY: context and all input slices remain valid for these calls.
         unsafe {
             init(&mut context);
@@ -259,14 +246,8 @@ mod tests {
     fn fips_180_4_vectors_and_chunk_boundaries() {
         // NIST FIPS 180-4 / well-known SHA-256 test vectors.
         let vectors: &[(&[u8], &str)] = &[
-            (
-                b"",
-                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-            ),
-            (
-                b"abc",
-                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-            ),
+            (b"", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+            (b"abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
             (
                 b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
                 "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
@@ -282,12 +263,7 @@ mod tests {
         // exercised in chunks to cross multiple 64-byte blocks.
         let million_a = vec![b'a'; 1_000_000];
         assert_eq!(
-            hex(&digest(&[
-                &million_a[..1],
-                &million_a[1..63],
-                &million_a[63..64],
-                &million_a[64..]
-            ])),
+            hex(&digest(&[&million_a[..1], &million_a[1..63], &million_a[63..64], &million_a[64..]])),
             "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
         );
     }

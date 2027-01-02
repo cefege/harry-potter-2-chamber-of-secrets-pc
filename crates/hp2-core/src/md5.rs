@@ -10,9 +10,9 @@ pub struct Md5Context {
 }
 
 const SHIFT: [u32; 64] = [
-    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9,
-    14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15,
-    21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5,
+    9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6,
+    10, 15, 21, 6, 10, 15, 21,
 ];
 const K: [u32; 64] = [
     0xd76a_a478,
@@ -120,18 +120,12 @@ pub unsafe fn update(context: *mut Md5Context, input: *const u8, length: i32) {
     if length >= part_len {
         // SAFETY: both slices designate valid, disjoint parts of caller/context storage.
         unsafe {
-            copy_nonoverlapping(
-                input.as_ptr(),
-                context.buffer.as_mut_ptr().add(index),
-                part_len,
-            );
+            copy_nonoverlapping(input.as_ptr(), context.buffer.as_mut_ptr().add(index), part_len);
         }
         transform_words(&mut context.state, &context.buffer);
         let mut offset = part_len;
         while offset + 63 < length {
-            let block: &[u8; 64] = input[offset..offset + 64]
-                .try_into()
-                .expect("MD5 block has fixed length");
+            let block: &[u8; 64] = input[offset..offset + 64].try_into().expect("MD5 block has fixed length");
             transform_words(&mut context.state, block);
             offset += 64;
         }
@@ -262,11 +256,7 @@ mod tests {
     use super::{Md5Context, decode, encode, final_digest, init, update};
 
     fn digest(parts: &[&[u8]]) -> [u8; 16] {
-        let mut context = Md5Context {
-            state: [0; 4],
-            count: [0; 2],
-            buffer: [0; 64],
-        };
+        let mut context = Md5Context { state: [0; 4], count: [0; 2], buffer: [0; 64] };
         // SAFETY: context and all input slices remain valid for these calls.
         unsafe {
             init(&mut context);
@@ -296,10 +286,7 @@ mod tests {
             (b"a", "0cc175b9c0f1b6a831c399e269772661"),
             (b"abc", "900150983cd24fb0d6963f7d28e17f72"),
             (b"message digest", "f96b697d7cb7938d525a2f31aaf161d0"),
-            (
-                b"The quick brown fox jumps over the lazy dog",
-                "9e107d9d372bb6826bd81d3542a419d6",
-            ),
+            (b"The quick brown fox jumps over the lazy dog", "9e107d9d372bb6826bd81d3542a419d6"),
         ];
         for (input, expected) in vectors {
             assert_eq!(hex(&digest(&[input])), *expected);
@@ -308,12 +295,7 @@ mod tests {
         }
         let long = [b'a'; 1000];
         assert_eq!(
-            hex(&digest(&[
-                &long[..1],
-                &long[1..63],
-                &long[63..64],
-                &long[64..]
-            ])),
+            hex(&digest(&[&long[..1], &long[1..63], &long[63..64], &long[64..]])),
             "cabe45dcc9ae5b66ba86600cca6b8ba8"
         );
     }

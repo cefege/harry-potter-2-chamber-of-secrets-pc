@@ -150,31 +150,15 @@ static LIFECYCLE: Hp2ObjectLifecycleServices = Hp2ObjectLifecycleServices {
 fn destroy_marks_before_hook_and_is_reentrant_and_idempotent() {
     let mut object = Object::new(RF_DEBUG_DESTROY | 4);
     object.reenter = true;
-    assert_eq!(
-        unsafe { conditional_destroy(object.ptr(), &LIFECYCLE) },
-        Ok(1)
-    );
+    assert_eq!(unsafe { conditional_destroy(object.ptr(), &LIFECYCLE) }, Ok(1));
     assert_eq!(object.hook_flags, RF_DESTROYED | 4);
     assert_eq!(object.nested_destroy, Some(Ok(0)));
-    assert_eq!(
-        object.calls,
-        [
-            Hook::Set(RF_DESTROYED),
-            Hook::Clear(RF_DEBUG_DESTROY),
-            Hook::Destroy
-        ]
-    );
-    assert_eq!(
-        unsafe { conditional_destroy(object.ptr(), &LIFECYCLE) },
-        Ok(0)
-    );
+    assert_eq!(object.calls, [Hook::Set(RF_DESTROYED), Hook::Clear(RF_DEBUG_DESTROY), Hook::Destroy]);
+    assert_eq!(unsafe { conditional_destroy(object.ptr(), &LIFECYCLE) }, Ok(0));
     assert_eq!(object.calls.len(), 3);
     object.index = u32::MAX;
     object.flags = 0;
-    assert_eq!(
-        unsafe { conditional_destroy(object.ptr(), &LIFECYCLE) },
-        Ok(0)
-    );
+    assert_eq!(unsafe { conditional_destroy(object.ptr(), &LIFECYCLE) }, Ok(0));
     assert_eq!(object.flags, 0);
     assert_eq!(object.calls.len(), 3);
 }
@@ -183,31 +167,16 @@ fn destroy_marks_before_hook_and_is_reentrant_and_idempotent() {
 fn post_load_clears_both_flags_before_reentry_and_checks_routing() {
     let mut object = Object::new(RF_NEED_POST_LOAD | RF_DEBUG_POST_LOAD | 4);
     object.reenter = true;
-    assert_eq!(
-        unsafe { conditional_post_load(object.ptr(), &LIFECYCLE) },
-        Ok(())
-    );
+    assert_eq!(unsafe { conditional_post_load(object.ptr(), &LIFECYCLE) }, Ok(()));
     assert_eq!(object.hook_flags, 4);
     assert_eq!(object.nested_post_load, Some(Ok(())));
     assert_eq!(object.flags, RF_DEBUG_POST_LOAD | 4);
-    assert_eq!(
-        object.calls,
-        [
-            Hook::Clear(RF_NEED_POST_LOAD | RF_DEBUG_POST_LOAD),
-            Hook::PostLoad
-        ]
-    );
-    assert_eq!(
-        unsafe { conditional_post_load(object.ptr(), &LIFECYCLE) },
-        Ok(())
-    );
+    assert_eq!(object.calls, [Hook::Clear(RF_NEED_POST_LOAD | RF_DEBUG_POST_LOAD), Hook::PostLoad]);
+    assert_eq!(unsafe { conditional_post_load(object.ptr(), &LIFECYCLE) }, Ok(()));
     assert_eq!(object.calls.len(), 2);
     object.flags |= RF_NEED_POST_LOAD;
     object.route = false;
-    assert_eq!(
-        unsafe { conditional_post_load(object.ptr(), &LIFECYCLE) },
-        Err(82)
-    );
+    assert_eq!(unsafe { conditional_post_load(object.ptr(), &LIFECYCLE) }, Err(82));
     assert_eq!(object.flags, 4);
     assert_eq!(object.calls.last(), Some(&Hook::Route(1)));
 }
@@ -216,17 +185,11 @@ fn post_load_clears_both_flags_before_reentry_and_checks_routing() {
 fn failed_destroy_route_keeps_destroyed_and_never_retries() {
     let mut object = Object::new(RF_DEBUG_DESTROY);
     object.route = false;
-    assert_eq!(
-        unsafe { conditional_destroy(object.ptr(), &LIFECYCLE) },
-        Err(81)
-    );
+    assert_eq!(unsafe { conditional_destroy(object.ptr(), &LIFECYCLE) }, Err(81));
     assert_eq!(object.flags, RF_DESTROYED);
     assert_eq!(object.calls.last(), Some(&Hook::Route(0)));
     let count = object.calls.len();
-    assert_eq!(
-        unsafe { conditional_destroy(object.ptr(), &LIFECYCLE) },
-        Ok(0)
-    );
+    assert_eq!(unsafe { conditional_destroy(object.ptr(), &LIFECYCLE) }, Ok(0));
     assert_eq!(object.calls.len(), count);
 }
 
@@ -234,71 +197,43 @@ fn failed_destroy_route_keeps_destroyed_and_never_retries() {
 fn register_skips_registered_and_enforces_debug_membership_only_when_needed() {
     let mut object = Object::new(0);
     // A registered object must not even inspect the registrant table.
-    assert_eq!(
-        unsafe { conditional_register(object.ptr(), std::ptr::null_mut(), 1, &LIFECYCLE) },
-        Ok(())
-    );
+    assert_eq!(unsafe { conditional_register(object.ptr(), std::ptr::null_mut(), 1, &LIFECYCLE) }, Ok(()));
     assert!(object.calls.is_empty());
     object.index = u32::MAX;
     let mut registrants = hp2_core::object_collections::ObjectCollection::new();
     let table = &mut registrants as *mut _;
-    assert_eq!(
-        unsafe { conditional_register(object.ptr(), table, 1, &LIFECYCLE) },
-        Err(73)
-    );
+    assert_eq!(unsafe { conditional_register(object.ptr(), table, 1, &LIFECYCLE) }, Err(73));
     assert!(object.calls.is_empty());
     registrants.append(std::ptr::null_mut());
     registrants.append(object.ptr());
     registrants.append(std::ptr::null_mut());
-    assert_eq!(
-        unsafe { conditional_register(object.ptr(), table, 1, &LIFECYCLE) },
-        Ok(())
-    );
+    assert_eq!(unsafe { conditional_register(object.ptr(), table, 1, &LIFECYCLE) }, Ok(()));
     assert_eq!(object.calls, [Hook::Register]);
     object.index = u32::MAX;
-    assert_eq!(
-        unsafe { conditional_register(object.ptr(), std::ptr::null_mut(), 0, &LIFECYCLE) },
-        Ok(())
-    );
+    assert_eq!(unsafe { conditional_register(object.ptr(), std::ptr::null_mut(), 0, &LIFECYCLE) }, Ok(()));
     assert_eq!(object.calls.len(), 2);
 }
 
 #[test]
 fn lifecycle_stops_at_first_failed_leaf() {
-    let sequence = [
-        Hook::Set(RF_DESTROYED),
-        Hook::Clear(RF_DEBUG_DESTROY),
-        Hook::Destroy,
-    ];
+    let sequence = [Hook::Set(RF_DESTROYED), Hook::Clear(RF_DEBUG_DESTROY), Hook::Destroy];
     for (position, hook) in sequence.iter().enumerate() {
         let mut object = Object::new(0);
         object.fail = Some(*hook);
-        assert_eq!(
-            unsafe { conditional_destroy(object.ptr(), &LIFECYCLE) },
-            Err(71)
-        );
+        assert_eq!(unsafe { conditional_destroy(object.ptr(), &LIFECYCLE) }, Err(71));
         assert_eq!(object.calls, sequence[..=position]);
     }
-    let sequence = [
-        Hook::Clear(RF_NEED_POST_LOAD | RF_DEBUG_POST_LOAD),
-        Hook::PostLoad,
-    ];
+    let sequence = [Hook::Clear(RF_NEED_POST_LOAD | RF_DEBUG_POST_LOAD), Hook::PostLoad];
     for (position, hook) in sequence.iter().enumerate() {
         let mut object = Object::new(RF_NEED_POST_LOAD | RF_DEBUG_POST_LOAD);
         object.fail = Some(*hook);
-        assert_eq!(
-            unsafe { conditional_post_load(object.ptr(), &LIFECYCLE) },
-            Err(71)
-        );
+        assert_eq!(unsafe { conditional_post_load(object.ptr(), &LIFECYCLE) }, Err(71));
         assert_eq!(object.calls, sequence[..=position]);
     }
     let mut object = Object::new(0);
     object.index = u32::MAX;
     object.fail = Some(Hook::Register);
-    assert_eq!(
-        unsafe { conditional_register(object.ptr(), std::ptr::null_mut(), 0, &LIFECYCLE) },
-        Err(71)
-    );
+    assert_eq!(unsafe { conditional_register(object.ptr(), std::ptr::null_mut(), 0, &LIFECYCLE) }, Err(71));
     assert_eq!(object.index, u32::MAX);
 }
 
@@ -317,10 +252,16 @@ enum Event {
 }
 #[derive(Default)]
 struct Heap {
-    #[expect(clippy::vec_box, reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows")]
+    #[expect(
+        clippy::vec_box,
+        reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows"
+    )]
     objects: Vec<Box<Object>>,
     slots: Vec<*mut c_void>,
-    #[expect(clippy::vec_box, reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows")]
+    #[expect(
+        clippy::vec_box,
+        reason = "fixtures hand out raw pointers to each element; boxing keeps them stable when the Vec grows"
+    )]
     names: Vec<Box<Object>>,
     name_slots: Vec<*mut c_void>,
     events: Vec<Event>,
@@ -529,10 +470,7 @@ fn purge_has_reverse_separate_phases_and_counts_already_destroyed_objects() {
 #[test]
 fn native_destroy_requires_exit_purge_and_native_is_never_deleted() {
     for exit in [0, 1] {
-        let mut h = Heap {
-            exit,
-            ..Heap::default()
-        };
+        let mut h = Heap { exit, ..Heap::default() };
         h.add(RF_UNREACHABLE | RF_NATIVE);
         h.add(RF_UNREACHABLE | RF_NATIVE | RF_DESTROYED);
         h.add(RF_NATIVE);
@@ -541,12 +479,7 @@ fn native_destroy_requires_exit_purge_and_native_is_never_deleted() {
         let expected = if exit == 0 {
             vec![Event::Begin(0), Event::Counts(3, 3)]
         } else {
-            vec![
-                Event::Begin(0),
-                Event::Destroy(1),
-                Event::Destroy(0),
-                Event::Counts(3, 1),
-            ]
+            vec![Event::Begin(0), Event::Destroy(1), Event::Destroy(0), Event::Counts(3, 1)]
         };
         assert_eq!(h.actions(), expected);
         assert!(h.slots.iter().all(|p| !p.is_null()));
@@ -557,10 +490,7 @@ fn native_destroy_requires_exit_purge_and_native_is_never_deleted() {
 
 #[test]
 fn destroy_scan_reads_live_slots_flags_exit_and_deletion_reloads_bound() {
-    let mut h = Heap {
-        mutate_destroy: true,
-        ..Heap::default()
-    };
+    let mut h = Heap { mutate_destroy: true, ..Heap::default() };
     h.add(RF_UNREACHABLE | RF_NATIVE);
     h.add(RF_UNREACHABLE);
     h.add(RF_UNREACHABLE);
@@ -584,11 +514,7 @@ fn destroy_scan_reads_live_slots_flags_exit_and_deletion_reloads_bound() {
 
 #[test]
 fn delete_scan_and_ascending_name_scan_observe_live_mutation() {
-    let mut h = Heap {
-        mutate_delete: true,
-        grow_names: true,
-        ..Heap::default()
-    };
+    let mut h = Heap { mutate_delete: true, grow_names: true, ..Heap::default() };
     for _ in 0..3 {
         h.add(RF_UNREACHABLE);
         h.name(RF_UNREACHABLE);
@@ -666,10 +592,7 @@ fn purge_first_error_stops_without_later_phases_or_summary() {
 
 #[test]
 fn purge_reloads_target_after_reentrant_logging_and_passes_live_pointer_to_leaves() {
-    let mut h = Heap {
-        replace_on_log: true,
-        ..Heap::default()
-    };
+    let mut h = Heap { replace_on_log: true, ..Heap::default() };
     h.add(RF_UNREACHABLE);
     let original = h.slots[0];
     assert_eq!(unsafe { purge_garbage(h.ptr(), 0, &PURGE) }, Ok(()));
@@ -683,11 +606,7 @@ fn purge_reloads_target_after_reentrant_logging_and_passes_live_pointer_to_leave
 
 #[test]
 fn purge_failed_log_retains_reentrant_replacement_without_destroying_either_target() {
-    let mut h = Heap {
-        replace_on_log: true,
-        fail: Some(Event::LogDestroy(0)),
-        ..Heap::default()
-    };
+    let mut h = Heap { replace_on_log: true, fail: Some(Event::LogDestroy(0)), ..Heap::default() };
     h.add(RF_UNREACHABLE);
     let original = h.slots[0];
     assert_eq!(unsafe { purge_garbage(h.ptr(), 0, &PURGE) }, Err(91));

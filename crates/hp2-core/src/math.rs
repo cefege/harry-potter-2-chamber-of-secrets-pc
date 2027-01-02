@@ -211,11 +211,7 @@ fn cross_fnmul_fmadd(a: FVector, b: FVector) -> FVector {
 #[cfg(not(target_arch = "aarch64"))]
 #[inline]
 fn cross_fnmul_fmadd(a: FVector, b: FVector) -> FVector {
-    v3(
-        a.y.mul_add(b.z, -(a.z * b.y)),
-        a.z.mul_add(b.x, -(a.x * b.z)),
-        a.x.mul_add(b.y, -(a.y * b.x)),
-    )
+    v3(a.y.mul_add(b.z, -(a.z * b.y)), a.z.mul_add(b.x, -(a.x * b.z)), a.x.mul_add(b.y, -(a.y * b.x)))
 }
 
 #[inline]
@@ -255,12 +251,9 @@ fn sum_sq(v: FVector) -> f32 {
 /// `operator<<(FVector, FCoords)`: per component `V.X*C.XAxis.c + V.Y*C.YAxis.c + V.Z*C.ZAxis.c + C.Origin.c`.
 #[inline]
 fn shift(v: FVector, c: &FCoords) -> FVector {
-    let x =
-        v.z.mul_add(c.z_axis.x, v.x.mul_add(c.x_axis.x, v.y * c.y_axis.x)) + c.origin.x;
-    let y =
-        v.z.mul_add(c.z_axis.y, v.x.mul_add(c.x_axis.y, v.y * c.y_axis.y)) + c.origin.y;
-    let z =
-        v.z.mul_add(c.z_axis.z, v.x.mul_add(c.x_axis.z, v.y * c.y_axis.z)) + c.origin.z;
+    let x = v.z.mul_add(c.z_axis.x, v.x.mul_add(c.x_axis.x, v.y * c.y_axis.x)) + c.origin.x;
+    let y = v.z.mul_add(c.z_axis.y, v.x.mul_add(c.x_axis.y, v.y * c.y_axis.y)) + c.origin.y;
+    let z = v.z.mul_add(c.z_axis.z, v.x.mul_add(c.x_axis.z, v.y * c.y_axis.z)) + c.origin.z;
     v3(x, y, z)
 }
 
@@ -489,11 +482,7 @@ pub fn vector_rotation(v: FVector) -> FRotator {
     let yaw = ((v.y as f64).atan2(v.x as f64) * max / two_pi) as i32;
     let sq = v.x.mul_add(v.x, v.y * v.y);
     let pitch = ((v.z as f64).atan2((sq as f64).sqrt()) * max / two_pi) as i32;
-    FRotator {
-        pitch,
-        yaw,
-        roll: 0,
-    }
+    FRotator { pitch, yaw, roll: 0 }
 }
 
 /// `FVector::FindBestAxisVectors`. Returns `(Axis1, Axis2)`; the input `Axis1` is
@@ -502,11 +491,7 @@ pub fn vector_find_best_axis_vectors(this: FVector) -> (FVector, FVector) {
     let nx = abs(this.x);
     let ny = abs(this.y);
     let nz = abs(this.z);
-    let a0 = if nz > nx && nz > ny {
-        v3(1.0, 0.0, 0.0)
-    } else {
-        v3(0.0, 0.0, 1.0)
-    };
+    let a0 = if nz > nx && nz > ny { v3(1.0, 0.0, 0.0) } else { v3(0.0, 0.0, 1.0) };
     let d = dot3(a0, this);
     let a1 = vector_safe_normal(sub(a0, scale(this, d)));
     let a2 = cross_fnmul_fmadd(a1, this);
@@ -692,8 +677,7 @@ fn div_rn(a: f32, b: f32) -> f32 {
 /// X/Y lanes multiply the `T` axis first; the Z lane multiplies the scalar first; each sum accumulates
 /// left with the next term second; the origin adds `T.Origin` second.
 pub fn coords_div_assign(c: FCoords, t: &FCoords) -> FCoords {
-    let term =
-        |s: f32, ax: FVector| -> FVector { v3(mul_rn(ax.x, s), mul_rn(ax.y, s), mul_rn(s, ax.z)) };
+    let term = |s: f32, ax: FVector| -> FVector { v3(mul_rn(ax.x, s), mul_rn(ax.y, s), mul_rn(s, ax.z)) };
     let comb = |a: FVector| -> FVector {
         let p0 = term(a.x, t.x_axis);
         let p1 = term(a.y, t.y_axis);
@@ -706,11 +690,7 @@ pub fn coords_div_assign(c: FCoords, t: &FCoords) -> FCoords {
     };
     let o = comb(c.origin);
     FCoords {
-        origin: v3(
-            add_rn(o.x, t.origin.x),
-            add_rn(o.y, t.origin.y),
-            add_rn(o.z, t.origin.z),
-        ),
+        origin: v3(add_rn(o.x, t.origin.x), add_rn(o.y, t.origin.y), add_rn(o.z, t.origin.z)),
         x_axis: comb(c.x_axis),
         y_axis: comb(c.y_axis),
         z_axis: comb(c.z_axis),
@@ -918,7 +898,9 @@ fn coords_div_rotator_scalar(c: &FCoords, rot: FRotator, trig: &[f32; NUM_ANGLES
             }
         }
         for operand in operands {
-            if operand.is_nan() { return f32::from_bits(operand.to_bits() | 0x0040_0000); }
+            if operand.is_nan() {
+                return f32::from_bits(operand.to_bits() | 0x0040_0000);
+            }
         }
         f32::from_bits(0x7fc0_0000)
     }
@@ -935,9 +917,12 @@ fn coords_div_rotator_scalar(c: &FCoords, rot: FRotator, trig: &[f32; NUM_ANGLES
     #[inline]
     fn fmadd_rn(a: f32, b: f32, c: f32) -> f32 {
         let result = crate::math::fmadd_rn(a, b, c);
-        if !result.is_nan() { return result; }
+        if !result.is_nan() {
+            return result;
+        }
         // FPMulAdd gives an invalid 0*infinity priority over a quiet addend.
-        if c.is_nan() && c.to_bits() & 0x0040_0000 != 0
+        if c.is_nan()
+            && c.to_bits() & 0x0040_0000 != 0
             && ((a.is_infinite() && b == 0.0) || (a == 0.0 && b.is_infinite()))
         {
             return f32::from_bits(0x7fc0_0000);
@@ -945,9 +930,13 @@ fn coords_div_rotator_scalar(c: &FCoords, rot: FRotator, trig: &[f32; NUM_ANGLES
         nan([c, a, b])
     }
     #[inline]
-    fn fmsub_rn(a: f32, b: f32, c: f32) -> f32 { fmadd_rn(-a, b, c) }
+    fn fmsub_rn(a: f32, b: f32, c: f32) -> f32 {
+        fmadd_rn(-a, b, c)
+    }
     #[inline]
-    fn fnmul_rn(a: f32, b: f32) -> f32 { -mul_rn(a, b) }
+    fn fnmul_rn(a: f32, b: f32) -> f32 {
+        -mul_rn(a, b)
+    }
 
     let (cr, sr) = (cos_tab(trig, rot.roll), sin_tab(trig, rot.roll));
     let (cp, sp) = (cos_tab(trig, rot.pitch), sin_tab(trig, rot.pitch));
@@ -995,11 +984,7 @@ pub fn coords_ortho_rotation(c: &FCoords, trig: &[f32; NUM_ANGLES]) -> FRotator 
     let sq_sum = x.x * x.x + x.y * x.y; // Square() calls: not fused
     let pitch = ((x.z as f64).atan2((sq_sum as f64).sqrt()) * 32768.0 / PI as f64) as i32;
     let yaw = ((x.y as f64).atan2(x.x as f64) * 32768.0 / PI as f64) as i32;
-    let r = FRotator {
-        pitch,
-        yaw,
-        roll: 0,
-    };
+    let r = FRotator { pitch, yaw, roll: 0 };
     let s = coords_div_rotator(&unit_coords(), r, trig);
     let roll = ((dot3(c.z_axis, s.y_axis) as f64).atan2(dot3(c.y_axis, s.y_axis) as f64) * 32768.0
         / PI as f64) as i32;
@@ -1053,11 +1038,7 @@ impl FBox {
 /// `FBox::FBox(const FVector* Points, INT Count)`. Pass the first `Count` points
 /// as a slice (empty for `Count <= 0`).
 pub fn box_from_points(pts: &[FVector]) -> FBox {
-    let mut b = FBox {
-        min: zero3(),
-        max: zero3(),
-        is_valid: 0,
-    };
+    let mut b = FBox { min: zero3(), max: zero3(), is_valid: 0 };
     for p in pts {
         b.add_point(*p);
     }
@@ -1087,11 +1068,7 @@ pub fn box_from_coords(c: &FCoords) -> FBox {
             min.z = add_rn(a.z, min.z);
         }
     }
-    FBox {
-        min,
-        max,
-        is_valid: 1,
-    }
+    FBox { min, max, is_valid: 1 }
 }
 
 /// `operator<<(const FBox&, const FCoords&)`.
@@ -1123,12 +1100,7 @@ pub fn box_get_coords(b: &FBox) -> FCoords {
 /// zero plane, the same as the `if (Count)` guard in C++.
 pub fn sphere_from_points(pts: &[FVector]) -> FPlane {
     if pts.is_empty() {
-        return FPlane {
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            w: 0.0,
-        };
+        return FPlane { x: 0.0, y: 0.0, z: 0.0, w: 0.0 };
     }
     let bx = box_from_points(pts);
     let c = div_by(add(bx.min, bx.max), 2.0);
@@ -1140,12 +1112,7 @@ pub fn sphere_from_points(pts: &[FVector]) -> FPlane {
         }
     }
     w = ((w as f64).sqrt() * 1.001f32 as f64) as f32;
-    FPlane {
-        x: c.x,
-        y: c.y,
-        z: c.z,
-        w,
-    }
+    FPlane { x: c.x, y: c.y, z: c.z, w }
 }
 
 // ---------------------------------------------------------------------------
@@ -1153,8 +1120,7 @@ pub fn sphere_from_points(pts: &[FVector]) -> FPlane {
 
 /// `FQuat::Normalize`. Returns `false` in the reset branch (value ignored by callers).
 fn quat_normalize(q: &mut FQuat) -> bool {
-    let square_sum =
-        q.w.mul_add(q.w, q.z.mul_add(q.z, q.x.mul_add(q.x, q.y * q.y)));
+    let square_sum = q.w.mul_add(q.w, q.z.mul_add(q.z, q.x.mul_add(q.x, q.y * q.y)));
     if abs(square_sum - 1.0) > DELTA {
         if square_sum >= DELTA {
             let s = 1.5f32 - square_sum * 0.5f32;
@@ -1229,8 +1195,7 @@ pub fn intersect_planes3(p1: FPlane, p2: FPlane, p3: FPlane) -> (bool, FVector) 
     if det * det < eps {
         return (false, zero3());
     }
-    let term =
-        |cross: FVector, w: f32| v3(mul_rn(cross.x, w), mul_rn(cross.y, w), mul_rn(cross.z, w));
+    let term = |cross: FVector, w: f32| v3(mul_rn(cross.x, w), mul_rn(cross.y, w), mul_rn(cross.z, w));
     let (t1, t2, t3) = (term(c23, p1.w), term(c31, p2.w), term(c12, p3.w));
     let num = v3(
         add_rn(add_rn(t1.x, t2.x), t3.x),
@@ -1238,14 +1203,7 @@ pub fn intersect_planes3(p1: FPlane, p2: FPlane, p3: FPlane) -> (bool, FVector) 
         add_rn(add_rn(t1.z, t2.z), t3.z),
     );
     let recip = div_rn(1.0, det);
-    (
-        true,
-        v3(
-            mul_rn(num.x, recip),
-            mul_rn(num.y, recip),
-            mul_rn(recip, num.z),
-        ),
-    )
+    (true, v3(mul_rn(num.x, recip), mul_rn(num.y, recip), mul_rn(recip, num.z)))
 }
 
 /// Cross product `a × b` with the second operand as the first AArch64 multiplicand in each fused lane.
@@ -1271,19 +1229,11 @@ pub fn intersect_planes2(p1: FPlane, p2: FPlane) -> (bool, FVector, FVector) {
     if dd < eps {
         return (false, zero3(), zero3());
     }
-    let term =
-        |cross: FVector, w: f32| v3(mul_rn(cross.x, w), mul_rn(cross.y, w), mul_rn(cross.z, w));
-    let (t1, t2) = (
-        term(cross_b_first(b, d0), p1.w),
-        term(cross_b_first(d0, a), p2.w),
-    );
+    let term = |cross: FVector, w: f32| v3(mul_rn(cross.x, w), mul_rn(cross.y, w), mul_rn(cross.z, w));
+    let (t1, t2) = (term(cross_b_first(b, d0), p1.w), term(cross_b_first(d0, a), p2.w));
     let num = v3(add_rn(t1.x, t2.x), add_rn(t1.y, t2.y), add_rn(t1.z, t2.z));
     let recip = div_rn(1.0, dd);
-    let i = v3(
-        mul_rn(num.x, recip),
-        mul_rn(num.y, recip),
-        mul_rn(recip, num.z),
-    );
+    let i = v3(mul_rn(num.x, recip), mul_rn(num.y, recip), mul_rn(recip, num.z));
     (true, i, vector_normalize(d0))
 }
 
@@ -1326,11 +1276,7 @@ pub fn vector_div(a: FVector, s: f32) -> FVector {
 }
 
 pub fn vector_bound(a: FVector, s: f32) -> FVector {
-    v3(
-        clamp_inline(a.x, -s, s),
-        clamp_inline(a.y, -s, s),
-        clamp_inline(a.z, -s, s),
-    )
+    v3(clamp_inline(a.x, -s, s), clamp_inline(a.y, -s, s), clamp_inline(a.z, -s, s))
 }
 
 /// Native Clamp lowers its upper comparison to FMINNM. Unlike Rust's `min`,
@@ -1437,11 +1383,7 @@ pub fn vector_grid(a: FVector, b: FVector) -> FVector {
 
 pub fn vector_interp(a: FVector, b: FVector, s: f32) -> FVector {
     let r = 1.0 - s;
-    v3(
-        fmadd_rn(a.x, r, b.x * s),
-        fmadd_rn(a.y, r, b.y * s),
-        fmadd_rn(a.z, r, b.z * s),
-    )
+    v3(fmadd_rn(a.x, r, b.x * s), fmadd_rn(a.y, r, b.y * s), fmadd_rn(a.z, r, b.z * s))
 }
 
 pub fn vector_add_bounded(a: FVector, b: FVector, s: f32) -> FVector {
@@ -1461,11 +1403,7 @@ pub fn unfix(a: i32) -> i32 {
 }
 
 pub fn snap(a: f32, grid: f32) -> f32 {
-    if grid == 0.0 {
-        a
-    } else {
-        ((fmadd_rn(0.5, grid, a) / grid) as i32 as f32) * grid
-    }
+    if grid == 0.0 { a } else { ((fmadd_rn(0.5, grid, a) / grid) as i32 as f32) * grid }
 }
 
 pub fn sheer_snap(a: f32) -> f32 {
@@ -1487,11 +1425,7 @@ pub fn sheer_snap(a: f32) -> f32 {
 }
 
 pub fn next_power(a: u32) -> u32 {
-    if a == 0 || a > 65536 {
-        0
-    } else {
-        a.next_power_of_two()
-    }
+    if a == 0 || a > 65536 { 0 } else { a.next_power_of_two() }
 }
 
 pub fn reduce_angle(a: i32) -> i32 {
@@ -1553,77 +1487,37 @@ pub fn clip_zero<E>(mut access: impl FnMut(i32, f32) -> Result<f32, E>) -> Resul
 }
 
 pub fn plane_add(a: FPlane, b: FPlane) -> FPlane {
-    FPlane {
-        x: a.x + b.x,
-        y: a.y + b.y,
-        z: a.z + b.z,
-        w: a.w + b.w,
-    }
+    FPlane { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w }
 }
 
 pub fn plane_sub(a: FPlane, b: FPlane) -> FPlane {
-    FPlane {
-        x: a.x - b.x,
-        y: a.y - b.y,
-        z: a.z - b.z,
-        w: a.w - b.w,
-    }
+    FPlane { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z, w: a.w - b.w }
 }
 
 pub fn plane_mul(a: FPlane, b: FPlane) -> FPlane {
-    FPlane {
-        x: a.x * b.x,
-        y: a.y * b.y,
-        z: a.z * b.z,
-        w: a.w * b.w,
-    }
+    FPlane { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z, w: a.w * b.w }
 }
 
 pub fn plane_div_components(a: FPlane, b: FPlane) -> FPlane {
-    FPlane {
-        x: a.x / b.x,
-        y: a.y / b.y,
-        z: a.z / b.z,
-        w: a.w / b.w,
-    }
+    FPlane { x: a.x / b.x, y: a.y / b.y, z: a.z / b.z, w: a.w / b.w }
 }
 
 pub fn plane_scale(a: FPlane, s: f32) -> FPlane {
-    FPlane {
-        x: a.x * s,
-        y: a.y * s,
-        z: a.z * s,
-        w: a.w * s,
-    }
+    FPlane { x: a.x * s, y: a.y * s, z: a.z * s, w: a.w * s }
 }
 
 pub fn plane_div(a: FPlane, s: f32) -> FPlane {
     let r = 1.0 / s;
-    FPlane {
-        x: a.x * r,
-        y: a.y * r,
-        z: a.z * r,
-        w: a.w * s,
-    }
+    FPlane { x: a.x * r, y: a.y * r, z: a.z * r, w: a.w * s }
 }
 
 pub fn plane_div_assign(a: FPlane, s: f32) -> FPlane {
     let r = 1.0 / s;
-    FPlane {
-        x: mul_rn(r, a.x),
-        y: mul_rn(r, a.y),
-        z: mul_rn(r, a.z),
-        w: mul_rn(r, a.w),
-    }
+    FPlane { x: mul_rn(r, a.x), y: mul_rn(r, a.y), z: mul_rn(r, a.z), w: mul_rn(r, a.w) }
 }
 
 pub fn plane_flip(a: FPlane) -> FPlane {
-    FPlane {
-        x: -a.x,
-        y: -a.y,
-        z: -a.z,
-        w: -a.w,
-    }
+    FPlane { x: -a.x, y: -a.y, z: -a.z, w: -a.w }
 }
 
 pub fn plane_dot(a: FPlane, b: FVector) -> f32 {
@@ -1640,12 +1534,7 @@ pub fn plane_not_equal(a: FPlane, b: FPlane) -> i32 {
 
 pub fn plane_from_points(a: FVector, b: FVector, c: FVector) -> FPlane {
     let n = vector_safe_normal(cross_fnmul_fmadd(sub(b, a), sub(c, a)));
-    FPlane {
-        x: n.x,
-        y: n.y,
-        z: n.z,
-        w: dot3(a, n),
-    }
+    FPlane { x: n.x, y: n.y, z: n.z, w: dot3(a, n) }
 }
 
 pub fn scale_orientation(a: FVector) -> f32 {
@@ -1681,12 +1570,7 @@ pub fn vector_mirror_plane(a: FVector, b: FPlane) -> FVector {
 
 pub fn plane_transform(a: FPlane, c: FCoords) -> FPlane {
     let n = vector_transform(xyz(a), c);
-    FPlane {
-        x: n.x,
-        y: n.y,
-        z: n.z,
-        w: a.w - dot3(vector_transform(c.origin, c), n),
-    }
+    FPlane { x: n.x, y: n.y, z: n.z, w: a.w - dot3(vector_transform(c.origin, c), n) }
 }
 
 pub fn coords_transpose(a: FCoords) -> FCoords {
@@ -1795,11 +1679,7 @@ pub fn sheer_coords(rate: f32, axis: u8) -> FCoords {
 fn coords_apply_sheer(a: FCoords, c: FCoords, origin_y_first: bool) -> FCoords {
     let transform = |v: FVector, y_first: bool| {
         let dot = |row: FVector| {
-            let y = if y_first {
-                mul_rn(v.y, row.y)
-            } else {
-                mul_rn(row.y, v.y)
-            };
+            let y = if y_first { mul_rn(v.y, row.y) } else { mul_rn(row.y, v.y) };
             fmadd_rn(v.z, row.z, fmadd_rn(v.x, row.x, y))
         };
         v3(dot(c.x_axis), dot(c.y_axis), dot(c.z_axis))
@@ -1875,11 +1755,7 @@ pub fn rotator_scale(a: FRotator, s: f32) -> FRotator {
 }
 
 pub fn rotator_reduce(a: FRotator) -> FRotator {
-    FRotator {
-        pitch: reduce_angle(a.pitch),
-        yaw: reduce_angle(a.yaw),
-        roll: reduce_angle(a.roll),
-    }
+    FRotator { pitch: reduce_angle(a.pitch), yaw: reduce_angle(a.yaw), roll: reduce_angle(a.roll) }
 }
 
 pub fn rotator_zero(a: FRotator) -> i32 {
@@ -1911,55 +1787,24 @@ pub fn rotator_add_bounded(a: FRotator, pitch: i32, yaw: i32, roll: i32) -> FRot
 }
 
 pub fn quat_add(a: FQuat, b: FQuat) -> FQuat {
-    FQuat {
-        x: a.x + b.x,
-        y: a.y + b.y,
-        z: a.z + b.z,
-        w: a.w + b.w,
-    }
+    FQuat { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w }
 }
 
 pub fn quat_sub(a: FQuat, b: FQuat) -> FQuat {
-    FQuat {
-        x: a.x - b.x,
-        y: a.y - b.y,
-        z: a.z - b.z,
-        w: a.w - b.w,
-    }
+    FQuat { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z, w: a.w - b.w }
 }
 
 pub fn quat_shift(a: FQuat, b: FQuat) -> FQuat {
     FQuat {
-        x: fmsub_rn(
-            a.y,
-            b.z,
-            fmsub_rn(a.w, b.x, fmadd_rn(a.z, b.y, fnmul_rn(b.w, a.x))),
-        ),
-        y: fmsub_rn(
-            a.z,
-            b.x,
-            fmsub_rn(a.w, b.y, fmadd_rn(a.x, b.z, fnmul_rn(b.w, a.y))),
-        ),
-        z: fmsub_rn(
-            a.x,
-            b.y,
-            fmsub_rn(a.w, b.z, fmadd_rn(a.y, b.x, fnmul_rn(b.w, a.z))),
-        ),
-        w: fmsub_rn(
-            a.w,
-            b.w,
-            fmadd_rn(a.z, b.z, fmadd_rn(a.x, b.x, mul_rn(a.y, b.y))),
-        ),
+        x: fmsub_rn(a.y, b.z, fmsub_rn(a.w, b.x, fmadd_rn(a.z, b.y, fnmul_rn(b.w, a.x)))),
+        y: fmsub_rn(a.z, b.x, fmsub_rn(a.w, b.y, fmadd_rn(a.x, b.z, fnmul_rn(b.w, a.y)))),
+        z: fmsub_rn(a.x, b.y, fmsub_rn(a.w, b.z, fmadd_rn(a.y, b.x, fnmul_rn(b.w, a.z)))),
+        w: fmsub_rn(a.w, b.w, fmadd_rn(a.z, b.z, fmadd_rn(a.x, b.x, mul_rn(a.y, b.y)))),
     }
 }
 
 pub fn quat_scale(a: FQuat, s: f32) -> FQuat {
-    FQuat {
-        x: s * a.x,
-        y: s * a.y,
-        z: s * a.z,
-        w: s * a.w,
-    }
+    FQuat { x: s * a.x, y: s * a.y, z: s * a.z, w: s * a.w }
 }
 
 pub fn quat_neg(a: FQuat) -> FQuat {
@@ -1975,39 +1820,20 @@ pub fn quat_dot(a: FQuat, b: FQuat) -> f32 {
 }
 
 pub fn quat_vector(a: FQuat) -> FVector {
-    if a.w < 0.0 {
-        v3(-a.x, -a.y, -a.z)
-    } else {
-        v3(a.x, a.y, a.z)
-    }
+    if a.w < 0.0 { v3(-a.x, -a.y, -a.z) } else { v3(a.x, a.y, a.z) }
 }
 
 pub fn quat_from_xyz(x: f32, y: f32, z: f32) -> FQuat {
     let t = (-z).mul_add(z, (-y).mul_add(y, (-x).mul_add(x, 1.0)));
-    FQuat {
-        x,
-        y,
-        z,
-        w: (max_f(0.0, t) as f64).sqrt() as f32,
-    }
+    FQuat { x, y, z, w: (max_f(0.0, t) as f64).sqrt() as f32 }
 }
 
 pub fn quat_to_angle_axis(a: FQuat) -> FQuat {
     let s = (a.w as f64).sin() as f32;
     if s >= DELTA {
-        FQuat {
-            x: a.z / s,
-            y: a.y / s,
-            z: a.z / s,
-            w: (2.0 * (a.w as f64).acos()) as f32,
-        }
+        FQuat { x: a.z / s, y: a.y / s, z: a.z / s, w: (2.0 * (a.w as f64).acos()) as f32 }
     } else {
-        FQuat {
-            x: 0.0,
-            y: 0.0,
-            z: 1.0,
-            w: 0.0,
-        }
+        FQuat { x: 0.0, y: 0.0, z: 1.0, w: 0.0 }
     }
 }
 
@@ -2015,19 +1841,9 @@ pub fn quat_from_angle_axis(a: FQuat) -> FQuat {
     let s = sum_sq(v3(a.x, a.y, a.z));
     if s >= DELTA {
         let inv = 1.0 / ((s as f64).sqrt() as f32);
-        FQuat {
-            x: a.x * inv,
-            y: a.y * inv,
-            z: a.z * inv,
-            w: ((a.w * 0.5) as f64).cos() as f32,
-        }
+        FQuat { x: a.x * inv, y: a.y * inv, z: a.z * inv, w: ((a.w * 0.5) as f64).cos() as f32 }
     } else {
-        FQuat {
-            x: 0.0,
-            y: 0.0,
-            z: 1.0,
-            w: 0.0,
-        }
+        FQuat { x: 0.0, y: 0.0, z: 1.0, w: 0.0 }
     }
 }
 
@@ -2036,16 +1852,7 @@ pub fn quat_error(a: FQuat, b: FQuat) -> f32 {
 }
 
 pub fn quat_align(a: FQuat, b: FQuat) -> FQuat {
-    if dot4(a, b) < 0.0 {
-        FQuat {
-            x: -a.x,
-            y: -a.y,
-            z: -a.z,
-            w: -a.w,
-        }
-    } else {
-        a
-    }
+    if dot4(a, b) < 0.0 { FQuat { x: -a.x, y: -a.y, z: -a.z, w: -a.w } } else { a }
 }
 
 pub fn quat_normalize_inline(a: FQuat, checks: bool) -> (i32, FQuat) {
@@ -2056,33 +1863,16 @@ pub fn quat_normalize_inline(a: FQuat, checks: bool) -> (i32, FQuat) {
             if checks && abs(s * s / sq - 1.0).partial_cmp(&DELTA) != Some(Ordering::Greater) {
                 return (2, a);
             }
-            return (
-                1,
-                FQuat {
-                    x: a.x * s,
-                    y: a.y * s,
-                    z: a.z * s,
-                    w: a.w * s,
-                },
-            );
+            return (1, FQuat { x: a.x * s, y: a.y * s, z: a.z * s, w: a.w * s });
         }
-        return (
-            0,
-            FQuat {
-                x: 0.0,
-                y: 0.0,
-                z: 0.1,
-                w: 0.0,
-            },
-        );
+        return (0, FQuat { x: 0.0, y: 0.0, z: 0.1, w: 0.0 });
     }
     (1, a)
 }
 
 pub fn points_same(a: FVector, b: FVector) -> i32 {
     let d = sub(a, b);
-    (d.x > -0.002 && d.x < 0.002 && d.y > -0.002 && d.y < 0.002 && d.z > -0.002 && d.z < 0.002)
-        as i32
+    (d.x > -0.002 && d.x < 0.002 && d.y > -0.002 && d.y < 0.002 && d.z > -0.002 && d.z < 0.002) as i32
 }
 
 pub fn parallel(a: FVector, b: FVector) -> i32 {
@@ -2119,10 +1909,7 @@ pub fn line_plane_points(a: FVector, b: FVector, c: FVector, d: FVector) -> FVec
 }
 
 pub fn line_plane(a: FVector, b: FVector, c: FPlane) -> FVector {
-    add(
-        a,
-        scale(sub(b, a), (c.w - dot3(a, xyz(c))) / dot3(sub(b, a), xyz(c))),
-    )
+    add(a, scale(sub(b, a), (c.w - dot3(a, xyz(c))) / dot3(sub(b, a), xyz(c))))
 }
 
 pub fn box_add_point_inline(mut a: FBox, b: FVector) -> FBox {
@@ -2150,11 +1937,7 @@ pub fn box_add_box_inline(mut a: FBox, b: FBox) -> FBox {
 }
 
 pub fn box_scale_inline(a: FBox, s: f32) -> FBox {
-    FBox {
-        min: vector_scale(a.min, s),
-        max: vector_scale(a.max, s),
-        is_valid: 1,
-    }
+    FBox { min: vector_scale(a.min, s), max: vector_scale(a.max, s), is_valid: 1 }
 }
 
 pub fn box_expand_inline(a: FBox, s: f32) -> FBox {
@@ -2166,11 +1949,7 @@ pub fn box_expand_inline(a: FBox, s: f32) -> FBox {
 }
 
 pub fn box_transform_inline(a: FBox, c: FCoords) -> FBox {
-    let mut result = FBox {
-        min: zero3(),
-        max: zero3(),
-        is_valid: 0,
-    };
+    let mut result = FBox { min: zero3(), max: zero3(), is_valid: 0 };
     for x in [a.min.x, a.max.x] {
         for y in [a.min.y, a.max.y] {
             for z in [a.min.z, a.max.z] {
@@ -2184,11 +1963,7 @@ pub fn box_transform_inline(a: FBox, c: FCoords) -> FBox {
 pub fn sqrt_approx_inline(a: f32, table: &[f32; 2048]) -> f32 {
     let bits = a.to_bits();
     let index = ((bits >> 13) & 2047) as usize;
-    f32::from_bits(
-        table[index]
-            .to_bits()
-            .wrapping_add((bits & 0x7f000000) >> 1),
-    )
+    f32::from_bits(table[index].to_bits().wrapping_add((bits & 0x7f000000) >> 1))
 }
 
 pub fn power_inline(a: f32, man: &[f32; 1024], exp: &[f32; 512]) -> f32 {
@@ -2218,11 +1993,7 @@ pub fn cos_float_inline(a: f32, trig: &[f32; NUM_ANGLES]) -> f32 {
 
 pub fn random_vector(mut random: impl FnMut() -> f32) -> FVector {
     loop {
-        let a = v3(
-            random().mul_add(2.0, -1.0),
-            random().mul_add(2.0, -1.0),
-            random().mul_add(2.0, -1.0),
-        );
+        let a = v3(random().mul_add(2.0, -1.0), random().mul_add(2.0, -1.0), random().mul_add(2.0, -1.0));
         if sum_sq(a).partial_cmp(&1.0) != Some(Ordering::Greater) {
             return vector_unsafe_normal(a);
         }
@@ -2243,10 +2014,7 @@ pub fn random_spread(degrees: f32, mut random: impl FnMut() -> f32) -> FVector {
 }
 
 pub fn place_shift(a: FPlace, b: FPlace) -> FPlace {
-    FPlace {
-        quat: quat_shift(a.quat, b.quat),
-        pos: shift(a.pos, &coords_from_place(&b)),
-    }
+    FPlace { quat: quat_shift(a.quat, b.quat), pos: shift(a.pos, &coords_from_place(&b)) }
 }
 
 pub fn vector_shift_place(a: FVector, b: FPlace) -> FVector {
@@ -2299,8 +2067,10 @@ mod inline_contract_tests {
 
     #[test]
     fn scalar_inverse_rotation_matches_frozen_coordinates() {
-        let mut cases = include_str!("../tests/fixtures/math_ops.txt").lines()
-            .filter_map(|line| line.strip_prefix("case coords_div_rotator ")).peekable();
+        let mut cases = include_str!("../tests/fixtures/math_ops.txt")
+            .lines()
+            .filter_map(|line| line.strip_prefix("case coords_div_rotator "))
+            .peekable();
         assert!(cases.peek().is_some(), "frozen coordinate cases are missing");
         for case in cases {
             let (input, expected) = case.split_once(" -> ").expect("coordinate fixture separator");
@@ -2308,9 +2078,12 @@ mod inline_contract_tests {
             let words: [u32; 15] = std::array::from_fn(|_| {
                 u32::from_str_radix(input.next().expect("coordinate input"), 16).unwrap()
             });
-            let vector = |i| v3(f32::from_bits(words[i]), f32::from_bits(words[i + 1]), f32::from_bits(words[i + 2]));
-            let coords = FCoords { origin: vector(0), x_axis: vector(3), y_axis: vector(6), z_axis: vector(9) };
-            let rotation = FRotator { pitch: words[12] as i32, yaw: words[13] as i32, roll: words[14] as i32 };
+            let vector =
+                |i| v3(f32::from_bits(words[i]), f32::from_bits(words[i + 1]), f32::from_bits(words[i + 2]));
+            let coords =
+                FCoords { origin: vector(0), x_axis: vector(3), y_axis: vector(6), z_axis: vector(9) };
+            let rotation =
+                FRotator { pitch: words[12] as i32, yaw: words[13] as i32, roll: words[14] as i32 };
             let result = coords_div_rotator_scalar(&coords, rotation, trig_table());
             let mut expected = expected.split_whitespace();
             for vector in [result.origin, result.x_axis, result.y_axis, result.z_axis] {
@@ -2325,25 +2098,50 @@ mod inline_contract_tests {
     #[cfg(target_arch = "aarch64")]
     #[test]
     fn scalar_inverse_rotation_preserves_native_nonfinite_axes() {
-        let values = [0.0, -0.0, 1.0, f32::from_bits(1), f32::MAX,
-            f32::INFINITY, f32::NEG_INFINITY, f32::from_bits(0x7fc1_2345),
-            f32::from_bits(0xffc2_3456), f32::from_bits(0x7f80_0001)];
-        for x in values { for y in values { for z in values {
-            let coords = FCoords { origin: v3(x, y, z), x_axis: v3(y, z, x),
-                y_axis: v3(z, x, y), z_axis: v3(-x, -y, -z) };
-            for rotation in [FRotator::default(), FRotator { pitch: 0x4000, yaw: -1, roll: 0x8000 },
-                FRotator { pitch: 29984, yaw: 24945, roll: -25210 }]
-            {
-                let scalar = coords_div_rotator_scalar(&coords, rotation, trig_table());
-                let native = coords_div_rotator(&coords, rotation, trig_table());
-                for (a, b) in [(scalar.origin, native.origin), (scalar.x_axis, native.x_axis),
-                    (scalar.y_axis, native.y_axis), (scalar.z_axis, native.z_axis)]
-                {
-                    assert_eq!([a.x.to_bits(), a.y.to_bits(), a.z.to_bits()],
-                        [b.x.to_bits(), b.y.to_bits(), b.z.to_bits()], "{x:?} {y:?} {z:?} {rotation:?}");
+        let values = [
+            0.0,
+            -0.0,
+            1.0,
+            f32::from_bits(1),
+            f32::MAX,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::from_bits(0x7fc1_2345),
+            f32::from_bits(0xffc2_3456),
+            f32::from_bits(0x7f80_0001),
+        ];
+        for x in values {
+            for y in values {
+                for z in values {
+                    let coords = FCoords {
+                        origin: v3(x, y, z),
+                        x_axis: v3(y, z, x),
+                        y_axis: v3(z, x, y),
+                        z_axis: v3(-x, -y, -z),
+                    };
+                    for rotation in [
+                        FRotator::default(),
+                        FRotator { pitch: 0x4000, yaw: -1, roll: 0x8000 },
+                        FRotator { pitch: 29984, yaw: 24945, roll: -25210 },
+                    ] {
+                        let scalar = coords_div_rotator_scalar(&coords, rotation, trig_table());
+                        let native = coords_div_rotator(&coords, rotation, trig_table());
+                        for (a, b) in [
+                            (scalar.origin, native.origin),
+                            (scalar.x_axis, native.x_axis),
+                            (scalar.y_axis, native.y_axis),
+                            (scalar.z_axis, native.z_axis),
+                        ] {
+                            assert_eq!(
+                                [a.x.to_bits(), a.y.to_bits(), a.z.to_bits()],
+                                [b.x.to_bits(), b.y.to_bits(), b.z.to_bits()],
+                                "{x:?} {y:?} {z:?} {rotation:?}"
+                            );
+                        }
+                    }
                 }
             }
-        } } }
+        }
     }
 
     #[cfg(target_arch = "aarch64")]
@@ -2363,12 +2161,7 @@ mod inline_contract_tests {
         };
         let result = quat_shift(a, b);
         assert_eq!(
-            [
-                result.x.to_bits(),
-                result.y.to_bits(),
-                result.z.to_bits(),
-                result.w.to_bits()
-            ],
+            [result.x.to_bits(), result.y.to_bits(), result.z.to_bits(), result.w.to_bits()],
             [0xffdc_7d1b, 0x7fdc_7d1b, 0x7fdc_7d1b, 0x7fc0_0000]
         );
     }
@@ -2376,11 +2169,7 @@ mod inline_contract_tests {
     #[cfg(target_arch = "aarch64")]
     #[test]
     fn reciprocal_scaling_keeps_the_native_nan_operand_priority() {
-        let a = v3(
-            f32::from_bits(0xffc2_3456),
-            1.0,
-            f32::from_bits(0x7fc1_2345),
-        );
+        let a = v3(f32::from_bits(0xffc2_3456), 1.0, f32::from_bits(0x7fc1_2345));
         let s = f32::from_bits(0x7f9b_053a);
         let result = vector_div(a, s);
         assert_eq!(result.x.to_bits(), 0x7fdb_053a);
@@ -2392,11 +2181,7 @@ mod inline_contract_tests {
     #[cfg(target_arch = "aarch64")]
     #[test]
     fn cube_bounds_quiet_signaling_nan_but_replace_quiet_nan() {
-        let a = v3(
-            f32::from_bits(0xffac_832e),
-            f32::from_bits(0x7fc1_2345),
-            f32::NEG_INFINITY,
-        );
+        let a = v3(f32::from_bits(0xffac_832e), f32::from_bits(0x7fc1_2345), f32::NEG_INFINITY);
         let result = vector_bound(a, 256.0);
         assert_eq!(result.x.to_bits(), 0xffec_832e);
         assert_eq!(result.y, 256.0);
@@ -2406,10 +2191,7 @@ mod inline_contract_tests {
     #[cfg(target_arch = "aarch64")]
     #[test]
     fn shear_keeps_invalid_products_with_nan_addends() {
-        let a = FCoords {
-            origin: v3(f32::NEG_INFINITY, -1.0, f32::from_bits(0x7fc1_2345)),
-            ..unit_coords()
-        };
+        let a = FCoords { origin: v3(f32::NEG_INFINITY, -1.0, f32::from_bits(0x7fc1_2345)), ..unit_coords() };
         let result = coords_mul_scale(a, v3(0.5, 2.0, -1.0), 0.4, 3);
         assert_eq!(result.origin.x.to_bits(), 0x7fc1_2345);
         assert_eq!(result.origin.z.to_bits(), 0x7fc0_0000);
@@ -2417,12 +2199,7 @@ mod inline_contract_tests {
 
     #[test]
     fn plane_division_preserves_legacy_w_asymmetry() {
-        let p = FPlane {
-            x: 2.0,
-            y: 4.0,
-            z: 8.0,
-            w: 16.0,
-        };
+        let p = FPlane { x: 2.0, y: 4.0, z: 8.0, w: 16.0 };
         assert_eq!(plane_div(p, 2.0).w, 32.0);
         assert_eq!(plane_div_assign(p, 2.0).w, 8.0);
     }
@@ -2435,31 +2212,13 @@ mod inline_contract_tests {
         assert_eq!(result.x.to_bits(), (-0.0f32).to_bits());
         let (changed, result) = quat_normalize_inline(FQuat::default(), false);
         assert_eq!(changed, 0);
-        assert_eq!(
-            result,
-            FQuat {
-                x: 0.0,
-                y: 0.0,
-                z: 0.1,
-                w: 0.0
-            }
-        );
+        assert_eq!(result, FQuat { x: 0.0, y: 0.0, z: 0.1, w: 0.0 });
     }
 
     #[test]
     fn two_plane_shared_output_normalizes_the_intersection() {
-        let a = FPlane {
-            x: 1.0,
-            y: 0.0,
-            z: 0.0,
-            w: 2.0,
-        };
-        let b = FPlane {
-            x: 0.0,
-            y: 1.0,
-            z: 0.0,
-            w: 0.0,
-        };
+        let a = FPlane { x: 1.0, y: 0.0, z: 0.0, w: 2.0 };
+        let b = FPlane { x: 0.0, y: 1.0, z: 0.0, w: 0.0 };
         let mut output = zero3();
         let ptr = &raw mut output;
         // SAFETY: writable output and readable plane layouts; alias is intentional.

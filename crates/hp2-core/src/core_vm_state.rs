@@ -60,11 +60,12 @@ impl<'a> CoreStateOps<'a> {
         if state.is_null() {
             return Ok(());
         }
-        let function = unsafe {
-            self.access.find_field(state.cast(), event_name, function_class).cast::<UFunction>()
-        };
+        let function =
+            unsafe { self.access.find_field(state.cast(), event_name, function_class).cast::<UFunction>() };
         if !function.is_null() {
-            unsafe { self.access.execute_vm_event(object, function, ptr::null_mut(), ptr::null_mut())?; }
+            unsafe {
+                self.access.execute_vm_event(object, function, ptr::null_mut(), ptr::null_mut())?;
+            }
         }
         Ok(())
     }
@@ -73,9 +74,15 @@ impl<'a> CoreStateOps<'a> {
 impl StateOps for CoreStateOps<'_> {
     type Error = RuntimeError;
 
-    fn auto_name(&self) -> i32 { self.auto_name }
-    fn begin_state_name(&self) -> i32 { self.begin_name }
-    fn end_state_name(&self) -> i32 { self.end_name }
+    fn auto_name(&self) -> i32 {
+        self.auto_name
+    }
+    fn begin_state_name(&self) -> i32 {
+        self.begin_name
+    }
+    fn end_state_name(&self) -> i32 {
+        self.end_name
+    }
 
     fn has_frame(&mut self, object: *mut c_void) -> RuntimeResult<bool> {
         Ok(!object.is_null() && !frame(object.cast()).is_null())
@@ -94,33 +101,45 @@ impl StateOps for CoreStateOps<'_> {
     }
 
     fn object_class(&mut self, object: *mut c_void) -> RuntimeResult<*mut c_void> {
-        if object.is_null() { return Ok(ptr::null_mut()); }
+        if object.is_null() {
+            return Ok(ptr::null_mut());
+        }
         Ok(unsafe { ptr::addr_of!((*object.cast::<UObject>()).class).read() })
     }
 
     fn name(&mut self, object: *mut c_void) -> RuntimeResult<i32> {
-        if object.is_null() { return Err(RuntimeError::new("Invalid Core state name")); }
+        if object.is_null() {
+            return Err(RuntimeError::new("Invalid Core state name"));
+        }
         Ok(object_name(object.cast()))
     }
 
     fn find_state(&mut self, object: *mut c_void, name: i32) -> RuntimeResult<*mut c_void> {
-        if object.is_null() { return Ok(ptr::null_mut()); }
+        if object.is_null() {
+            return Ok(ptr::null_mut());
+        }
         let class = unsafe { ptr::addr_of!((*object.cast::<UObject>()).class).read().cast::<UClass>() };
         Ok(unsafe { self.access.find_field(class.cast(), name, self.state_class).cast() })
     }
 
     fn children(&mut self, owner: *mut c_void) -> RuntimeResult<*mut c_void> {
-        if owner.is_null() { return Ok(ptr::null_mut()); }
+        if owner.is_null() {
+            return Ok(ptr::null_mut());
+        }
         Ok(unsafe { ptr::addr_of!((*owner.cast::<UStruct>()).children).read().cast() })
     }
 
     fn next_field(&mut self, field: *mut c_void) -> RuntimeResult<*mut c_void> {
-        if field.is_null() { return Ok(ptr::null_mut()); }
+        if field.is_null() {
+            return Ok(ptr::null_mut());
+        }
         Ok(unsafe { ptr::addr_of!((*field.cast::<UField>()).next).read().cast() })
     }
 
     fn inheritance_super(&mut self, owner: *mut c_void) -> RuntimeResult<*mut c_void> {
-        if owner.is_null() { return Ok(ptr::null_mut()); }
+        if owner.is_null() {
+            return Ok(ptr::null_mut());
+        }
         Ok(unsafe { ptr::addr_of!((*owner.cast::<UField>()).super_field).read() })
     }
 
@@ -151,7 +170,9 @@ impl StateOps for CoreStateOps<'_> {
     }
 
     fn probing(&mut self, object: *mut c_void, name: i32) -> RuntimeResult<bool> {
-        if object.is_null() { return Ok(false); }
+        if object.is_null() {
+            return Ok(false);
+        }
         if crate::object_instance::probe_bit(name).is_none() {
             return Ok(true);
         }
@@ -202,7 +223,9 @@ impl StateOps for CoreStateOps<'_> {
     }
 
     fn super_state(&mut self, state: *mut c_void) -> RuntimeResult<*mut c_void> {
-        if state.is_null() { return Ok(ptr::null_mut()); }
+        if state.is_null() {
+            return Ok(ptr::null_mut());
+        }
         let parent = unsafe { ptr::addr_of!((*state.cast::<UField>()).super_field).read() };
         if !parent.is_null() && !unsafe { crate::object_model::is_a(parent, self.state_class.cast()) } {
             return Ok(ptr::null_mut());
@@ -248,7 +271,9 @@ impl StateOps for CoreStateOps<'_> {
         let state_frame = frame(object.cast());
         if !state_frame.is_null() {
             unsafe { ptr::addr_of_mut!((*state_frame).code).write(code) };
-            unsafe { self.access.bind_state_resume(state_frame, state.cast(), Some(offset))?; }
+            unsafe {
+                self.access.bind_state_resume(state_frame, state.cast(), Some(offset))?;
+            }
         }
         Ok(())
     }
@@ -260,7 +285,9 @@ impl StateOps for CoreStateOps<'_> {
                 crate::script_state::invalidate(state_frame);
                 ptr::addr_of_mut!((*state_frame).code).write(ptr::null_mut());
                 let node = ptr::addr_of!((*state_frame).node).read().cast::<UState>();
-                if !node.is_null() { self.access.bind_state_resume(state_frame, node, None)?; }
+                if !node.is_null() {
+                    self.access.bind_state_resume(state_frame, node, None)?;
+                }
             }
         }
         Ok(())
@@ -432,11 +459,7 @@ impl CoreAccess<'_> {
     ///
     /// # Safety
     /// `object` and its current state frame remain live through event dispatch.
-    pub unsafe fn execute_state_event(
-        self,
-        object: *mut UObject,
-        event: &str,
-    ) -> RuntimeResult<()> {
+    pub unsafe fn execute_state_event(self, object: *mut UObject, event: &str) -> RuntimeResult<()> {
         if object.is_null() {
             return Err(RuntimeError::new("Invalid Core state object"));
         }
@@ -446,8 +469,7 @@ impl CoreAccess<'_> {
         }
         let name = self.intern_str(event, FindName::Find)?;
         let function_class = self.native_class("Function")?;
-        let function = unsafe { self.find_field(state.cast(), name, function_class) }
-            .cast::<UFunction>();
+        let function = unsafe { self.find_field(state.cast(), name, function_class) }.cast::<UFunction>();
         if !function.is_null() {
             unsafe {
                 self.execute_vm_event(object, function, ptr::null_mut(), ptr::null_mut())?;
@@ -488,10 +510,6 @@ impl CoreAccess<'_> {
             return Err(RuntimeError::new("Invalid Core state object"));
         }
         let state = frame_state(object);
-        if state.is_null() {
-            Ok(vm_state::NAME_NONE)
-        } else {
-            Ok(object_name(state.cast()))
-        }
+        if state.is_null() { Ok(vm_state::NAME_NONE) } else { Ok(object_name(state.cast())) }
     }
 }

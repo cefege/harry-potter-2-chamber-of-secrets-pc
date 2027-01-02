@@ -4,19 +4,27 @@ use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::core_class_specs::NativeRecordKind;
 use crate::script_call::NativeCall;
 use hp2_abi::engine::generated::{
-    UBoolProperty, UByteProperty, UClassProperty, UField, UFunction, UObject,
-    UObjectProperty, UProperty, UStruct, UStructProperty,
+    UBoolProperty, UByteProperty, UClassProperty, UField, UFunction, UObject, UObjectProperty, UProperty,
+    UStruct, UStructProperty,
 };
 
 /// Frame-free entry point for one reviewed compiled script body.
 pub type CompiledBody = for<'owner, 'call> unsafe fn(
-    CoreAccess<'owner>, *mut UObject, *mut UFunction, &mut NativeCall<'call>,
+    CoreAccess<'owner>,
+    *mut UObject,
+    *mut UFunction,
+    &mut NativeCall<'call>,
 ) -> RuntimeResult<()>;
 
 /// Exact-size local storage selected by generated registry metadata.
 pub type CompiledEntry = for<'owner, 'call> unsafe fn(
-    CoreAccess<'owner>, *mut UObject, *mut UFunction, &mut NativeCall<'call>,
-    CompiledBody, crate::script_call::CallOrigin, *mut std::ffi::c_void,
+    CoreAccess<'owner>,
+    *mut UObject,
+    *mut UFunction,
+    &mut NativeCall<'call>,
+    CompiledBody,
+    crate::script_call::CallOrigin,
+    *mut std::ffi::c_void,
 ) -> RuntimeResult<()>;
 
 /// The original reflected layout of a parameter, return value, or local.
@@ -67,12 +75,18 @@ pub struct ScriptBindingRegistry {
 }
 
 impl ScriptBindingRegistry {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
-    pub fn is_empty(&self) -> bool { self.catalogs.iter().all(|catalog| catalog.is_empty()) }
+    pub fn is_empty(&self) -> bool {
+        self.catalogs.iter().all(|catalog| catalog.is_empty())
+    }
 
     pub fn contains_identity(&self, identity: &str) -> bool {
-        self.catalogs.iter().any(|catalog| catalog.iter().any(|item| item.identity.eq_ignore_ascii_case(identity)))
+        self.catalogs
+            .iter()
+            .any(|catalog| catalog.iter().any(|item| item.identity.eq_ignore_ascii_case(identity)))
     }
 
     /// An installed package cannot silently execute an unaudited revision.
@@ -82,11 +96,17 @@ impl ScriptBindingRegistry {
             for item in *catalog {
                 if item.identity.split('.').next().is_some_and(|name| name.eq_ignore_ascii_case(package)) {
                     known = true;
-                    if item.package_sha256 == digest { return Ok(()); }
+                    if item.package_sha256 == digest {
+                        return Ok(());
+                    }
                 }
             }
         }
-        if known { Err(binding_error("unsupported compiled script package profile", package)) } else { Ok(()) }
+        if known {
+            Err(binding_error("unsupported compiled script package profile", package))
+        } else {
+            Ok(())
+        }
     }
 
     /// Installs a catalog, rejecting duplicate identity/profile pairs atomically.
@@ -103,7 +123,10 @@ impl ScriptBindingRegistry {
             if catalog[..index].iter().any(duplicate)
                 || self.catalogs.iter().any(|entries| entries.iter().any(duplicate))
             {
-                return Err(binding_error("duplicate compiled binding identity and package profile", item.identity));
+                return Err(binding_error(
+                    "duplicate compiled binding identity and package profile",
+                    item.identity,
+                ));
             }
         }
         self.catalogs.push(catalog);
@@ -112,17 +135,27 @@ impl ScriptBindingRegistry {
 
     /// Selects a descriptor without retaining a registry borrow. A known identity
     /// with an unaudited package digest is an error, not an unconverted function.
-    pub fn select(&self, identity: &str, package_sha256: [u8; 32]) -> RuntimeResult<Option<&'static ScriptBindingDescriptor>> {
+    pub fn select(
+        &self,
+        identity: &str,
+        package_sha256: [u8; 32],
+    ) -> RuntimeResult<Option<&'static ScriptBindingDescriptor>> {
         let mut known = false;
         for catalog in &self.catalogs {
             for item in *catalog {
                 if item.identity.eq_ignore_ascii_case(identity) {
                     known = true;
-                    if item.package_sha256 == package_sha256 { return Ok(Some(item)); }
+                    if item.package_sha256 == package_sha256 {
+                        return Ok(Some(item));
+                    }
                 }
             }
         }
-        if known { Err(binding_error("unsupported compiled script package profile", identity)) } else { Ok(None) }
+        if known {
+            Err(binding_error("unsupported compiled script package profile", identity))
+        } else {
+            Ok(None)
+        }
     }
 }
 
@@ -170,22 +203,39 @@ pub(crate) unsafe fn checked_path(access: CoreAccess<'_>, object: *mut UObject) 
     }
     // SAFETY: every object in the outer chain was checked and no callback occurs.
     let units = unsafe { access.object_path_text(object)? };
-    units.into_iter().map(|unit| char::from_u32(unit)
-        .ok_or_else(|| RuntimeError::new("compiled binding identity contains invalid Unicode"))).collect()
+    units
+        .into_iter()
+        .map(|unit| {
+            char::from_u32(unit)
+                .ok_or_else(|| RuntimeError::new("compiled binding identity contains invalid Unicode"))
+        })
+        .collect()
 }
 
 pub(crate) fn is_property(kind: NativeRecordKind) -> bool {
-    matches!(kind, NativeRecordKind::Property | NativeRecordKind::ByteProperty
-        | NativeRecordKind::IntProperty | NativeRecordKind::BoolProperty
-        | NativeRecordKind::FloatProperty | NativeRecordKind::ObjectProperty
-        | NativeRecordKind::ClassProperty | NativeRecordKind::NameProperty
-        | NativeRecordKind::StringProperty | NativeRecordKind::FixedArrayProperty
-        | NativeRecordKind::ArrayProperty | NativeRecordKind::MapProperty
-        | NativeRecordKind::StructProperty)
+    matches!(
+        kind,
+        NativeRecordKind::Property
+            | NativeRecordKind::ByteProperty
+            | NativeRecordKind::IntProperty
+            | NativeRecordKind::BoolProperty
+            | NativeRecordKind::FloatProperty
+            | NativeRecordKind::ObjectProperty
+            | NativeRecordKind::ClassProperty
+            | NativeRecordKind::NameProperty
+            | NativeRecordKind::StringProperty
+            | NativeRecordKind::FixedArrayProperty
+            | NativeRecordKind::ArrayProperty
+            | NativeRecordKind::MapProperty
+            | NativeRecordKind::StructProperty
+    )
 }
 
 // SAFETY: the caller supplies a live object whose metadata is stable.
-pub(crate) unsafe fn checked_kind(access: CoreAccess<'_>, object: *mut UObject) -> RuntimeResult<NativeRecordKind> {
+pub(crate) unsafe fn checked_kind(
+    access: CoreAccess<'_>,
+    object: *mut UObject,
+) -> RuntimeResult<NativeRecordKind> {
     // SAFETY: caller has checked canonical membership.
     let class = unsafe { (*object).class.cast::<UObject>() };
     if !access.contains_object(class) {
@@ -215,7 +265,10 @@ pub unsafe fn function_identity(access: CoreAccess<'_>, function: *mut UFunction
 ///
 /// # Safety
 /// `function` must remain live and metadata must not mutate during this operation.
-pub unsafe fn function_profile(access: CoreAccess<'_>, function: *mut UFunction) -> RuntimeResult<(String, [u8; 32])> {
+pub unsafe fn function_profile(
+    access: CoreAccess<'_>,
+    function: *mut UFunction,
+) -> RuntimeResult<(String, [u8; 32])> {
     // SAFETY: forwarded caller's canonical lifetime and stability contract.
     let identity = unsafe { function_identity(access, function)? };
     let mut root = function.cast::<UObject>();
@@ -223,23 +276,31 @@ pub unsafe fn function_profile(access: CoreAccess<'_>, function: *mut UFunction)
     loop {
         // SAFETY: checked_path established the live outer chain.
         let outer = unsafe { (*root).outer.cast::<UObject>() };
-        if outer.is_null() { break; }
+        if outer.is_null() {
+            break;
+        }
         root = outer;
     }
     if access.requires_frozen_script_profile() {
-        let (package, original_row) = access.script_object_origin(function.cast())?
-            .frozen_export()
-            .ok_or_else(|| binding_error("compiled declaring export has no original provenance", &identity))?;
+        let (package, original_row) =
+            access.script_object_origin(function.cast())?.frozen_export().ok_or_else(|| {
+                binding_error("compiled declaring export has no original provenance", &identity)
+            })?;
         let root_name = access.name_text(i32::from_ne_bytes(unsafe { (*root).name }))?;
-        if !root_name.iter().copied().map(|unit| {
-            char::from_u32(unit).map(|character| character.to_ascii_lowercase())
-        }).eq(package.name().chars().map(|character| Some(character.to_ascii_lowercase()))) {
+        if !root_name
+            .iter()
+            .copied()
+            .map(|unit| char::from_u32(unit).map(|character| character.to_ascii_lowercase()))
+            .eq(package.name().chars().map(|character| Some(character.to_ascii_lowercase())))
+        {
             return Err(binding_error("compiled declaring export has a different package owner", &identity));
         }
-        if crate::core_loader::find_package_root(
-            access, i32::from_ne_bytes(unsafe { (*root).name }),
-        )? != root {
-            return Err(binding_error("compiled declaring export has a noncanonical package root", &identity));
+        if crate::core_loader::find_package_root(access, i32::from_ne_bytes(unsafe { (*root).name }))? != root
+        {
+            return Err(binding_error(
+                "compiled declaring export has a noncanonical package root",
+                &identity,
+            ));
         }
         let active = unsafe { (*function.cast::<UObject>())._linker }.cast::<UObject>();
         if !active.is_null() {
@@ -249,7 +310,10 @@ pub unsafe fn function_profile(access: CoreAccess<'_>, function: *mut UFunction)
                 || crate::core_loader::linker_frozen_package(access, linker)? != Some(package)
                 || crate::core_loader::linker_for_root(access, root) != Some(linker)
             {
-                return Err(binding_error("compiled declaring export has a different package owner", &identity));
+                return Err(binding_error(
+                    "compiled declaring export has a different package owner",
+                    &identity,
+                ));
             }
         }
         return Ok((identity, package.sha256()));
@@ -274,8 +338,10 @@ pub unsafe fn function_profile(access: CoreAccess<'_>, function: *mut UFunction)
 /// # Safety
 /// `function` and its metadata must stay live and unchanged until this returns.
 pub unsafe fn validate_binding(
-    access: CoreAccess<'_>, function: *mut UFunction,
-    descriptor: &'static ScriptBindingDescriptor, metadata_epoch: u64,
+    access: CoreAccess<'_>,
+    function: *mut UFunction,
+    descriptor: &'static ScriptBindingDescriptor,
+    metadata_epoch: u64,
 ) -> RuntimeResult<ValidatedScriptBinding> {
     // SAFETY: forwarded caller's lifetime and metadata stability requirements.
     let (identity, digest) = unsafe { function_profile(access, function)? };
@@ -290,17 +356,27 @@ pub unsafe fn validate_binding(
     }
     // SAFETY: function_profile established a canonical UFunction.
     let (index, size, align, parms, count, result, flags, mut field) = unsafe {
-        ((*function.cast::<UObject>()).index, (*function.cast::<UStruct>()).properties_size,
-         (*function.cast::<UStruct>()).properties_align,
-         (*function).parms_size, (*function).num_parms, (*function).return_value_offset,
-         (*function).function_flags, (*function.cast::<UStruct>()).children.cast::<UField>())
+        (
+            (*function.cast::<UObject>()).index,
+            (*function.cast::<UStruct>()).properties_size,
+            (*function.cast::<UStruct>()).properties_align,
+            (*function).parms_size,
+            (*function).num_parms,
+            (*function).return_value_offset,
+            (*function).function_flags,
+            (*function.cast::<UStruct>()).children.cast::<UField>(),
+        )
     };
     let signature = descriptor.signature;
     let call_shape = crate::script_call::validate_signature(&signature)?;
-    if size < 0 || align < 0 || size as usize != signature.properties_size
+    if size < 0
+        || align < 0
+        || size as usize != signature.properties_size
         || align as usize != signature.properties_align
-        || i32::from(parms) > size || parms != signature.parms_size
-        || count != signature.num_parms || result != signature.return_value_offset
+        || i32::from(parms) > size
+        || parms != signature.parms_size
+        || count != signature.num_parms
+        || result != signature.return_value_offset
         || flags != signature.function_flags
     {
         return Err(binding_error("compiled script function signature mismatch", &identity));
@@ -314,19 +390,31 @@ pub unsafe fn validate_binding(
         remaining -= 1;
         // SAFETY: membership and stable metadata allow classification first.
         let kind = unsafe { checked_kind(access, field.cast())? };
-        if !is_property(kind) && !matches!(kind, NativeRecordKind::Field | NativeRecordKind::Struct
-            | NativeRecordKind::State | NativeRecordKind::Class | NativeRecordKind::Function
-            | NativeRecordKind::Enum | NativeRecordKind::Const)
+        if !is_property(kind)
+            && !matches!(
+                kind,
+                NativeRecordKind::Field
+                    | NativeRecordKind::Struct
+                    | NativeRecordKind::State
+                    | NativeRecordKind::Class
+                    | NativeRecordKind::Function
+                    | NativeRecordKind::Enum
+                    | NativeRecordKind::Const
+            )
         {
             return Err(binding_error("compiled script field chain contains a non-field", &identity));
         }
         // SAFETY: the checked kind has a UField prefix.
         let (outer, next) = unsafe { ((*field.cast::<UObject>()).outer, (*field).next.cast::<UField>()) };
         if outer == function.cast() && is_property(kind) {
-            let expected = signature.fields.get(field_index)
+            let expected = signature
+                .fields
+                .get(field_index)
                 .ok_or_else(|| binding_error("compiled script has unexpected declared field", &identity))?;
             // SAFETY: kind establishes a concrete canonical UProperty.
-            unsafe { validate_field(access, field.cast(), kind, size, expected, 0)?; }
+            unsafe {
+                validate_field(access, field.cast(), kind, size, expected, 0)?;
+            }
             field_index += 1;
         }
         field = next;
@@ -334,7 +422,9 @@ pub unsafe fn validate_binding(
     if field_index != signature.fields.len() {
         return Err(binding_error("compiled script is missing declared fields", &identity));
     }
-    unsafe { validate_receiver_fields(access, function.cast(), descriptor.receiver_fields, &identity)?; }
+    unsafe {
+        validate_receiver_fields(access, function.cast(), descriptor.receiver_fields, &identity)?;
+    }
     if access.object_at(index) != function.cast() {
         return Err(binding_error("compiled script function object index mismatch", &identity));
     }
@@ -342,10 +432,14 @@ pub unsafe fn validate_binding(
 }
 
 pub(crate) unsafe fn validate_receiver_fields(
-    access: CoreAccess<'_>, code_owner: *mut UStruct,
-    fields: &[ScriptFieldDescriptor], identity: &str,
+    access: CoreAccess<'_>,
+    code_owner: *mut UStruct,
+    fields: &[ScriptFieldDescriptor],
+    identity: &str,
 ) -> RuntimeResult<()> {
-    if fields.is_empty() { return Ok(()); }
+    if fields.is_empty() {
+        return Ok(());
+    }
     // Functions and named states use their enclosing class's reflected receiver layout.
     let mut owner = unsafe { (*code_owner.cast::<UObject>()).outer.cast::<UObject>() };
     let mut remaining = access.object_count().max(0) as usize;
@@ -367,7 +461,8 @@ pub(crate) unsafe fn validate_receiver_fields(
         let mut class_budget = access.object_count().max(0) as usize;
         let mut found = false;
         while !class.is_null() {
-            if class_budget == 0 || !access.contains_object(class)
+            if class_budget == 0
+                || !access.contains_object(class)
                 || unsafe { checked_kind(access, class.cast())? } != NativeRecordKind::Class
             {
                 return Err(binding_error("compiled script receiver ancestry is stale or cyclic", identity));
@@ -377,48 +472,80 @@ pub(crate) unsafe fn validate_receiver_fields(
             let mut child_budget = access.object_count().max(0) as usize;
             while !child.is_null() {
                 if child_budget == 0 || !access.contains_object(child) {
-                    return Err(binding_error("compiled script receiver field chain is stale or cyclic", identity));
+                    return Err(binding_error(
+                        "compiled script receiver field chain is stale or cyclic",
+                        identity,
+                    ));
                 }
                 child_budget -= 1;
                 let kind = unsafe { checked_kind(access, child.cast())? };
-                if !is_property(kind) && !matches!(kind, NativeRecordKind::Field | NativeRecordKind::Struct
-                    | NativeRecordKind::State | NativeRecordKind::Class | NativeRecordKind::Function
-                    | NativeRecordKind::Enum | NativeRecordKind::Const)
+                if !is_property(kind)
+                    && !matches!(
+                        kind,
+                        NativeRecordKind::Field
+                            | NativeRecordKind::Struct
+                            | NativeRecordKind::State
+                            | NativeRecordKind::Class
+                            | NativeRecordKind::Function
+                            | NativeRecordKind::Enum
+                            | NativeRecordKind::Const
+                    )
                 {
-                    return Err(binding_error("compiled script receiver chain contains a non-field", identity));
+                    return Err(binding_error(
+                        "compiled script receiver chain contains a non-field",
+                        identity,
+                    ));
                 }
-                let (outer, next) = unsafe { ((*child.cast::<UObject>()).outer, (*child).next.cast::<UField>()) };
-                if outer == class.cast() && is_property(kind)
+                let (outer, next) =
+                    unsafe { ((*child.cast::<UObject>()).outer, (*child).next.cast::<UField>()) };
+                if outer == class.cast()
+                    && is_property(kind)
                     && unsafe { checked_path(access, child.cast())? }.eq_ignore_ascii_case(expected.identity)
                 {
                     let size = unsafe { (*class.cast::<UStruct>()).properties_size };
-                    unsafe { validate_field(access, child.cast(), kind, size, expected, 0)?; }
+                    unsafe {
+                        validate_field(access, child.cast(), kind, size, expected, 0)?;
+                    }
                     found = true;
                     break;
                 }
                 child = next;
             }
-            if found { break; }
+            if found {
+                break;
+            }
             class = unsafe { (*class).super_field.cast() };
         }
         if !found {
-            return Err(binding_error("compiled script receiver field is not in declaring ancestry", expected.identity));
+            return Err(binding_error(
+                "compiled script receiver field is not in declaring ancestry",
+                expected.identity,
+            ));
         }
     }
     Ok(())
 }
 
 unsafe fn validate_field(
-    access: CoreAccess<'_>, property: *mut UProperty, kind: NativeRecordKind,
-    size: i32, expected: &ScriptFieldDescriptor, depth: usize,
+    access: CoreAccess<'_>,
+    property: *mut UProperty,
+    kind: NativeRecordKind,
+    size: i32,
+    expected: &ScriptFieldDescriptor,
+    depth: usize,
 ) -> RuntimeResult<()> {
     if depth >= 64 {
         return Err(RuntimeError::new("compiled script property nesting is too deep"));
     }
     // SAFETY: caller established a canonical property of the indicated kind.
     let (offset, element_size, array_dim, flags, class) = unsafe {
-        ((*property).offset, (*property).element_size, (*property).array_dim,
-         (*property).property_flags, (*property.cast::<UObject>()).class.cast::<UObject>())
+        (
+            (*property).offset,
+            (*property).element_size,
+            (*property).array_dim,
+            (*property).property_flags,
+            (*property.cast::<UObject>()).class.cast::<UObject>(),
+        )
     };
     // SAFETY: caller established the canonical property and stable metadata.
     let identity = unsafe { checked_path(access, property.cast())? };
@@ -427,18 +554,28 @@ unsafe fn validate_field(
     }
     // SAFETY: the class and its validated outer chain are canonical.
     let class_name = unsafe { checked_path(access, class)? };
-    if !identity.eq_ignore_ascii_case(expected.identity) || !class_name.eq_ignore_ascii_case(expected.kind)
-        || offset < 0 || element_size <= 0 || array_dim <= 0
-        || element_size.checked_mul(array_dim).and_then(|bytes| offset.checked_add(bytes)).is_none_or(|end| end > size)
-        || offset as usize != expected.offset || element_size as usize != expected.element_size
-        || array_dim as usize != expected.array_dim || u64::from(flags) != expected.property_flags
+    if !identity.eq_ignore_ascii_case(expected.identity)
+        || !class_name.eq_ignore_ascii_case(expected.kind)
+        || offset < 0
+        || element_size <= 0
+        || array_dim <= 0
+        || element_size
+            .checked_mul(array_dim)
+            .and_then(|bytes| offset.checked_add(bytes))
+            .is_none_or(|end| end > size)
+        || offset as usize != expected.offset
+        || element_size as usize != expected.element_size
+        || array_dim as usize != expected.array_dim
+        || u64::from(flags) != expected.property_flags
     {
         return Err(binding_error("compiled script field signature mismatch", &identity));
     }
     // SAFETY: the native record kind selects the matching concrete layout.
     let (mask, type_pointer) = unsafe {
         match kind {
-            NativeRecordKind::BoolProperty => ((*property.cast::<UBoolProperty>()).bit_mask, std::ptr::null_mut()),
+            NativeRecordKind::BoolProperty => {
+                ((*property.cast::<UBoolProperty>()).bit_mask, std::ptr::null_mut())
+            }
             NativeRecordKind::ByteProperty => (0, (*property.cast::<UByteProperty>()).r#enum),
             NativeRecordKind::ObjectProperty => (0, (*property.cast::<UObjectProperty>()).property_class),
             NativeRecordKind::ClassProperty => (0, (*property.cast::<UClassProperty>()).meta_class),
@@ -450,7 +587,14 @@ unsafe fn validate_field(
         return Err(binding_error("compiled script boolean mask mismatch", &identity));
     }
     if type_pointer.is_null() {
-        if expected.type_identity.is_some() || matches!(kind, NativeRecordKind::ObjectProperty | NativeRecordKind::ClassProperty | NativeRecordKind::StructProperty) {
+        if expected.type_identity.is_some()
+            || matches!(
+                kind,
+                NativeRecordKind::ObjectProperty
+                    | NativeRecordKind::ClassProperty
+                    | NativeRecordKind::StructProperty
+            )
+        {
             return Err(binding_error("compiled script property type mismatch", &identity));
         }
     } else {
@@ -466,11 +610,15 @@ unsafe fn validate_field(
     // SAFETY: kind selects the matching native array descriptor.
     let (inner, fixed_count) = unsafe {
         match kind {
-            NativeRecordKind::ArrayProperty => ((*property.cast::<hp2_abi::engine::generated::UArrayProperty>()).inner.cast::<UProperty>(), None),
+            NativeRecordKind::ArrayProperty => (
+                (*property.cast::<hp2_abi::engine::generated::UArrayProperty>()).inner.cast::<UProperty>(),
+                None,
+            ),
             NativeRecordKind::FixedArrayProperty => {
                 let array = property.cast::<hp2_abi::engine::generated::UFixedArrayProperty>();
-                let count = usize::try_from((*array).count)
-                    .map_err(|_| binding_error("compiled script fixed array has negative count", &identity))?;
+                let count = usize::try_from((*array).count).map_err(|_| {
+                    binding_error("compiled script fixed array has negative count", &identity)
+                })?;
                 ((*array).inner.cast::<UProperty>(), Some(count))
             }
             _ => (std::ptr::null_mut(), None),
@@ -490,12 +638,16 @@ unsafe fn validate_field(
             if !is_property(inner_kind) {
                 return Err(binding_error("compiled script array inner is not a property", &identity));
             }
-            let extent = expected_inner.element_size.checked_mul(expected_inner.array_dim)
+            let extent = expected_inner
+                .element_size
+                .checked_mul(expected_inner.array_dim)
                 .and_then(|size| expected_inner.offset.checked_add(size))
                 .and_then(|size| i32::try_from(size).ok())
                 .ok_or_else(|| binding_error("compiled script array inner extent overflow", &identity))?;
             // SAFETY: inner is canonical property metadata with a bounded expected extent.
-            unsafe { validate_field(access, inner, inner_kind, extent, expected_inner, depth + 1)?; }
+            unsafe {
+                validate_field(access, inner, inner_kind, extent, expected_inner, depth + 1)?;
+            }
         }
         _ => return Err(binding_error("compiled script array inner signature mismatch", &identity)),
     }

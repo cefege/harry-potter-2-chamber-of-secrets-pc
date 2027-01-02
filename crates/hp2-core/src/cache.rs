@@ -61,8 +61,7 @@ pub struct Hp2CacheServices {
     /// `appErrorf(TEXT("%s"), Msg)`.
     pub errorf: unsafe extern "C" fn(msg: *const c_void) -> i32,
     /// `appFailAssert(Expr, File, Line)`.
-    pub fail_assert:
-        unsafe extern "C" fn(expr: *const c_char, file: *const c_char, line: i32) -> i32,
+    pub fail_assert: unsafe extern "C" fn(expr: *const c_char, file: *const c_char, line: i32) -> i32,
     /// `Ar->Logf(TEXT("%s"), Text)`.
     pub logf: unsafe extern "C" fn(ar: *mut c_void, text: *const c_void) -> i32,
     /// `GLog`.
@@ -313,11 +312,7 @@ pub const UNLOCK_NOT_LOCKED: i32 = 3;
 ///
 /// # Safety
 /// For [`UNLOCK_NOT_LOCKED`], `item` is the live item `item_unlock` rejected.
-pub unsafe fn raise_unlock_error<S: MemServices>(
-    item: *const FCacheItem,
-    code: i32,
-    svc: &S,
-) -> i32 {
+pub unsafe fn raise_unlock_error<S: MemServices>(item: *const FCacheItem, code: i32, svc: &S) -> i32 {
     fn put(text: &mut [Tchar], at: usize, part: &str) -> usize {
         for (slot, byte) in text[at..].iter_mut().zip(part.bytes()) {
             *slot = Tchar::from(byte);
@@ -445,11 +440,7 @@ fn flush_item<S: MemServices>(
             let id = (*item).id;
             raise(
                 svc,
-                &format!(
-                    "Flushed locked cache object {:08X}.{:08X}",
-                    (id >> 32) as u32,
-                    id as u32
-                ),
+                &format!("Flushed locked cache object {:08X}.{:08X}", (id >> 32) as u32, id as u32),
                 FRAME_FLUSH_ITEM,
             )?;
         }
@@ -523,22 +514,8 @@ pub unsafe fn check_state<S: CacheServices>(
 ) -> Result<(), i32> {
     // SAFETY: `file` is the caller's NUL-terminated `__FILE__`.
     let file = unsafe { CStr::from_ptr(file) };
-    check(
-        svc,
-        cache.initialized == 1,
-        c"Initialized == 1",
-        file,
-        205,
-        FRAME_CHECK_STATE,
-    )?;
-    check(
-        svc,
-        !cache.cache_items.is_null(),
-        c"CacheItems != NULL",
-        file,
-        208,
-        FRAME_CHECK_STATE,
-    )?;
+    check(svc, cache.initialized == 1, c"Initialized == 1", file, 205, FRAME_CHECK_STATE)?;
+    check(svc, !cache.cache_items.is_null(), c"CacheItems != NULL", file, 208, FRAME_CHECK_STATE)?;
 
     let mut item_count: i32 = 0;
     let mut used_item_count: i32 = 0;
@@ -583,14 +560,7 @@ pub unsafe fn check_state<S: CacheServices>(
             item_count = item_count.wrapping_add(1);
 
             if (*item).id == 0 && (*item).segment as i32 == prev_segment {
-                check(
-                    svc,
-                    was_free == 0,
-                    c"!WasFree",
-                    file,
-                    233,
-                    FRAME_CHECK_STATE_WALK,
-                )?;
+                check(svc, was_free == 0, c"!WasFree", file, 233, FRAME_CHECK_STATE_WALK)?;
             }
             was_free = ((*item).id == 0) as i32;
             prev_segment = (*item).segment as i32;
@@ -622,22 +592,8 @@ pub unsafe fn check_state<S: CacheServices>(
                     hashed_count += (hash_item == item) as i32;
                     hash_item = (*hash_item).hash_next;
                 }
-                check(
-                    svc,
-                    hashed_count != 0,
-                    c"HashedCount!=0",
-                    file,
-                    252,
-                    FRAME_CHECK_STATE_WALK,
-                )?;
-                check(
-                    svc,
-                    hashed_count == 1,
-                    c"HashedCount==1",
-                    file,
-                    253,
-                    FRAME_CHECK_STATE_WALK,
-                )?;
+                check(svc, hashed_count != 0, c"HashedCount!=0", file, 252, FRAME_CHECK_STATE_WALK)?;
+                check(svc, hashed_count == 1, c"HashedCount==1", file, 253, FRAME_CHECK_STATE_WALK)?;
             }
 
             item = (*item).linear_next;
@@ -728,14 +684,7 @@ pub unsafe fn init<S: CacheServices>(
 ) -> Result<(), i32> {
     // SAFETY: `file` is the caller's NUL-terminated `__FILE__`, per this function's contract.
     let name = unsafe { CStr::from_ptr(file) };
-    check(
-        svc,
-        cache.initialized == 0,
-        c"Initialized==0",
-        name,
-        31,
-        FRAME_OWN,
-    )?;
+    check(svc, cache.initialized == 0, c"Initialized==0", name, 31, FRAME_OWN)?;
 
     cache.mem_total = bytes_to_allocate;
     cache.items_total = max_items;
@@ -744,26 +693,13 @@ pub unsafe fn init<S: CacheServices>(
 
     cache.cache_memory = if start.is_null() {
         // SAFETY: the name is a NUL-terminated `wide_z` literal.
-        unsafe {
-            alloc_checked(
-                svc,
-                bytes_to_allocate as usize,
-                &wide_z("CacheMemory"),
-                FRAME_OWN,
-            )?
-        }
-        .cast()
+        unsafe { alloc_checked(svc, bytes_to_allocate as usize, &wide_z("CacheMemory"), FRAME_OWN)? }.cast()
     } else {
         start
     };
     // SAFETY: the name is a NUL-terminated `wide_z` literal.
     cache.item_memory = unsafe {
-        alloc_checked(
-            svc,
-            (max_items as usize).wrapping_mul(ITEM_BYTES),
-            &wide_z("CacheItems"),
-            FRAME_OWN,
-        )?
+        alloc_checked(svc, (max_items as usize).wrapping_mul(ITEM_BYTES), &wide_z("CacheItems"), FRAME_OWN)?
     }
     .cast();
 
@@ -794,9 +730,7 @@ pub unsafe fn init<S: CacheServices>(
     } else {
         while segment.wrapping_mul(segment_size) < bytes_to_allocate {
             let this_item = cache.unused_items;
-            let seg_start = cache
-                .cache_memory
-                .wrapping_offset(segment.wrapping_mul(segment_size) as isize);
+            let seg_start = cache.cache_memory.wrapping_offset(segment.wrapping_mul(segment_size) as isize);
             create_new_free_space(cache, seg_start, prev, null_mut(), segment, name, svc)?;
             prev = this_item;
             segment += 1;
@@ -805,9 +739,7 @@ pub unsafe fn init<S: CacheServices>(
 
     // Create the last, empty item.
     cache.last_item = cache.unused_items;
-    let end = cache
-        .cache_memory
-        .wrapping_offset(bytes_to_allocate as isize);
+    let end = cache.cache_memory.wrapping_offset(bytes_to_allocate as isize);
     create_new_free_space(cache, end, prev, null_mut(), segment, name, svc)?;
 
     // Init the hash table to empty since no items are used.
@@ -908,27 +840,13 @@ pub unsafe fn flush<S: CacheServices>(
         // DO_CHECK is on: make sure the whole cache was flushed and that exactly one
         // free item remains per segment.
         if mask == 0 && ignore_locked == 0 {
-            check(
-                svc,
-                !cache.cache_items.is_null(),
-                c"CacheItems!=NULL",
-                file,
-                415,
-                FRAME_OWN,
-            )?;
+            check(svc, !cache.cache_items.is_null(), c"CacheItems!=NULL", file, 415, FRAME_OWN)?;
             let mut expect_segment: i32 = 0;
             let mut test = cache.cache_items;
             while test != cache.last_item {
                 // SAFETY: `test` is a live item of the linear list.
                 unsafe {
-                    check(
-                        svc,
-                        (*test).id == 0,
-                        c"TestItem->Id==0",
-                        file,
-                        419,
-                        FRAME_OWN,
-                    )?;
+                    check(svc, (*test).id == 0, c"TestItem->Id==0", file, 419, FRAME_OWN)?;
                     check(
                         svc,
                         (*test).segment as i32 == expect_segment,
@@ -965,22 +883,8 @@ pub unsafe fn create<S: CacheServices>(
     let file = unsafe { CStr::from_ptr(file) };
     // clock(CreateCycles)
     cache.create_cycles = (cache.create_cycles as u32).wrapping_sub(svc.app_cycles()) as i32;
-    check(
-        svc,
-        cache.initialized != 0,
-        c"Initialized",
-        file,
-        452,
-        FRAME_OWN,
-    )?;
-    check(
-        svc,
-        create_size > 0,
-        c"CreateSize > 0",
-        file,
-        453,
-        FRAME_OWN,
-    )?;
+    check(svc, cache.initialized != 0, c"Initialized", file, 452, FRAME_OWN)?;
+    check(svc, create_size > 0, c"CreateSize > 0", file, 453, FRAME_OWN)?;
     check(svc, id != 0, c"Id != 0", file, 454, FRAME_OWN)?;
     cache.num_creates = cache.num_creates.wrapping_add(1);
 
@@ -1022,12 +926,7 @@ pub unsafe fn create<S: CacheServices>(
         let mut walk = cache.cache_items;
         while walk != cache.last_item {
             // SAFETY: `walk` is a live item.
-            let (size, locked) = unsafe {
-                (
-                    get_size(svc, walk, FRAME_OWN)?,
-                    (*walk).cost >= COST_INFINITE,
-                )
-            };
+            let (size, locked) = unsafe { (get_size(svc, walk, FRAME_OWN)?, (*walk).cost >= COST_INFINITE) };
             bytes = bytes.wrapping_add(size);
             if locked {
                 items_locked = items_locked.wrapping_add(1);
@@ -1076,11 +975,7 @@ pub unsafe fn create<S: CacheServices>(
     // SAFETY: `best_first` and its successor are live items.
     let (result, next_data, segment) = unsafe {
         let result = align((*best_first).data, alignment);
-        (
-            result,
-            (*(*best_first).linear_next).data,
-            (*best_first).segment as i32,
-        )
+        (result, (*(*best_first).linear_next).data, (*best_first).segment as i32)
     };
 
     // Claim BestFirst for the block being created, and lock it.
@@ -1119,8 +1014,7 @@ pub unsafe fn create<S: CacheServices>(
     // Create free space before the beginning of the newly allocated one.
     // SAFETY: `best_first` is live.
     let data = unsafe { (*best_first).data };
-    if !cache.unused_items.is_null() && (result as isize).wrapping_sub(data as isize) >= IGNORE_SIZE
-    {
+    if !cache.unused_items.is_null() && (result as isize).wrapping_sub(data as isize) >= IGNORE_SIZE {
         // Not currently used, so this is trapped as an error.
         raise(svc, "Bizarre cache alignment", FRAME_OWN)?;
         // SAFETY: `best_first` is live.
@@ -1137,8 +1031,7 @@ pub unsafe fn create<S: CacheServices>(
     cache.mru_id = id;
 
     // unclock(CreateCycles)
-    cache.create_cycles =
-        (cache.create_cycles as u32).wrapping_add(svc.app_cycles().wrapping_sub(34)) as i32;
+    cache.create_cycles = (cache.create_cycles as u32).wrapping_add(svc.app_cycles().wrapping_sub(34)) as i32;
 
     Ok((result, best_first))
 }
@@ -1173,8 +1066,7 @@ pub unsafe fn tick<S: CacheServices>(cache: &mut FMemCache, svc: &S) {
 
     // Update the cache's time.
     cache.time = cache.time.wrapping_add(1);
-    cache.tick_cycles =
-        (cache.tick_cycles as u32).wrapping_add(svc.app_cycles().wrapping_sub(34)) as i32;
+    cache.tick_cycles = (cache.tick_cycles as u32).wrapping_add(svc.app_cycles().wrapping_sub(34)) as i32;
 }
 
 /// `FMemCache::Exec`. Only `DUMPCACHE` is handled. Returns 1 when the command matched.
@@ -1235,10 +1127,7 @@ pub unsafe fn status<S: CacheServices>(cache: &mut FMemCache, text: *mut c_void,
         create_ms: ((cache.create_cycles as f32) * spc * 1000.0) as f64,
         fresh_k: cache.mem_fresh / 1024,
         stale_k: cache.mem_stale / 1024,
-        items: cache
-            .items_fresh
-            .wrapping_add(cache.items_stale)
-            .wrapping_add(cache.item_gaps),
+        items: cache.items_fresh.wrapping_add(cache.items_stale).wrapping_add(cache.item_gaps),
         tick_ms: ((cache.tick_cycles as f32) * spc * 1000.0) as f64,
     };
     // SAFETY: forwarded from the function contract.

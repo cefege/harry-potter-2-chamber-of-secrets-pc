@@ -35,11 +35,8 @@ unsafe extern "C" fn to_ansi(text: *const c_void, out: *mut *const c_void) -> i3
         0
     })
 }
-static ANSI: Hp2AnsiServices = Hp2AnsiServices {
-    fail_assert,
-    to_ansi,
-    size_exceeds_int_contract: size_error,
-};
+static ANSI: Hp2AnsiServices =
+    Hp2AnsiServices { fail_assert, to_ansi, size_exceeds_int_contract: size_error };
 fn wide(text: &str) -> Vec<Tchar> {
     text.chars().map(|c| c as Tchar).chain([0]).collect()
 }
@@ -57,10 +54,7 @@ struct FakeClass {
     super_field: *mut c_void,
 }
 fn new_fake() -> FakeClass {
-    FakeClass {
-        object: unsafe { std::mem::zeroed() },
-        super_field: ptr::null_mut(),
-    }
+    FakeClass { object: unsafe { std::mem::zeroed() }, super_field: ptr::null_mut() }
 }
 thread_local! { static IS_CLASS_STATE: std::cell::Cell<(bool, i32)> = const { std::cell::Cell::new((false, 0)) }; }
 unsafe extern "C" fn is_class(_: Object, out: *mut i32) -> i32 {
@@ -126,9 +120,7 @@ mod dynamic_and_meta_cast {
         0
     }
     fn log_services() -> Hp2VmConvertServices {
-        Hp2VmConvertServices {
-            is_class: log_is_class,
-        }
+        Hp2VmConvertServices { is_class: log_is_class }
     }
 
     // The literal class operand is a four-byte object-table index (EX_ObjectConst),
@@ -189,9 +181,7 @@ mod dynamic_and_meta_cast {
     fn execute_dynamic_cast_resolves_the_class_through_the_object_table_then_steps_the_castee() {
         unsafe {
             let mut storage = ObjectStorage::new();
-            let services = Hp2ObjectStorageServices {
-                check: storage_check,
-            };
+            let services = Hp2ObjectStorageServices { check: storage_check };
             let mut first: UObject = std::mem::zeroed();
             let mut second: UObject = std::mem::zeroed();
             let first = (&raw mut first).cast::<c_void>();
@@ -231,9 +221,7 @@ mod dynamic_and_meta_cast {
     fn execute_meta_cast_resolves_the_class_through_the_object_table_then_steps_the_castee() {
         unsafe {
             let mut storage = ObjectStorage::new();
-            let services = Hp2ObjectStorageServices {
-                check: storage_check,
-            };
+            let services = Hp2ObjectStorageServices { check: storage_check };
             let mut first: UObject = std::mem::zeroed();
             let mut second: UObject = std::mem::zeroed();
             let first = (&raw mut first).cast::<c_void>();
@@ -379,10 +367,7 @@ mod checked_expressions {
             (*p).outer_slot.write(0);
             (*p).frame.object = 2usize as Object;
             (*p).frame.code = ptr::addr_of_mut!((*p).redirected).cast();
-            ptr::addr_of_mut!((*p).table)
-                .cast::<Hp2VmNativeHandler>()
-                .add(0x80)
-                .write(nested);
+            ptr::addr_of_mut!((*p).table).cast::<Hp2VmNativeHandler>().add(0x80).write(nested);
             execute_int_to_float(
                 frame.cast(),
                 ptr::addr_of_mut!((*p).nested_result).cast(),
@@ -425,22 +410,13 @@ mod checked_expressions {
     #[test]
     fn scalar_narrowing_preserves_destination_width_and_boolean_low_bit() {
         unsafe {
-            assert_eq!(
-                word(execute_int_to_byte, &(-257i32).to_ne_bytes()),
-                0xa5a5a5ff
-            );
+            assert_eq!(word(execute_int_to_byte, &(-257i32).to_ne_bytes()), 0xa5a5a5ff);
             assert_eq!(word(execute_bool_to_byte, &2u32.to_ne_bytes()), 0xa5a5a500);
             assert_eq!(word(execute_bool_to_int, &2u32.to_ne_bytes()), 0);
-            assert_eq!(
-                word(execute_bool_to_float, &3u32.to_ne_bytes()),
-                1.0f32.to_bits()
-            );
+            assert_eq!(word(execute_bool_to_float, &3u32.to_ne_bytes()), 1.0f32.to_bits());
             assert_eq!(word(execute_int_to_bool, &i32::MIN.to_ne_bytes()), 1);
             assert_eq!(word(execute_byte_to_int, &[255u8]), 255);
-            assert_eq!(
-                word(execute_int_to_float, &16_777_217i32.to_ne_bytes()),
-                16_777_216f32.to_bits()
-            );
+            assert_eq!(word(execute_int_to_float, &16_777_217i32.to_ne_bytes()), 16_777_216f32.to_bits());
         }
     }
 
@@ -457,19 +433,10 @@ mod checked_expressions {
                 (f32::NEG_INFINITY, 0),
                 (f32::NAN, 0),
             ] {
-                assert_eq!(
-                    word(execute_float_to_byte, &value.to_ne_bytes()) & 255,
-                    expected
-                );
+                assert_eq!(word(execute_float_to_byte, &value.to_ne_bytes()) & 255, expected);
             }
-            assert_eq!(
-                word(execute_float_to_int, &f32::INFINITY.to_ne_bytes()),
-                i32::MAX as u32
-            );
-            assert_eq!(
-                word(execute_float_to_int, &f32::NEG_INFINITY.to_ne_bytes()),
-                i32::MIN as u32
-            );
+            assert_eq!(word(execute_float_to_int, &f32::INFINITY.to_ne_bytes()), i32::MAX as u32);
+            assert_eq!(word(execute_float_to_int, &f32::NEG_INFINITY.to_ne_bytes()), i32::MIN as u32);
             assert_eq!(word(execute_float_to_int, &f32::NAN.to_ne_bytes()), 0);
             assert_eq!(word(execute_float_to_bool, &(-0.0f32).to_ne_bytes()), 0);
             assert_eq!(word(execute_float_to_bool, &f32::NAN.to_ne_bytes()), 1);
@@ -480,45 +447,25 @@ mod checked_expressions {
     fn rotations_use_low_words_for_boolean_but_vector_to_rotator_matches_real_atan2() {
         unsafe extern "C" fn rotator_operand(_: Object, _: Object, result: Object) -> i32 {
             unsafe {
-                result.cast::<FRotator>().write(FRotator {
-                    pitch: 65536,
-                    yaw: -65536,
-                    roll: 0,
-                });
+                result.cast::<FRotator>().write(FRotator { pitch: 65536, yaw: -65536, roll: 0 });
             }
             0
         }
         unsafe extern "C" fn vector_bool_zero(_: Object, _: Object, result: Object) -> i32 {
             unsafe {
-                result.cast::<FVector>().write(FVector {
-                    x: -0.0,
-                    y: 0.0,
-                    z: 0.0,
-                });
+                result.cast::<FVector>().write(FVector { x: -0.0, y: 0.0, z: 0.0 });
             }
             0
         }
         unsafe extern "C" fn vector_bool_nan(_: Object, _: Object, result: Object) -> i32 {
             unsafe {
-                result.cast::<FVector>().write(FVector {
-                    x: 0.0,
-                    y: f32::NAN,
-                    z: 0.0,
-                });
+                result.cast::<FVector>().write(FVector { x: 0.0, y: f32::NAN, z: 0.0 });
             }
             0
         }
-        unsafe extern "C" fn vector_to_rotator_operand(
-            _: Object,
-            _: Object,
-            result: Object,
-        ) -> i32 {
+        unsafe extern "C" fn vector_to_rotator_operand(_: Object, _: Object, result: Object) -> i32 {
             unsafe {
-                result.cast::<FVector>().write(FVector {
-                    x: 0.0,
-                    y: 1.0,
-                    z: 0.0,
-                });
+                result.cast::<FVector>().write(FVector { x: 0.0, y: 1.0, z: 0.0 });
             }
             0
         }
@@ -544,10 +491,7 @@ mod checked_expressions {
             assert_eq!(call(execute_vector_to_bool, vector_bool_zero)[0], 0);
             assert_eq!(call(execute_vector_to_bool, vector_bool_nan)[0], 1);
             let rotator = call(execute_vector_to_rotator, vector_to_rotator_operand);
-            assert_eq!(
-                [rotator[0] as i32, rotator[1] as i32, rotator[2] as i32],
-                [0, 16383, 0]
-            );
+            assert_eq!([rotator[0] as i32, rotator[1] as i32, rotator[2] as i32], [0, 16383, 0]);
         }
     }
 
@@ -588,41 +532,11 @@ mod checked_expressions {
         // Handler, operand offset, operand bytes, operand count and expected output words.
         type PartialCase = (Handler, usize, [u8; 4], usize, [u32; 3]);
         let cases: [PartialCase; 5] = [
-            (
-                execute_int_to_bool,
-                0,
-                [1, 0, 0, 0],
-                1,
-                [1, 0xa5a5_a5a5, 0xa5a5_a5a5],
-            ),
-            (
-                execute_float_to_bool,
-                0,
-                (-0.0_f32).to_ne_bytes(),
-                4,
-                [0, 0xa5a5_a5a5, 0xa5a5_a5a5],
-            ),
-            (
-                execute_vector_to_bool,
-                8,
-                1_u32.to_ne_bytes(),
-                4,
-                [1, 0xa5a5_a5a5, 0xa5a5_a5a5],
-            ),
-            (
-                execute_vector_to_rotator,
-                4,
-                1.0_f32.to_ne_bytes(),
-                4,
-                [0, 16383, 0],
-            ),
-            (
-                execute_rotator_to_bool,
-                0,
-                65536_i32.to_ne_bytes(),
-                4,
-                [0, 0xa5a5_a5a5, 0xa5a5_a5a5],
-            ),
+            (execute_int_to_bool, 0, [1, 0, 0, 0], 1, [1, 0xa5a5_a5a5, 0xa5a5_a5a5]),
+            (execute_float_to_bool, 0, (-0.0_f32).to_ne_bytes(), 4, [0, 0xa5a5_a5a5, 0xa5a5_a5a5]),
+            (execute_vector_to_bool, 8, 1_u32.to_ne_bytes(), 4, [1, 0xa5a5_a5a5, 0xa5a5_a5a5]),
+            (execute_vector_to_rotator, 4, 1.0_f32.to_ne_bytes(), 4, [0, 16383, 0]),
+            (execute_rotator_to_bool, 0, 65536_i32.to_ne_bytes(), 4, [0, 0xa5a5_a5a5, 0xa5a5_a5a5]),
         ];
         for (handler, offset, bytes, count, expected) in cases {
             let mut invocation = Invocation::new(0x80);
@@ -642,20 +556,9 @@ mod checked_expressions {
                 },
                 Ok(())
             );
-            assert_eq!(
-                output,
-                [
-                    0xa5a5_a5a5,
-                    expected[0],
-                    expected[1],
-                    expected[2],
-                    0xa5a5_a5a5
-                ]
-            );
+            assert_eq!(output, [0xa5a5_a5a5, expected[0], expected[1], expected[2], 0xa5a5_a5a5]);
             assert_eq!(invocation.events, [1]);
-            assert_eq!(invocation.frame.code, unsafe {
-                invocation.code.as_mut_ptr().add(1)
-            });
+            assert_eq!(invocation.frame.code, unsafe { invocation.code.as_mut_ptr().add(1) });
         }
     }
 
@@ -681,17 +584,11 @@ mod checked_expressions {
             assert_eq!(output, [0xa5, if status == 0 { 255 } else { 0xa5 }, 0xa5]);
             assert_eq!(
                 invocation.nested_result,
-                if status == 0 {
-                    16_777_216_f32.to_bits()
-                } else {
-                    0xdead_beef
-                }
+                if status == 0 { 16_777_216_f32.to_bits() } else { 0xdead_beef }
             );
             assert_eq!(invocation.events, [1, 2]);
             assert_eq!(invocation.frame.object as usize, 3);
-            assert_eq!(invocation.frame.code, unsafe {
-                invocation.redirected.as_mut_ptr().add(1)
-            });
+            assert_eq!(invocation.frame.code, unsafe { invocation.redirected.as_mut_ptr().add(1) });
         }
     }
 
@@ -718,9 +615,7 @@ mod checked_expressions {
                 );
                 assert_eq!(output, [0xdead_beef; 5]);
                 assert_eq!(invocation.events, [1]);
-                assert_eq!(invocation.frame.code, unsafe {
-                    invocation.code.as_mut_ptr().add(1)
-                });
+                assert_eq!(invocation.frame.code, unsafe { invocation.code.as_mut_ptr().add(1) });
             }
         }
     }
@@ -729,11 +624,7 @@ mod checked_expressions {
     fn rotator_to_vector_matches_the_canonical_math_conversion() {
         unsafe extern "C" fn operand(_: Object, _: Object, result: Object) -> i32 {
             unsafe {
-                result.cast::<FRotator>().write(FRotator {
-                    pitch: 1000,
-                    yaw: 20000,
-                    roll: -5000,
-                });
+                result.cast::<FRotator>().write(FRotator { pitch: 1000, yaw: 20000, roll: -5000 });
             }
             0
         }
@@ -747,27 +638,15 @@ mod checked_expressions {
             locals: ptr::null_mut(),
             parent: ptr::null_mut(),
         };
-        let mut result = FVector {
-            x: 9.0,
-            y: 9.0,
-            z: 9.0,
-        };
+        let mut result = FVector { x: 9.0, y: 9.0, z: 9.0 };
         unsafe {
-            execute_rotator_to_vector(&raw mut frame, (&raw mut result).cast(), table.as_ptr())
-                .unwrap();
+            execute_rotator_to_vector(&raw mut frame, (&raw mut result).cast(), table.as_ptr()).unwrap();
         }
         let expected = hp2_core::math::rotator_vector(
-            FRotator {
-                pitch: 1000,
-                yaw: 20000,
-                roll: -5000,
-            },
+            FRotator { pitch: 1000, yaw: 20000, roll: -5000 },
             hp2_core::math::trig_table(),
         );
-        assert_eq!(
-            [result.x, result.y, result.z],
-            [expected.x, expected.y, expected.z]
-        );
+        assert_eq!([result.x, result.y, result.z], [expected.x, expected.y, expected.z]);
         assert_eq!(frame.code, unsafe { code.as_mut_ptr().add(1) });
     }
 }
@@ -824,16 +703,8 @@ mod checked_text {
                 nested: 0,
                 mutate_locale: false,
                 scalar: 0,
-                vector: FVector {
-                    x: 0.0,
-                    y: 0.0,
-                    z: 0.0,
-                },
-                rotator: FRotator {
-                    pitch: 0,
-                    yaw: 0,
-                    roll: 0,
-                },
+                vector: FVector { x: 0.0, y: 0.0, z: 0.0 },
+                rotator: FRotator { pitch: 0, yaw: 0, roll: 0 },
             }
         }
     }
@@ -859,8 +730,7 @@ mod checked_text {
     ) -> i32 {
         unsafe {
             (*context.cast::<State>()).allocations += 1;
-            if (*context.cast::<State>()).allocations == (*context.cast::<State>()).fail_allocation
-            {
+            if (*context.cast::<State>()).allocations == (*context.cast::<State>()).fail_allocation {
                 return -53;
             }
             let next = if bytes == 0 {
@@ -928,11 +798,7 @@ mod checked_text {
                     text
                 });
             }
-            if status != 0 {
-                status
-            } else {
-                (*state).operand_status
-            }
+            if status != 0 { status } else { (*state).operand_status }
         }
     }
 
@@ -945,18 +811,14 @@ mod checked_text {
 
     unsafe extern "C" fn vector_operand(object: Object, _: Object, result: Object) -> i32 {
         unsafe {
-            result
-                .cast::<FVector>()
-                .write((*object.cast::<State>()).vector);
+            result.cast::<FVector>().write((*object.cast::<State>()).vector);
         }
         0
     }
 
     unsafe extern "C" fn rotator_operand(object: Object, _: Object, result: Object) -> i32 {
         unsafe {
-            result
-                .cast::<FRotator>()
-                .write((*object.cast::<State>()).rotator);
+            result.cast::<FRotator>().write((*object.cast::<State>()).rotator);
         }
         0
     }
@@ -997,8 +859,7 @@ mod checked_text {
             locals: ptr::null_mut(),
             parent: ptr::null_mut(),
         };
-        let status =
-            unsafe { handler(&raw mut frame, output, table.as_ptr(), arrays(state), ansi) };
+        let status = unsafe { handler(&raw mut frame, output, table.as_ptr(), arrays(state), ansi) };
         assert_eq!(frame.code, unsafe { code.as_mut_ptr().add(1) });
         status
     }
@@ -1009,13 +870,7 @@ mod checked_text {
             let mut state = State::new(text);
             let mut output = 0;
             unsafe {
-                run(
-                    &raw mut state,
-                    execute_string_to_int,
-                    (&raw mut output).cast(),
-                    publication(),
-                )
-                .unwrap();
+                run(&raw mut state, execute_string_to_int, (&raw mut output).cast(), publication()).unwrap();
             }
             assert_eq!(output, expected);
             assert_eq!((state.allocations, state.frees), (1, 1));
@@ -1023,26 +878,14 @@ mod checked_text {
         let mut state = State::new("-257");
         let mut output = [0xa5; 3];
         unsafe {
-            run(
-                &raw mut state,
-                execute_string_to_byte,
-                output.as_mut_ptr().add(1).cast(),
-                publication(),
-            )
-            .unwrap();
+            run(&raw mut state, execute_string_to_byte, output.as_mut_ptr().add(1).cast(), publication())
+                .unwrap();
         }
         assert_eq!(output, [0xa5, 255, 0xa5]);
         let mut state = State::new("2147483648");
         let mut output = 73_i32;
         assert_eq!(
-            unsafe {
-                run(
-                    &raw mut state,
-                    execute_string_to_int,
-                    (&raw mut output).cast(),
-                    publication(),
-                )
-            },
+            unsafe { run(&raw mut state, execute_string_to_int, (&raw mut output).cast(), publication(),) },
             Err(1)
         );
         assert_eq!((output, state.frees), (73, 1));
@@ -1056,12 +899,7 @@ mod checked_text {
             let mut state = State::new("false");
             state.mutate_locale = true;
             let mut output = -1_i32;
-            let status = run(
-                &raw mut state,
-                execute_string_to_bool,
-                (&raw mut output).cast(),
-                publication(),
-            );
+            let status = run(&raw mut state, execute_string_to_bool, (&raw mut output).cast(), publication());
             (&raw mut G_TRUE).write(saved);
             assert_eq!(status, Ok(()));
             assert_eq!(output, 1);
@@ -1077,11 +915,7 @@ mod checked_text {
                 locals: ptr::null_mut(),
                 parent: ptr::null_mut(),
             };
-            let mut text = TArrayRaw {
-                data: ptr::null_mut(),
-                num: 0,
-                max: 0,
-            };
+            let mut text = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
             execute_bool_to_string(
                 &raw mut frame,
                 (&raw mut text).cast(),
@@ -1150,14 +984,7 @@ mod checked_text {
         ansi.services.to_ansi = parse_ansi;
         ACTIVE.with(|active| active.set(&raw mut state));
         let mut output = 0_u32;
-        let status = unsafe {
-            run(
-                &raw mut state,
-                execute_string_to_float,
-                (&raw mut output).cast(),
-                ansi,
-            )
-        };
+        let status = unsafe { run(&raw mut state, execute_string_to_float, (&raw mut output).cast(), ansi) };
         ACTIVE.with(|active| active.set(ptr::null_mut()));
         assert_eq!(status, Ok(()));
         assert_eq!(output, 2.5_f32.to_bits());
@@ -1179,24 +1006,14 @@ mod checked_text {
             ansi.services.to_ansi = parse_ansi;
             ACTIVE.with(|active| active.set(&raw mut state));
             let mut output = 0xdead_beef_u32;
-            let status = unsafe {
-                run(
-                    &raw mut state,
-                    execute_string_to_float,
-                    (&raw mut output).cast(),
-                    ansi,
-                )
-            };
+            let status =
+                unsafe { run(&raw mut state, execute_string_to_float, (&raw mut output).cast(), ansi) };
             ACTIVE.with(|active| active.set(ptr::null_mut()));
             assert_eq!(status, Err(expected));
             assert_eq!((state.parse_calls, state.frees), (calls, 1));
             assert_eq!(
                 output,
-                if operand_status == 0 && parse_status == 0 {
-                    2.5_f32.to_bits()
-                } else {
-                    0xdead_beef
-                }
+                if operand_status == 0 && parse_status == 0 { 2.5_f32.to_bits() } else { 0xdead_beef }
             );
         }
     }
@@ -1219,11 +1036,7 @@ mod checked_text {
                     locals: ptr::null_mut(),
                     parent: ptr::null_mut(),
                 };
-                let mut output = TArrayRaw {
-                    data: ptr::null_mut(),
-                    num: 0,
-                    max: 0,
-                };
+                let mut output = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
                 let status = execute_int_to_string(
                     &raw mut frame,
                     (&raw mut output).cast(),
@@ -1234,10 +1047,7 @@ mod checked_text {
                 assert_eq!((state.allocations, state.frees), (2, 1));
                 assert_eq!(frame.code, code.as_mut_ptr().add(1));
                 if fail_allocation == 0 {
-                    assert_eq!(
-                        ansi::strcmp(output.data.cast(), wide("-2147483648").as_ptr()),
-                        0
-                    );
+                    assert_eq!(ansi::strcmp(output.data.cast(), wide("-2147483648").as_ptr()), 0);
                 } else {
                     assert!(output.data.is_null());
                 }
@@ -1255,19 +1065,10 @@ mod checked_text {
             ("1junk, -2.25,3tail", [1.0, -2.25, 3.0]),
         ] {
             let mut state = State::new(text);
-            let mut output = FVector {
-                x: 9.0,
-                y: 9.0,
-                z: 9.0,
-            };
+            let mut output = FVector { x: 9.0, y: 9.0, z: 9.0 };
             unsafe {
-                run(
-                    &raw mut state,
-                    execute_string_to_vector,
-                    (&raw mut output).cast(),
-                    publication(),
-                )
-                .unwrap();
+                run(&raw mut state, execute_string_to_vector, (&raw mut output).cast(), publication())
+                    .unwrap();
             }
             assert_eq!([output.x, output.y, output.z], expected);
             assert_eq!((state.allocations, state.frees), (1, 1));
@@ -1277,19 +1078,9 @@ mod checked_text {
     #[test]
     fn string_to_rotator_uses_comma_prefixes_and_stops_after_three_components() {
         let mut state = State::new("-1,,65537,4");
-        let mut output = FRotator {
-            pitch: 9,
-            yaw: 9,
-            roll: 9,
-        };
+        let mut output = FRotator { pitch: 9, yaw: 9, roll: 9 };
         unsafe {
-            run(
-                &raw mut state,
-                execute_string_to_rotator,
-                (&raw mut output).cast(),
-                publication(),
-            )
-            .unwrap();
+            run(&raw mut state, execute_string_to_rotator, (&raw mut output).cast(), publication()).unwrap();
         }
         assert_eq!([output.pitch, output.yaw, output.roll], [-1, 0, 65537]);
         assert_eq!((state.allocations, state.frees), (1, 1));
@@ -1299,19 +1090,9 @@ mod checked_text {
     fn string_to_vector_component_failure_neither_publishes_nor_parses_the_suffix() {
         let mut state = State::new("10,20,30");
         ANSI_STATE.with(|cell| cell.borrow_mut().2 = 2);
-        let mut output = FVector {
-            x: 4.0,
-            y: 5.0,
-            z: 6.0,
-        };
-        let status = unsafe {
-            run(
-                &raw mut state,
-                execute_string_to_vector,
-                (&raw mut output).cast(),
-                publication(),
-            )
-        };
+        let mut output = FVector { x: 4.0, y: 5.0, z: 6.0 };
+        let status =
+            unsafe { run(&raw mut state, execute_string_to_vector, (&raw mut output).cast(), publication()) };
         assert_eq!(status, Err(1));
         assert_eq!([output.x, output.y, output.z], [4.0, 5.0, 6.0]);
         ANSI_STATE.with(|cell| assert_eq!(cell.borrow().1, 2));
@@ -1320,18 +1101,9 @@ mod checked_text {
     #[test]
     fn string_to_rotator_atoi_overflow_leaves_result_unpublished() {
         let mut state = State::new("10,2147483648,30");
-        let mut output = FRotator {
-            pitch: 4,
-            yaw: 5,
-            roll: 6,
-        };
+        let mut output = FRotator { pitch: 4, yaw: 5, roll: 6 };
         let status = unsafe {
-            run(
-                &raw mut state,
-                execute_string_to_rotator,
-                (&raw mut output).cast(),
-                publication(),
-            )
+            run(&raw mut state, execute_string_to_rotator, (&raw mut output).cast(), publication())
         };
         assert_eq!(status, Err(1));
         assert_eq!([output.pitch, output.yaw, output.roll], [4, 5, 6]);
@@ -1341,11 +1113,7 @@ mod checked_text {
     fn vector_to_string_formats_each_component_with_format_float() {
         unsafe {
             let mut state = State::new("");
-            state.vector = FVector {
-                x: -1.0,
-                y: 0.0,
-                z: 65537.5,
-            };
+            state.vector = FVector { x: -1.0, y: 0.0, z: 65537.5 };
             let mut code = [0x80, 0x16, 0x38];
             let mut table = [unexpected as Hp2VmNativeHandler; NATIVE_COUNT];
             table[0x80] = vector_operand;
@@ -1356,11 +1124,7 @@ mod checked_text {
                 locals: ptr::null_mut(),
                 parent: ptr::null_mut(),
             };
-            let mut output = TArrayRaw {
-                data: ptr::null_mut(),
-                num: 0,
-                max: 0,
-            };
+            let mut output = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
             execute_vector_to_string(
                 &raw mut frame,
                 (&raw mut output).cast(),
@@ -1368,13 +1132,7 @@ mod checked_text {
                 arrays(&raw mut state),
             )
             .unwrap();
-            assert_eq!(
-                ansi::strcmp(
-                    output.data.cast(),
-                    wide("-1.000000,0.000000,65537.500000").as_ptr()
-                ),
-                0
-            );
+            assert_eq!(ansi::strcmp(output.data.cast(), wide("-1.000000,0.000000,65537.500000").as_ptr()), 0);
             assert_eq!(frame.code, code.as_mut_ptr().add(1));
             array_storage::release(slots(&raw mut output), arrays(&raw mut state)).unwrap();
         }
@@ -1384,11 +1142,7 @@ mod checked_text {
     fn rotator_to_string_normalizes_to_low_words_before_formatting() {
         unsafe {
             let mut state = State::new("");
-            state.rotator = FRotator {
-                pitch: -1,
-                yaw: 65537,
-                roll: i32::MIN,
-            };
+            state.rotator = FRotator { pitch: -1, yaw: 65537, roll: i32::MIN };
             let mut code = [0x80, 0x16, 0x38];
             let mut table = [unexpected as Hp2VmNativeHandler; NATIVE_COUNT];
             table[0x80] = rotator_operand;
@@ -1399,11 +1153,7 @@ mod checked_text {
                 locals: ptr::null_mut(),
                 parent: ptr::null_mut(),
             };
-            let mut output = TArrayRaw {
-                data: ptr::null_mut(),
-                num: 0,
-                max: 0,
-            };
+            let mut output = TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 };
             execute_rotator_to_string(
                 &raw mut frame,
                 (&raw mut output).cast(),
@@ -1411,10 +1161,7 @@ mod checked_text {
                 arrays(&raw mut state),
             )
             .unwrap();
-            assert_eq!(
-                ansi::strcmp(output.data.cast(), wide("65535,1,0").as_ptr()),
-                0
-            );
+            assert_eq!(ansi::strcmp(output.data.cast(), wide("65535,1,0").as_ptr()), 0);
             assert_eq!(frame.code, code.as_mut_ptr().add(1));
             array_storage::release(slots(&raw mut output), arrays(&raw mut state)).unwrap();
         }

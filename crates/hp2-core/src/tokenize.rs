@@ -109,12 +109,7 @@ pub unsafe fn parse_token(
 /// # Safety
 /// `stream` must point to a writable cursor into a NUL-terminated `TCHAR` string;
 /// `result` must have `max_len` writable characters and `max_len` must be positive.
-pub unsafe fn parse_line(
-    stream: *mut *const Tchar,
-    result: *mut Tchar,
-    max_len: i32,
-    exact: bool,
-) -> bool {
+pub unsafe fn parse_line(stream: *mut *const Tchar, result: *mut Tchar, max_len: i32, exact: bool) -> bool {
     if stream.is_null() || result.is_null() {
         return false;
     }
@@ -134,10 +129,7 @@ pub unsafe fn parse_line(
         remaining -= 1;
         remaining > 0
     } {
-        if !is_quoted
-            && !exact
-            && unsafe { *cursor == b'/' as Tchar && *cursor.add(1) == b'/' as Tchar }
-        {
+        if !is_quoted && !exact && unsafe { *cursor == b'/' as Tchar && *cursor.add(1) == b'/' as Tchar } {
             ignore = true;
         }
         if !is_quoted && !exact && unsafe { *cursor == b'|' as Tchar } {
@@ -281,10 +273,7 @@ mod tests {
         let mut output = vec![0; 32];
         // SAFETY: input and output have valid NUL-terminated/writable storage.
         assert!(unsafe { parse_line(&mut cursor, output.as_mut_ptr(), 32, false) });
-        assert_eq!(
-            unsafe { contents(output.as_ptr()) },
-            wide("\"x//y|z\"")[..8]
-        );
+        assert_eq!(unsafe { contents(output.as_ptr()) }, wide("\"x//y|z\"")[..8]);
         assert_eq!(unsafe { suffix(cursor) }, wide("next")[..4]);
     }
 }

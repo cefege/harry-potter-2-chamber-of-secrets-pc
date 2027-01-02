@@ -112,18 +112,10 @@ mod tests {
 
     fn upper(value: Tchar) -> u32 {
         let value = value as u32;
-        if (b'a' as u32..=b'z' as u32).contains(&value) {
-            value - 32
-        } else {
-            value
-        }
+        if (b'a' as u32..=b'z' as u32).contains(&value) { value - 32 } else { value }
     }
 
-    unsafe extern "C" fn find_value(
-        map: *const c_void,
-        key: *const c_void,
-        out: *mut *const c_void,
-    ) -> i32 {
+    unsafe extern "C" fn find_value(map: *const c_void, key: *const c_void, out: *mut *const c_void) -> i32 {
         let state = unsafe { &*map.cast::<State>() };
         for (entry_key, entry_value) in &state.entries {
             let mut actual = key.cast::<Tchar>();
@@ -163,19 +155,13 @@ mod tests {
     fn format(source: &str) -> Vec<Tchar> {
         let source = wide(source);
         let mut state = State {
-            entries: vec![
-                (wide("Name"), wide("Harry")),
-                (wide("Percent"), wide("100%")),
-            ],
+            entries: vec![(wide("Name"), wide("Harry")), (wide("Percent"), wide("100%"))],
             output: Vec::new(),
         };
         let state_ptr = &mut state as *mut State;
         // SAFETY: pointers refer to live state members and remain valid for the call.
         let output = unsafe { &mut (*state_ptr).output as *mut Vec<Tchar> as *mut c_void };
-        let services = AppFormatServices {
-            find_value,
-            assign_result,
-        };
+        let services = AppFormatServices { find_value, assign_result };
         // SAFETY: all source strings are terminated and callbacks use this live state.
         unsafe { app_format(&services, source.as_ptr(), state_ptr.cast(), output).unwrap() };
         state.output

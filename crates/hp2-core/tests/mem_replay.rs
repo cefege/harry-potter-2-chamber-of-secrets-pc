@@ -119,12 +119,7 @@ impl Recorder {
     fn register(&self, ptr: *const c_void, bytes: usize, label: String) {
         let base = ptr as usize + DATA_OFFSET;
         let span = bytes.wrapping_sub(DATA_OFFSET);
-        self.chunks.borrow_mut().push(Entry {
-            ptr: ptr as usize,
-            base,
-            span,
-            label,
-        });
+        self.chunks.borrow_mut().push(Entry { ptr: ptr as usize, base, span, label });
     }
 
     fn retire(&self, ptr: *const c_void) {
@@ -143,11 +138,7 @@ impl Recorder {
             return "null".into();
         }
         let p = p as usize;
-        self.chunks
-            .borrow()
-            .iter()
-            .find(|e| e.ptr == p)
-            .map_or_else(|| "unknown".into(), |e| e.label.clone())
+        self.chunks.borrow().iter().find(|e| e.ptr == p).map_or_else(|| "unknown".into(), |e| e.label.clone())
     }
 
     /// Data pointer label: `label+offset` inside a registered chunk.
@@ -173,11 +164,7 @@ impl Recorder {
             // SAFETY: `c` is a live header on the chain.
             c = unsafe { (*c).next };
         }
-        if parts.is_empty() {
-            "-".into()
-        } else {
-            parts.join(">")
-        }
+        if parts.is_empty() { "-".into() } else { parts.join(">") }
     }
 }
 
@@ -232,12 +219,7 @@ struct Replay {
 
 impl Replay {
     fn new() -> Self {
-        Self {
-            rec: Recorder::new(),
-            out: String::new(),
-            cases: 0,
-            unused: Vec::new(),
-        }
+        Self { rec: Recorder::new(), out: String::new(), cases: 0, unused: Vec::new() }
     }
 
     /// Adds `unwind|` hook lines for a failing op. Returns whether it threw.
@@ -272,16 +254,8 @@ impl Replay {
                 .collect::<Vec<_>>()
                 .join(">")
         };
-        let mode = if self.rec.raise.get() {
-            "raise"
-        } else {
-            "return"
-        };
-        let malloc = if self.rec.malloc_fail.get() {
-            "fail"
-        } else {
-            "ok"
-        };
+        let mode = if self.rec.raise.get() { "raise" } else { "return" };
+        let malloc = if self.rec.malloc_fail.get() { "fail" } else { "ok" };
         self.out.push_str(&format!(
             "case|{}|{op}|stack={stack}|{args}|mode={mode}|malloc={malloc}|ret={ret}|threw={}|top={top}|end_off={end_off}|default={}|tag={tag}|top_chunk={top_chunk}|chain={chain}|unused={unused}\n",
             self.cases,
@@ -302,14 +276,7 @@ impl Replay {
         tag: *const c_void,
     ) {
         mem::init(st, default, tag);
-        self.emit(
-            "init",
-            name,
-            &format!("arg_default={default}|arg_tag={tag_text}"),
-            st,
-            "void",
-            false,
-        );
+        self.emit("init", name, &format!("arg_default={default}|arg_tag={tag_text}"), st, "void", false);
     }
 
     fn tick_case(&mut self, name: &str, st: &FMemStack) {
@@ -341,10 +308,7 @@ impl Replay {
 
     fn alloc_case(&mut self, name: &str, st: &mut FMemStack, min: i32) {
         // First-fit choice the port must make: the first unused chunk with DataSize >= min.
-        let chosen = self
-            .unused
-            .iter()
-            .position(|&c| unsafe { (*c).data_size } >= min);
+        let chosen = self.unused.iter().position(|&c| unsafe { (*c).data_size } >= min);
         // SAFETY: `st` is a live stack; the unused list holds only chunks from `alloc`.
         let r = unsafe { mem::allocate_new_chunk(st, min, &self.rec) };
         let threw = self.settle("allocate_new_chunk", r.as_ref().err().copied());
@@ -356,19 +320,9 @@ impl Replay {
             && !threw
         {
             let expect = self.unused.remove(i);
-            assert_eq!(
-                st.top_chunk, expect,
-                "first-fit reuse picked a different chunk"
-            );
+            assert_eq!(st.top_chunk, expect, "first-fit reuse picked a different chunk");
         }
-        self.emit(
-            "allocate_new_chunk",
-            name,
-            &format!("min={min}"),
-            st,
-            &ret,
-            threw,
-        );
+        self.emit("allocate_new_chunk", name, &format!("min={min}"), st, &ret, threw);
     }
 
     fn free_case(&mut self, name: &str, st: &mut FMemStack, newtop: *mut FTaggedMemory) {
@@ -382,14 +336,7 @@ impl Replay {
         }
         // SAFETY: `newtop` is null or on the current chain (fixture contract).
         unsafe { mem::free_chunks(st, newtop) };
-        self.emit(
-            "free_chunks",
-            name,
-            &format!("newtop={label}"),
-            st,
-            "void",
-            false,
-        );
+        self.emit("free_chunks", name, &format!("newtop={label}"), st, "void", false);
     }
 }
 

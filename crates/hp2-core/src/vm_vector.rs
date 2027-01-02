@@ -86,20 +86,10 @@ pub fn vector_float(op: u32, a: FVector, b: FVector) -> f32 {
 /// # Safety
 /// Operands/results are live aligned vector slots; they may overlap. All reads
 /// finish before assignment, and the result is published after the lvalue.
-pub unsafe fn vector_assign(
-    op: u32,
-    a: *mut FVector,
-    b: *const FVector,
-    s: f32,
-    result: *mut FVector,
-) {
+pub unsafe fn vector_assign(op: u32, a: *mut FVector, b: *const FVector, s: f32, result: *mut FVector) {
     unsafe {
         let old = a.read();
-        let rhs = if b.is_null() {
-            v(0.0, 0.0, 0.0)
-        } else {
-            b.read()
-        };
+        let rhs = if b.is_null() { v(0.0, 0.0, 0.0) } else { b.read() };
         let value = vector(op, old, rhs, s);
         a.write(value);
         result.write(value);
@@ -109,11 +99,7 @@ pub unsafe fn vector_assign(
 pub fn rotator(op: u32, a: FRotator, b: FRotator, s: f32) -> FRotator {
     match op {
         287..=291 => {
-            let s = if op == 289 || op == 291 {
-                1.0f32 / s
-            } else {
-                s
-            };
+            let s = if op == 289 || op == 291 { 1.0f32 / s } else { s };
             // UnGnuG appRound is truncation; ARM64 SCVTF/FMUL/FCVTZS
             // saturates overflow/infinity and converts NaN to zero.
             FRotator {
@@ -132,11 +118,9 @@ pub fn rotator(op: u32, a: FRotator, b: FRotator, s: f32) -> FRotator {
             yaw: a.yaw.wrapping_sub(b.yaw),
             roll: a.roll.wrapping_sub(b.roll),
         },
-        1031 => FRotator {
-            pitch: a.pitch as i16 as i32,
-            yaw: a.yaw as i16 as i32,
-            roll: a.roll as i16 as i32,
-        },
+        1031 => {
+            FRotator { pitch: a.pitch as i16 as i32, yaw: a.yaw as i16 as i32, roll: a.roll as i16 as i32 }
+        }
         _ => panic!("invalid rotator native {op}"),
     }
 }
@@ -151,20 +135,10 @@ pub fn rotator_compare(op: u32, a: FRotator, b: FRotator) -> u32 {
 
 /// # Safety
 /// Operands/result are aligned live rotator slots, possibly overlapping.
-pub unsafe fn rotator_assign(
-    op: u32,
-    a: *mut FRotator,
-    b: *const FRotator,
-    s: f32,
-    result: *mut FRotator,
-) {
+pub unsafe fn rotator_assign(op: u32, a: *mut FRotator, b: *const FRotator, s: f32, result: *mut FRotator) {
     unsafe {
         let old = a.read();
-        let rhs = if b.is_null() {
-            FRotator::default()
-        } else {
-            b.read()
-        };
+        let rhs = if b.is_null() { FRotator::default() } else { b.read() };
         let value = rotator(op, old, rhs, s);
         a.write(value);
         result.write(value);
@@ -192,14 +166,8 @@ pub fn axes(rot: FRotator, unaxes: bool, trig: &[f32; NUM_ANGLES]) -> FCoords {
     }
     let sin = |r: i32| trig[((r as u32 >> 2) & 16383) as usize];
     let cos = |r: i32| sin(r.wrapping_add(16384));
-    let (sy, cy, sp, cp, sr, cr) = (
-        sin(rot.yaw),
-        cos(rot.yaw),
-        sin(rot.pitch),
-        cos(rot.pitch),
-        sin(rot.roll),
-        cos(rot.roll),
-    );
+    let (sy, cy, sp, cp, sr, cr) =
+        (sin(rot.yaw), cos(rot.yaw), sin(rot.pitch), cos(rot.pitch), sin(rot.roll), cos(rot.roll));
     let transform = |a: FVector| {
         // Yaw, then pitch, then roll. Do not simplify zero products: the
         // original full coordinate multiplications preserve signed zero/NaN.
@@ -249,26 +217,13 @@ pub unsafe fn write_axes(c: FCoords, x: *mut FVector, y: *mut FVector, z: *mut F
 /// three rows before publishing any part of the inverse.
 pub unsafe fn invert(x: *mut FVector, y: *mut FVector, z: *mut FVector) {
     unsafe {
-        let c = FCoords {
-            origin: v(0.0, 0.0, 0.0),
-            x_axis: x.read(),
-            y_axis: y.read(),
-            z_axis: z.read(),
-        };
+        let c = FCoords { origin: v(0.0, 0.0, 0.0), x_axis: x.read(), y_axis: y.read(), z_axis: z.read() };
         write_axes(math::coords_inverse(&c), x, y, z);
     }
 }
 
 pub fn ortho_rotation(x: FVector, y: FVector, z: FVector, trig: &[f32; NUM_ANGLES]) -> FRotator {
-    math::coords_ortho_rotation(
-        &FCoords {
-            origin: v(0.0, 0.0, 0.0),
-            x_axis: x,
-            y_axis: y,
-            z_axis: z,
-        },
-        trig,
-    )
+    math::coords_ortho_rotation(&FCoords { origin: v(0.0, 0.0, 0.0), x_axis: x, y_axis: y, z_axis: z }, trig)
 }
 
 /// Evaluate OrthoRotation's three vector axes, then publish the derived rotator.
@@ -323,11 +278,7 @@ pub unsafe fn random_vector(
             status((services.frand)(context, &mut x))?;
             status((services.frand)(context, &mut y))?;
             status((services.frand)(context, &mut z))?;
-            let a = v(
-                x.mul_add(2.0, -1.0),
-                y.mul_add(2.0, -1.0),
-                z.mul_add(2.0, -1.0),
-            );
+            let a = v(x.mul_add(2.0, -1.0), y.mul_add(2.0, -1.0), z.mul_add(2.0, -1.0));
             let sq = dot3(a, a);
             if sq > 1.0 {
                 continue;
@@ -357,11 +308,7 @@ pub unsafe fn random_rotator(
             status((services.rand)(context, &mut r))?;
         }
         let angle = |n: i32| n.wrapping_mul(2) % 65535;
-        result.write(FRotator {
-            pitch: angle(pitch),
-            yaw: angle(yaw),
-            roll: angle(r),
-        });
+        result.write(FRotator { pitch: angle(pitch), yaw: angle(yaw), roll: angle(r) });
         Ok(())
     }
 }

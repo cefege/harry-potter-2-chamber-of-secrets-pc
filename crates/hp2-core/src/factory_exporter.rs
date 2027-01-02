@@ -69,8 +69,7 @@ pub enum Hp2FactoryExporterLeaf {
 
 #[repr(C)]
 pub struct Hp2FactoryExporterServices {
-    pub call:
-        unsafe extern "C" fn(*mut c_void, Hp2FactoryExporterLeaf, usize, usize, *mut usize) -> i32,
+    pub call: unsafe extern "C" fn(*mut c_void, Hp2FactoryExporterLeaf, usize, usize, *mut usize) -> i32,
 }
 
 #[repr(C)]
@@ -112,11 +111,7 @@ impl Flow<'_> {
         crate::sort::quicksort(
             count,
             |_| Ok(()),
-            |i, j| {
-                self.compare(unsafe { *ptr.add(i as usize) }, unsafe {
-                    *ptr.add(j as usize)
-                })
-            },
+            |i, j| self.compare(unsafe { *ptr.add(i as usize) }, unsafe { *ptr.add(j as usize) }),
             |i, j| unsafe { std::ptr::swap(ptr.add(i as usize), ptr.add(j as usize)) },
         )
     }
@@ -201,22 +196,14 @@ impl Flow<'_> {
     }
     fn export(&self, operation: O) -> Result<usize> {
         self.leaf(L::CheckInput)?;
-        let exporter = if self.args.input != 0 {
-            self.args.input
-        } else {
-            self.leaf(L::FindCall)?
-        };
+        let exporter = if self.args.input != 0 { self.args.input } else { self.leaf(L::FindCall)? };
         if exporter == 0 {
             self.get(L::ExportMissing, matches!(operation, O::Archive) as usize)?;
             return Ok(0);
         }
         let result = match operation {
             O::File => self.get(
-                if self.get(L::IsText, exporter)? != 0 {
-                    L::FileTextScope
-                } else {
-                    L::FileBinaryScope
-                },
+                if self.get(L::IsText, exporter)? != 0 { L::FileTextScope } else { L::FileBinaryScope },
                 exporter,
             )?,
             O::Archive => {
@@ -278,14 +265,8 @@ pub unsafe fn execute(
                 flow.leaf(L::BinarySentinel)?;
             }
             flow.get(L::Parse, args.input)?;
-            let result = flow.get(
-                if text {
-                    L::InvokeTextImport
-                } else {
-                    L::InvokeBinaryImport
-                },
-                args.input,
-            )?;
+            let result =
+                flow.get(if text { L::InvokeTextImport } else { L::InvokeBinaryImport }, args.input)?;
             if !text && result != 0 {
                 flow.get(L::PostProcess, result)?;
             }

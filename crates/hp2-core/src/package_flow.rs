@@ -24,7 +24,9 @@ impl ConformPath {
     }
 
     fn text(&self) -> &[u32] {
-        if self.raw.num <= 1 { return &[]; }
+        if self.raw.num <= 1 {
+            return &[];
+        }
         // Native FString transfer owns num initialized TCHARs, including NUL.
         unsafe { std::slice::from_raw_parts(self.raw.data.cast(), self.raw.num as usize - 1) }
     }
@@ -47,11 +49,8 @@ impl Hash for ConformPath {
 impl Drop for ConformPath {
     fn drop(&mut self) {
         // Preserve a pending transaction error while freeing native storage.
-        let slots = Hp2ArraySlots {
-            data: &mut self.raw.data,
-            num: &mut self.raw.num,
-            max: &mut self.raw.max,
-        };
+        let slots =
+            Hp2ArraySlots { data: &mut self.raw.data, num: &mut self.raw.num, max: &mut self.raw.max };
         let _ = unsafe { array_storage::release(slots, self.allocator) };
     }
 }
@@ -80,9 +79,7 @@ pub(crate) trait NameResolutionOps {
 }
 
 /// Resolves only the configured-name prefix, leaving package loading to its caller.
-pub(crate) fn resolve_config_name_with<O: NameResolutionOps>(
-    ops: &mut O,
-) -> Result<bool, O::Error> {
+pub(crate) fn resolve_config_name_with<O: NameResolutionOps>(ops: &mut O) -> Result<bool, O::Error> {
     if let Some(system) = ops.config_prefix()?
         && ops.name_length()? < 1024
         && ops.has_separator()?
@@ -93,15 +90,17 @@ pub(crate) fn resolve_config_name_with<O: NameResolutionOps>(
     Ok(true)
 }
 
-pub(crate) fn resolve_name_with<O: NameResolutionOps>(
-    ops: &mut O,
-) -> Result<bool, O::Error> {
-    if !resolve_config_name_with(ops)? { return Ok(false); }
+pub(crate) fn resolve_name_with<O: NameResolutionOps>(ops: &mut O) -> Result<bool, O::Error> {
+    if !resolve_config_name_with(ops)? {
+        return Ok(false);
+    }
     while ops.has_separator()? {
         if !ops.partial_fits()? {
             return Ok(false);
         }
-        let Some(outer) = ops.resolve_outer()? else { return Ok(false); };
+        let Some(outer) = ops.resolve_outer()? else {
+            return Ok(false);
+        };
         ops.publish_outer(outer);
         // Native package creation may reuse the original static name buffer.
         ops.advance_name()?;
@@ -126,7 +125,9 @@ pub(crate) fn lookup_object_with<O: ObjectLookupOps>(
     outer: usize,
     any_package: bool,
 ) -> Result<usize, O::Error> {
-    if name == 0 { return Ok(0); }
+    if name == 0 {
+        return Ok(0);
+    }
     let mut object = ops.hash_head(name, outer)?;
     while object != 0 {
         if ops.name(object)? == name && ops.outer(object)? == outer && ops.matches_class(object)? {
@@ -228,10 +229,7 @@ struct NameRemap {
 }
 static mut PACKAGE_REMAPS: Option<RemapBuffer<NameRemap>> = None;
 
-unsafe fn remap_snapshot(
-    remaps: *const RemapBuffer<NameRemap>,
-    from: i32,
-) -> Result<RemapBuffer<i32>> {
+unsafe fn remap_snapshot(remaps: *const RemapBuffer<NameRemap>, from: i32) -> Result<RemapBuffer<i32>> {
     // SAFETY: lookup is serialized; each pair is copied before an allocation.
     // Equal-key TMultiMap chains are newest-first, including after rehash,
     // because rehash visits insertion-order pairs and prepends each one.
@@ -268,14 +266,16 @@ pub(crate) unsafe fn initialize_remaps(names: PublishedNames) -> Result<()> {
             &raw mut from,
             crate::ansi::wide(b"UnrealI\0").as_ptr(),
             name::FNAME_ADD,
-        ).map_err(|_| 1)?;
+        )
+        .map_err(|_| 1)?;
         name::ctor(
             &names.services,
             names.storage,
             &raw mut to,
             crate::ansi::wide(b"UnrealShare\0").as_ptr(),
             name::FNAME_ADD,
-        ).map_err(|_| 1)?;
+        )
+        .map_err(|_| 1)?;
         let slot = &raw mut PACKAGE_REMAPS;
         let remaps = (*slot).as_mut().ok_or(1)? as *mut _;
         RemapBuffer::push(remaps, NameRemap { from: from.index, to: to.index })
@@ -580,14 +580,8 @@ pub struct Hp2PackageConstants {
 }
 #[repr(C)]
 pub struct Hp2PackageServices {
-    pub call: unsafe extern "C" fn(
-        *mut Hp2PackageArgs,
-        Hp2PackageLeaf,
-        usize,
-        usize,
-        usize,
-        *mut usize,
-    ) -> i32,
+    pub call:
+        unsafe extern "C" fn(*mut Hp2PackageArgs, Hp2PackageLeaf, usize, usize, usize, *mut usize) -> i32,
     pub constants: Hp2PackageConstants,
 }
 use Hp2PackageLeaf as L;
@@ -615,10 +609,7 @@ pub(crate) fn preload_loaded_with<O: LoadObjectsOps>(ops: &O) -> std::result::Re
     ops.set_current(0);
     let mut index = 0;
     while index < ops.loaded_count()? {
-        if ops.current() != 0
-            && ops.loaded_count()? > last_sorted
-            && index + 1 < ops.loaded_count()?
-        {
+        if ops.current() != 0 && ops.loaded_count()? > last_sorted && index + 1 < ops.loaded_count()? {
             ops.sort_loaded_from(index)?;
             last_sorted = ops.loaded_count()?;
         }
@@ -644,15 +635,21 @@ pub(crate) fn postload_loaded_with<O: LoadObjectsOps>(ops: &O) -> std::result::R
 }
 
 pub(crate) fn compare_loaded_with<O: LoadObjectsOps>(
-    ops: &O, a: usize, b: usize,
+    ops: &O,
+    a: usize,
+    b: usize,
 ) -> std::result::Result<i32, O::Error> {
     let current = ops.current();
     let al = ops.linker(a)?;
     let bl = ops.linker(b)?;
     let cl = ops.linker(current)?;
     if al != bl {
-        if al == cl { return Ok(-1); }
-        if bl == cl { return Ok(1); }
+        if al == cl {
+            return Ok(-1);
+        }
+        if bl == cl {
+            return Ok(1);
+        }
         // Stable linker object indices, rather than allocation addresses.
         let key = |linker| {
             if linker == 0 { Ok(-1) } else { ops.object_index(linker).map(i64::from) }
@@ -663,8 +660,12 @@ pub(crate) fn compare_loaded_with<O: LoadObjectsOps>(
     let bo = ops.serial_offset(bl, ops.linker_index(b)?)?;
     if al == cl {
         let co = ops.serial_offset(cl, ops.linker_index(current)?)?;
-        if ao > co && bo < co { return Ok(-1); }
-        if ao < co && bo > co { return Ok(1); }
+        if ao > co && bo < co {
+            return Ok(-1);
+        }
+        if ao < co && bo > co {
+            return Ok(1);
+        }
     }
     Ok(ao.wrapping_sub(bo))
 }
@@ -689,7 +690,11 @@ pub(crate) trait ResetLoadersOps {
 }
 
 pub(crate) fn reset_loaders_with<O: ResetLoadersOps>(
-    ops: &O, outer: usize, dynamic_only: bool, force_lazy_load: bool, runtime_static: usize,
+    ops: &O,
+    outer: usize,
+    dynamic_only: bool,
+    force_lazy_load: bool,
+    runtime_static: usize,
 ) -> std::result::Result<(), O::Error> {
     let mut index = ops.loader_count()? - 1;
     while index >= 0 {
@@ -705,7 +710,9 @@ pub(crate) fn reset_loaders_with<O: ResetLoadersOps>(
                     export += 1;
                 }
             } else {
-                if force_lazy_load { ops.detach_lazy(linker)?; }
+                if force_lazy_load {
+                    ops.detach_lazy(linker)?;
+                }
                 ops.delete_loader(linker)?;
             }
         }
@@ -722,22 +729,48 @@ struct Flow<'a> {
 
 impl ResetLoadersOps for Flow<'_> {
     type Error = i32;
-    fn loader_count(&self) -> Result<i32> { self.leaf(L::LoaderCount).map(|count| count as i32) }
-    fn loader_at(&self, index: i32) -> Result<usize> { self.get(L::LoaderCheckedAt, index as usize) }
-    fn loader_root(&self, linker: usize) -> Result<usize> { self.get(L::Root, linker) }
-    fn export_count(&self, linker: usize) -> Result<usize> { self.get(L::ExportCount, linker) }
-    fn export_object(&self, linker: usize, index: usize) -> Result<usize> { self.call(L::ExportObject, linker, index, 0) }
-    fn object_class_flags(&self, object: usize) -> Result<usize> { self.get(L::ClassFlags, self.get(L::Class, object)?) }
-    fn detach_export(&self, linker: usize, index: usize) -> Result<()> { self.call(L::DetachExport, linker, index, 0).map(|_| ()) }
-    fn detach_lazy(&self, linker: usize) -> Result<()> { self.get(L::DetachLazy, linker).map(|_| ()) }
-    fn delete_loader(&self, linker: usize) -> Result<()> { self.get(L::DeleteLoad, linker).map(|_| ()) }
+    fn loader_count(&self) -> Result<i32> {
+        self.leaf(L::LoaderCount).map(|count| count as i32)
+    }
+    fn loader_at(&self, index: i32) -> Result<usize> {
+        self.get(L::LoaderCheckedAt, index as usize)
+    }
+    fn loader_root(&self, linker: usize) -> Result<usize> {
+        self.get(L::Root, linker)
+    }
+    fn export_count(&self, linker: usize) -> Result<usize> {
+        self.get(L::ExportCount, linker)
+    }
+    fn export_object(&self, linker: usize, index: usize) -> Result<usize> {
+        self.call(L::ExportObject, linker, index, 0)
+    }
+    fn object_class_flags(&self, object: usize) -> Result<usize> {
+        self.get(L::ClassFlags, self.get(L::Class, object)?)
+    }
+    fn detach_export(&self, linker: usize, index: usize) -> Result<()> {
+        self.call(L::DetachExport, linker, index, 0).map(|_| ())
+    }
+    fn detach_lazy(&self, linker: usize) -> Result<()> {
+        self.get(L::DetachLazy, linker).map(|_| ())
+    }
+    fn delete_loader(&self, linker: usize) -> Result<()> {
+        self.get(L::DeleteLoad, linker).map(|_| ())
+    }
 }
 impl LoadObjectsOps for Flow<'_> {
     type Error = i32;
-    fn loaded_count(&self) -> Result<usize> { self.leaf(L::LoadedCount) }
-    fn loaded_at(&self, index: usize) -> Result<usize> { self.get(L::LoadedAt, index) }
-    fn current(&self) -> usize { CURRENT.load(Ordering::Relaxed) }
-    fn set_current(&self, object: usize) { CURRENT.store(object, Ordering::Relaxed); }
+    fn loaded_count(&self) -> Result<usize> {
+        self.leaf(L::LoadedCount)
+    }
+    fn loaded_at(&self, index: usize) -> Result<usize> {
+        self.get(L::LoadedAt, index)
+    }
+    fn current(&self) -> usize {
+        CURRENT.load(Ordering::Relaxed)
+    }
+    fn set_current(&self, object: usize) {
+        CURRENT.store(object, Ordering::Relaxed);
+    }
     fn sort_loaded_from(&self, index: usize) -> Result<()> {
         self.get(L::LoadedSort, index).map(|_| ())
     }
@@ -746,7 +779,9 @@ impl LoadObjectsOps for Flow<'_> {
     }
     fn preload_object(&self, object: usize) -> Result<()> {
         let linker = self.get(L::Linker, object)?;
-        if self.s.constants.check != 0 { self.check(linker != 0)?; }
+        if self.s.constants.check != 0 {
+            self.check(linker != 0)?;
+        }
         self.call(L::Preload, linker, object, 0).map(|_| ())
     }
     fn postload_object(&self, object: usize) -> Result<()> {
@@ -758,8 +793,12 @@ impl LoadObjectsOps for Flow<'_> {
         }
         Ok(())
     }
-    fn release_loaded(&self) -> Result<()> { self.leaf(L::LoadedRelease).map(|_| ()) }
-    fn linker(&self, object: usize) -> Result<usize> { self.get(L::Linker, object) }
+    fn release_loaded(&self) -> Result<()> {
+        self.leaf(L::LoadedRelease).map(|_| ())
+    }
+    fn linker(&self, object: usize) -> Result<usize> {
+        self.get(L::Linker, object)
+    }
     fn object_index(&self, object: usize) -> Result<i32> {
         self.get(L::ObjectIndex, object).map(|index| index as i32)
     }
@@ -800,16 +839,10 @@ impl Flow<'_> {
     /// terminator, stays within `text_capacity`.
     fn fits(&self, text: usize, offset: usize) -> Result<bool> {
         let len = self.get(L::TextLength, text)?;
-        Ok(offset
-            .checked_add(len)
-            .is_some_and(|end| end < self.s.constants.text_capacity))
+        Ok(offset.checked_add(len).is_some_and(|end| end < self.s.constants.text_capacity))
     }
     fn catch(&self, status: i32) -> Result<()> {
-        if self.leaf(L::CatchConst)? != 0 {
-            Ok(())
-        } else {
-            Err(status)
-        }
+        if self.leaf(L::CatchConst)? != 0 { Ok(()) } else { Err(status) }
     }
     fn each_object(&self, mut f: impl FnMut(usize) -> Result<()>) -> Result<()> {
         let mut i = 0;
@@ -845,11 +878,9 @@ impl Flow<'_> {
     }
     fn load_flags(&self, o: usize) -> Result<()> {
         let k = &self.s.constants;
-        for (not, yes) in [
-            (k.not_edit, k.load_edit),
-            (k.not_client, k.load_client),
-            (k.not_server, k.load_server),
-        ] {
+        for (not, yes) in
+            [(k.not_edit, k.load_edit), (k.not_client, k.load_client), (k.not_server, k.load_server)]
+        {
             if self.get(L::Flags, o)? & not == 0 {
                 self.call(L::SetFlags, o, yes, 0)?;
             }
@@ -894,11 +925,7 @@ impl Flow<'_> {
                 Ok(result)
             }
             O::SafeError => {
-                let flags = if self.leaf(L::Strict)? != 0 {
-                    k.no_fail
-                } else {
-                    a.flags
-                };
+                let flags = if self.leaf(L::Strict)? != 0 { k.no_fail } else { a.flags };
                 if flags & k.quiet == 0 {
                     self.leaf(L::WarnError)?;
                 }
@@ -917,11 +944,7 @@ impl Flow<'_> {
                 self.call(L::ResolveCall, 1, 0, 0)?;
                 let a = self.a();
                 let found = self.call(L::FindPackage, a.outer, a.name, 0)?;
-                if found != 0 {
-                    Ok(found)
-                } else {
-                    self.call(L::NewPackage, a.outer, a.name, 0)
-                }
+                if found != 0 { Ok(found) } else { self.call(L::NewPackage, a.outer, a.name, 0) }
             }
             O::Resolve => self.resolve(),
             O::GetLinker => self.get_linker(),
@@ -929,8 +952,7 @@ impl Flow<'_> {
             O::LoadClass => {
                 let result = (|| {
                     let class = self.leaf(L::ClassStatic)?;
-                    let result =
-                        self.call(L::LoadObjectCall, class, a.outer, a.flags | k.throw_flag)?;
+                    let result = self.call(L::LoadObjectCall, class, a.outer, a.flags | k.throw_flag)?;
                     if result != 0 && self.call(L::ChildOf, result, a.object_class, 0)? == 0 {
                         self.call(L::ClassMismatch, result, a.object_class, 0)?;
                     }
@@ -948,13 +970,9 @@ impl Flow<'_> {
             O::LoadPackage => {
                 self.leaf(L::BeginCall)?;
                 let result = (|| {
-                    let filename = if a.filename != 0 {
-                        a.filename
-                    } else {
-                        self.get(L::ObjectNameText, a.outer)?
-                    };
-                    let linker =
-                        self.call(L::GetLinkerCall, a.outer, filename, a.flags | k.throw_flag)?;
+                    let filename =
+                        if a.filename != 0 { a.filename } else { self.get(L::ObjectNameText, a.outer)? };
+                    let linker = self.call(L::GetLinkerCall, a.outer, filename, a.flags | k.throw_flag)?;
                     if a.flags & k.verify == 0 {
                         self.get(L::LoadAll, linker)?;
                     }
@@ -1067,12 +1085,7 @@ impl Flow<'_> {
                     let flags = self.get(L::Flags, o)?;
                     if flags & k.transient == 0 || flags & k.public_flag != 0 {
                         let count = self.call(L::ObjectUsage, a.linker, o, 0)? as i32;
-                        self.call(
-                            L::SetObjectUsage,
-                            a.linker,
-                            o,
-                            count.wrapping_add(1) as usize,
-                        )?;
+                        self.call(L::SetObjectUsage, a.linker, o, count.wrapping_add(1) as usize)?;
                         if self.get(L::Flags, o)? & k.tag_exp == 0 {
                             self.call(L::SetFlags, o, k.tag_imp, 0)?;
                             self.load_flags(o)?;
@@ -1088,12 +1101,7 @@ impl Flow<'_> {
             O::TagName => {
                 self.call(L::SetNameFlags, a.name, k.tag_exp | a.context, 0)?;
                 let count = self.call(L::NameUsage, a.linker, a.name, 0)? as i32;
-                self.call(
-                    L::SetNameUsage,
-                    a.linker,
-                    a.name,
-                    count.wrapping_add(1) as usize,
-                )
+                self.call(L::SetNameUsage, a.linker, a.name, count.wrapping_add(1) as usize)
             }
             O::Save => self.save(),
             O::Untag => {
@@ -1122,12 +1130,10 @@ impl Flow<'_> {
                     },
                     |flow, object| flow.get(L::Flags, object as usize).map(|flags| flags as u32),
                     |flow, object, outer| {
-                        flow.call(L::IsIn, object as usize, outer as usize, 0)
-                            .map(|inside| inside != 0)
+                        flow.call(L::IsIn, object as usize, outer as usize, 0).map(|inside| inside != 0)
                     },
                     |flow, object| {
-                        flow.call(L::TagExportCall, flow.a().archive, object as usize, 0)
-                            .map(|_| ())
+                        flow.call(L::TagExportCall, flow.a().archive, object as usize, 0).map(|_| ())
                     },
                 )?;
                 Ok(0)
@@ -1205,7 +1211,9 @@ impl Flow<'_> {
                     |flow| flow.leaf(L::NameCount),
                     |_flow, index| Ok(index as i32),
                     |flow, name| {
-                        if flow.get(L::NameExists, name as usize)? == 0 { return Ok(0); }
+                        if flow.get(L::NameExists, name as usize)? == 0 {
+                            return Ok(0);
+                        }
                         flow.get(L::NameFlags, name as usize).map(|flags| flags as u32)
                     },
                     |flow, name| flow.get(L::AddName, name as usize).map(|_| ()),
@@ -1234,42 +1242,26 @@ impl Flow<'_> {
                 package_save::conform_name_prefix_with(
                     &mut flow,
                     |flow| flow.get(L::NameMapCount, flow.a().conform),
-                    |flow, index| {
-                        flow.call(L::NameMapAt, flow.a().conform, index, 0)
-                            .map(|name| name as i32)
-                    },
+                    |flow, index| flow.call(L::NameMapAt, flow.a().conform, index, 0).map(|name| name as i32),
                     |flow, name| {
                         let found = flow.call(L::FindName, flow.a().linker, name as usize, 0)? as i32;
                         Ok((found >= 0).then_some(found as usize))
                     },
-                    |flow, index| {
-                        flow.call(L::NameMapAt, flow.a().linker, index, 0)
-                            .map(|name| name as i32)
-                    },
+                    |flow, index| flow.call(L::NameMapAt, flow.a().linker, index, 0).map(|name| name as i32),
                     |flow| {
                         flow.leaf(L::AppendNameSlot)?;
                         Ok(flow.get(L::NameMapCount, flow.a().linker)? - 1)
                     },
-                    |flow, index, name| {
-                        flow.call(L::SetNameMap, index, name as usize, 0).map(|_| ())
-                    },
-                    |flow, left, right| {
-                        flow.call(L::SwapNames, left, right, 0).map(|_| ())
-                    },
+                    |flow, index, name| flow.call(L::SetNameMap, index, name as usize, 0).map(|_| ()),
+                    |flow, left, right| flow.call(L::SwapNames, left, right, 0).map(|_| ()),
                 )?;
                 package_save::check_conform_names_with(
                     &mut flow,
                     k.slow != 0,
                     k.check != 0,
                     |flow| flow.get(L::NameMapCount, flow.a().conform),
-                    |flow, index| {
-                        flow.call(L::NameMapAt, flow.a().conform, index, 0)
-                            .map(|name| name as i32)
-                    },
-                    |flow, index| {
-                        flow.call(L::NameMapAt, flow.a().linker, index, 0)
-                            .map(|name| name as i32)
-                    },
+                    |flow, index| flow.call(L::NameMapAt, flow.a().conform, index, 0).map(|name| name as i32),
+                    |flow, index| flow.call(L::NameMapAt, flow.a().linker, index, 0).map(|name| name as i32),
                     |_flow| Ok(original.len()),
                     |_flow, index| Ok(original[index]),
                     |flow, name| {
@@ -1289,13 +1281,7 @@ impl Flow<'_> {
                     |flow, count| flow.get(L::SetNameCount, count).map(|_| ()),
                     |flow, name| flow.get(L::SaveName, name as usize).map(|_| ()),
                     |flow, name, usage| {
-                        flow.call(
-                            L::SetNameUsage,
-                            flow.a().linker,
-                            name as usize,
-                            usage as usize,
-                        )
-                        .map(|_| ())
+                        flow.call(L::SetNameUsage, flow.a().linker, name as usize, usage as usize).map(|_| ())
                     },
                 )?;
                 Ok(0)
@@ -1327,11 +1313,7 @@ impl Flow<'_> {
                 self.leaf(L::SortImportMap)
             }
             O::SortExports => {
-                let first = if a.conform != 0 {
-                    self.run(O::ConformExports)?
-                } else {
-                    0
-                };
+                let first = if a.conform != 0 { self.run(O::ConformExports)? } else { 0 };
                 self.get(L::SortExportMap, first)?;
                 self.get(L::SetExportCount, self.get(L::ExportCount, a.linker)?)
             }
@@ -1356,7 +1338,12 @@ impl Flow<'_> {
                     |_| Ok(original.len()),
                     |(flow, _, names), index| {
                         let mut path = ConformPath::new(allocator);
-                        flow.call(L::ObjectFullName, original[index].object(), ptr::addr_of_mut!(path.raw) as usize, 0)?;
+                        flow.call(
+                            L::ObjectFullName,
+                            original[index].object(),
+                            ptr::addr_of_mut!(path.raw) as usize,
+                            0,
+                        )?;
                         names.insert(path, index);
                         Ok(())
                     },
@@ -1366,18 +1353,25 @@ impl Flow<'_> {
                         flow.call(L::ConformFullName, index, ptr::addr_of_mut!(path.raw) as usize, 0)?;
                         Ok(names.get(&path).copied())
                     },
-                    |(flow, _, _), index| flow.get(L::AppendExportRecord, original[index].0.as_ptr() as usize).map(|_| ()),
+                    |(flow, _, _), index| {
+                        flow.get(L::AppendExportRecord, original[index].0.as_ptr() as usize).map(|_| ())
+                    },
                     |(flow, _, _), index| {
                         let last = flow.get(L::ExportCount, flow.a().linker)? - 1;
                         let object = flow.call(L::ExportObject, flow.a().linker, last, 0)?;
                         Ok(object == original[index].object())
                     },
-                    |(_, used, _), index| { used[index] = true; Ok(()) },
+                    |(_, used, _), index| {
+                        used[index] = true;
+                        Ok(())
+                    },
                     |(flow, _, _)| flow.leaf(L::AddEmptyExport).map(|_| ()),
                     |(_, used, _), index| Ok(used[index]),
                     |(flow, _, _), index| {
                         for export in 0..flow.get(L::ExportCount, flow.a().linker)? {
-                            if flow.call(L::ExportObject, flow.a().linker, export, 0)? == original[index].object() {
+                            if flow.call(L::ExportObject, flow.a().linker, export, 0)?
+                                == original[index].object()
+                            {
                                 return Ok(true);
                             }
                         }
@@ -1389,11 +1383,7 @@ impl Flow<'_> {
             }
             O::CompareName | O::CompareImport | O::CompareExport => {
                 let linker = TEMP_SAVE.load(Ordering::Relaxed);
-                let leaf = if matches!(op, O::CompareName) {
-                    L::NameUsage
-                } else {
-                    L::ObjectUsage
-                };
+                let leaf = if matches!(op, O::CompareName) { L::NameUsage } else { L::ObjectUsage };
                 let first = self.call(leaf, linker, a.outer, 0)? as i32;
                 let second = self.call(leaf, linker, a.base, 0)? as i32;
                 Ok(package_save::compare_qsort_mapped_values(first, second) as usize)
@@ -1413,13 +1403,8 @@ impl Flow<'_> {
                             .map(|object| object as *mut hp2_abi::engine::generated::UObject)
                     },
                     |flow, object, usage| {
-                        flow.call(
-                            L::SetObjectUsage,
-                            flow.a().linker,
-                            object as usize,
-                            usage as usize,
-                        )
-                        .map(|_| ())
+                        flow.call(L::SetObjectUsage, flow.a().linker, object as usize, usage as usize)
+                            .map(|_| ())
                     },
                 )?;
                 Ok(0)
@@ -1488,11 +1473,7 @@ impl Flow<'_> {
             self.check(self.leaf(L::BeginCount)? != 0)?;
         }
         let a = self.a();
-        let mut result = if a.outer != 0 {
-            self.loader_for(a.outer)?
-        } else {
-            0
-        };
+        let mut result = if a.outer != 0 { self.loader_for(a.outer)? } else { 0 };
         let attempted = (|| {
             let filename = self.get(L::Buffer, 0)?;
             self.call(L::TerminateText, filename, 0, 0)?;
@@ -1572,10 +1553,7 @@ impl Flow<'_> {
             }
         }
         let a = self.a();
-        if a.sandbox != 0
-            && a.outer != 0
-            && self.call(L::SandboxSupports, a.sandbox, a.outer, 0)? == 0
-        {
+        if a.sandbox != 0 && a.outer != 0 && self.call(L::SandboxSupports, a.sandbox, a.outer, 0)? == 0 {
             self.leaf(L::SandboxLog)?;
             result = 0;
         }
@@ -1605,12 +1583,7 @@ impl Flow<'_> {
             }
             let a = self.a();
             let linker = if a.flags & k.disallow_files == 0 {
-                self.call(
-                    L::GetLinkerCall,
-                    a.outer,
-                    a.filename,
-                    a.flags | k.throw_flag | k.allow_dll,
-                )?
+                self.call(L::GetLinkerCall, a.outer, a.filename, a.flags | k.throw_flag | k.allow_dll)?
             } else {
                 0
             };
@@ -1650,12 +1623,7 @@ impl Flow<'_> {
                         let text = unsafe { names.text(remaps.at(i)) } as usize;
                         let outer = self.call(L::CreateCall, 0, text, 0)?;
                         self.update(|a| a.outer = outer);
-                        result = self.call(
-                            L::LoadObjectCall,
-                            a.object_class,
-                            outer,
-                            a.flags | k.no_remap,
-                        )?;
+                        result = self.call(L::LoadObjectCall, a.object_class, outer, a.flags | k.no_remap)?;
                         if result != 0 {
                             return Ok(result);
                         }
@@ -1681,10 +1649,8 @@ impl Flow<'_> {
                 Ok(())
             },
             |i, j| {
-                self.compare_loaded(unsafe { *objects.add(i as usize) }, unsafe {
-                    *objects.add(j as usize)
-                })
-                .map(|v| v as i32)
+                self.compare_loaded(unsafe { *objects.add(i as usize) }, unsafe { *objects.add(j as usize) })
+                    .map(|v| v as i32)
             },
             |i, j| unsafe { ptr::swap(objects.add(i as usize), objects.add(j as usize)) },
         )?;
@@ -1723,12 +1689,7 @@ impl Flow<'_> {
             self.leaf(L::SaveWarning)?;
             return Ok(0);
         }
-        self.call(
-            L::CopyText,
-            self.call(L::AdvanceText, tmp, c, 0)?,
-            self.get(L::Buffer, 2)?,
-            0,
-        )?;
+        self.call(L::CopyText, self.call(L::AdvanceText, tmp, c, 0)?, self.get(L::Buffer, 2)?, 0)?;
         self.leaf(L::SavingStatus)?;
         self.call(L::ResetCall, a.outer, 0, 1)?;
         self.scope(O::Untag)?;
@@ -1796,14 +1757,18 @@ impl Flow<'_> {
                     let class = flow.get(L::Class, object)?;
                     let mapped = flow.call(L::ObjectUsage, args.linker, class, 0)?;
                     flow.call(L::SetExportClass, index, mapped, 0)?;
-                    if flow.s.constants.check != 0 { flow.check(mapped != 0)?; }
+                    if flow.s.constants.check != 0 {
+                        flow.check(mapped != 0)?;
+                    }
                 }
                 if flow.get(L::IsStruct, object)? != 0 {
                     let parent = flow.get(L::Super, object)?;
                     if parent != 0 {
                         let mapped = flow.call(L::ObjectUsage, args.linker, parent, 0)?;
                         flow.call(L::SetExportSuper, index, mapped, 0)?;
-                        if flow.s.constants.check != 0 { flow.check(mapped != 0)?; }
+                        if flow.s.constants.check != 0 {
+                            flow.check(mapped != 0)?;
+                        }
                     }
                 }
                 let outer = flow.get(L::Outer, object)?;
@@ -1813,24 +1778,17 @@ impl Flow<'_> {
                     }
                     let mapped = flow.call(L::ObjectUsage, args.linker, outer, 0)?;
                     flow.call(L::SetExportPackage, index, mapped, 0)?;
-                    if flow.s.constants.check != 0 { flow.check((mapped as i32) > 0)?; }
+                    if flow.s.constants.check != 0 {
+                        flow.check((mapped as i32) > 0)?;
+                    }
                 }
                 let offset = flow.get(L::Tell, args.linker)?;
                 flow.call(L::SetExportOffsetOf, index, offset, 0).map(|_| ())
             },
-            |flow, object| {
-                flow.call(L::Serialize, object as usize, flow.a().linker, 1)
-                    .map(|_| ())
-            },
+            |flow, object| flow.call(L::Serialize, object as usize, flow.a().linker, 1).map(|_| ()),
             |flow| flow.get(L::Tell, flow.a().linker).map(|offset| offset as u64),
-            |flow, index| {
-                flow.call(L::SerialOffset, flow.a().linker, index, 0)
-                    .map(|offset| offset as u64)
-            },
-            |flow, index, size| {
-                flow.call(L::SetExportSize, index, size as usize, 0)
-                    .map(|_| ())
-            },
+            |flow, index| flow.call(L::SerialOffset, flow.a().linker, index, 0).map(|offset| offset as u64),
+            |flow, index, size| flow.call(L::SetExportSize, index, size as usize, 0).map(|_| ()),
         )?;
         Ok(0)
     }
@@ -1842,12 +1800,24 @@ impl ObjectLookupOps for Flow<'_> {
         let index = if outer == 0 { 0 } else { self.get(L::ObjectIndex, outer)? };
         self.get(L::HashHead, self.call(L::HashBucket, name, index, 0)?)
     }
-    fn name(&self, object: usize) -> Result<usize> { self.get(L::ObjectName, object) }
-    fn outer(&self, object: usize) -> Result<usize> { self.get(L::Outer, object) }
-    fn matches_class(&self, object: usize) -> Result<bool> { Flow::matches_class(self, object) }
-    fn next(&self, object: usize) -> Result<usize> { self.get(L::HashNext, object) }
-    fn count(&self) -> Result<usize> { self.leaf(L::ObjectCount) }
-    fn at(&self, index: usize) -> Result<usize> { self.get(L::ObjectAt, index) }
+    fn name(&self, object: usize) -> Result<usize> {
+        self.get(L::ObjectName, object)
+    }
+    fn outer(&self, object: usize) -> Result<usize> {
+        self.get(L::Outer, object)
+    }
+    fn matches_class(&self, object: usize) -> Result<bool> {
+        Flow::matches_class(self, object)
+    }
+    fn next(&self, object: usize) -> Result<usize> {
+        self.get(L::HashNext, object)
+    }
+    fn count(&self) -> Result<usize> {
+        self.leaf(L::ObjectCount)
+    }
+    fn at(&self, index: usize) -> Result<usize> {
+        self.get(L::ObjectAt, index)
+    }
 }
 
 impl NameResolutionOps for &Flow<'_> {
@@ -1857,39 +1827,57 @@ impl NameResolutionOps for &Flow<'_> {
         let user = self.get(L::UserPrefix, self.a().name)? != 0;
         Ok(if system || user { Some(system) } else { None })
     }
-    fn name_length(&mut self) -> Result<usize> { self.get(L::TextLength, self.a().name) }
-    fn has_separator(&mut self) -> Result<bool> { Ok(self.get(L::FindDot, self.a().name)? != 0) }
+    fn name_length(&mut self) -> Result<usize> {
+        self.get(L::TextLength, self.a().name)
+    }
+    fn has_separator(&mut self) -> Result<bool> {
+        Ok(self.get(L::FindDot, self.a().name)? != 0)
+    }
     fn resolve_config(&mut self, system: bool) -> Result<bool> {
         let section = self.get(L::Buffer, 3)?;
         self.call(L::CopyText, section, self.call(L::AdvanceText, self.a().name, 4, 0)?, 0)?;
         let mut key = section;
         loop {
             let dot = self.get(L::FindDot, key)?;
-            if dot == 0 { break; }
+            if dot == 0 {
+                break;
+            }
             key = self.call(L::AdvanceText, dot, 1, 0)?;
         }
-        if self.s.constants.check != 0 { self.check(key != section)?; }
+        if self.s.constants.check != 0 {
+            self.check(key != section)?;
+        }
         self.call(L::TerminateText, key, usize::MAX, 0)?;
         let name = self.call(L::ConfigGet, section, key, usize::from(system))?;
         if name == 0 {
-            if self.a().context != 0 { self.leaf(L::ConfigMissing)?; }
+            if self.a().context != 0 {
+                self.leaf(L::ConfigMissing)?;
+            }
             return Ok(false);
         }
         self.update(|a| a.name = name);
         Ok(true)
     }
-    fn partial_fits(&mut self) -> Result<bool> { self.fits(self.a().name, 0) }
+    fn partial_fits(&mut self) -> Result<bool> {
+        self.fits(self.a().name, 0)
+    }
     fn resolve_outer(&mut self) -> Result<Option<usize>> {
         let a = self.a();
         let partial = self.get(L::Buffer, 1)?;
         self.call(L::CopyText, partial, a.name, 0)?;
         self.call(L::TerminateText, self.get(L::FindDot, partial)?, 0, 0)?;
-        if a.flags != 0 { return self.call(L::CreateCall, a.outer, partial, 0).map(Some); }
+        if a.flags != 0 {
+            return self.call(L::CreateCall, a.outer, partial, 0).map(Some);
+        }
         let mut outer = self.call(L::FindPackage, a.outer, partial, 0)?;
-        if outer == 0 { outer = self.call(L::FindAny, a.outer, partial, 0)?; }
+        if outer == 0 {
+            outer = self.call(L::FindAny, a.outer, partial, 0)?;
+        }
         Ok((outer != 0).then_some(outer))
     }
-    fn publish_outer(&mut self, outer: usize) { self.update(|a| a.outer = outer); }
+    fn publish_outer(&mut self, outer: usize) {
+        self.update(|a| a.outer = outer);
+    }
     fn advance_name(&mut self) -> Result<()> {
         let dot = self.get(L::FindDot, self.a().name)?;
         let name = self.call(L::AdvanceText, dot, 1, 0)?;
@@ -1968,7 +1956,9 @@ mod tests {
     impl Drop for RemapAllocator {
         fn drop(&mut self) {
             // SAFETY: every buffer using this context has already been dropped.
-            unsafe { drop(Box::from_raw(self.0)); }
+            unsafe {
+                drop(Box::from_raw(self.0));
+            }
         }
     }
     unsafe extern "C" fn remap_realloc(
@@ -2003,7 +1993,8 @@ mod tests {
         if allocator.fail_alloc || allocator.allocations_remaining == Some(0) {
             return 17;
         }
-        let replacement = unsafe { std::alloc::alloc(std::alloc::Layout::from_size_align(bytes, 8).unwrap()) };
+        let replacement =
+            unsafe { std::alloc::alloc(std::alloc::Layout::from_size_align(bytes, 8).unwrap()) };
         if replacement.is_null() {
             return 17;
         }
@@ -2021,11 +2012,7 @@ mod tests {
         unsafe { *out = replacement.cast() };
         0
     }
-    unsafe extern "C" fn remap_size(
-        _context: *mut std::ffi::c_void,
-        bytes: usize,
-        out: *mut i32,
-    ) -> i32 {
+    unsafe extern "C" fn remap_size(_context: *mut std::ffi::c_void, bytes: usize, out: *mut i32) -> i32 {
         match i32::try_from(bytes) {
             Ok(bytes) => {
                 unsafe { *out = bytes };
@@ -2034,10 +2021,7 @@ mod tests {
             Err(_) => 18,
         }
     }
-    unsafe extern "C" fn remap_free(
-        context: *mut std::ffi::c_void,
-        data: *mut std::ffi::c_void,
-    ) -> i32 {
+    unsafe extern "C" fn remap_free(context: *mut std::ffi::c_void, data: *mut std::ffi::c_void) -> i32 {
         let allocator = unsafe { &mut *context.cast::<RemapAllocatorState>() };
         allocator.frees += 1;
         let bytes = allocator.allocations.remove(&data.addr()).unwrap();
@@ -2160,10 +2144,7 @@ mod tests {
             };
             let services = Hp2PackageServices {
                 call: failed_load_call,
-                constants: Hp2PackageConstants {
-                    no_remap: 4,
-                    ..Default::default()
-                },
+                constants: Hp2PackageConstants { no_remap: 4, ..Default::default() },
             };
             assert_eq!(unsafe { execute(&services, O::LoadObject, &mut args, None) }, Ok(0));
             assert_eq!(trace, [L::BeginCall, L::ResolveCall, L::CatchConst, L::EndCall, L::SafeCaught]);
@@ -2247,9 +2228,8 @@ mod tests {
         out: *mut usize,
     ) -> i32 {
         // Test callbacks also must never unwind through an extern-C frame.
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
-            dispatch(p, leaf, a, b, c)
-        }));
+        let result =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { dispatch(p, leaf, a, b, c) }));
         match result {
             Ok(Ok(value)) => {
                 unsafe { *out = value };
@@ -2259,13 +2239,7 @@ mod tests {
             Err(_) => 91,
         }
     }
-    unsafe fn dispatch(
-        p: *mut Hp2PackageArgs,
-        leaf: L,
-        a: usize,
-        b: usize,
-        c: usize,
-    ) -> Result<usize> {
+    unsafe fn dispatch(p: *mut Hp2PackageArgs, leaf: L, a: usize, b: usize, c: usize) -> Result<usize> {
         let q = unsafe { *p };
         let m = unsafe { &mut *(q.native as *mut Model) };
         m.trace.push((leaf, a, b, c));
@@ -2289,11 +2263,7 @@ mod tests {
             L::ImportCount => Ok(m.global_imports),
             L::LoaderCount => Ok((!m.imports.is_empty()) as usize),
             L::LoaderAt => Ok(100),
-            L::Flags => Ok(m
-                .object_flags
-                .get(&a)
-                .copied()
-                .unwrap_or((!m.preloaded.contains(&a)) as usize)),
+            L::Flags => Ok(m.object_flags.get(&a).copied().unwrap_or((!m.preloaded.contains(&a)) as usize)),
             L::Linker => Ok(m.linker_of.get(&a).copied().unwrap_or(100)),
             L::ObjectIndex => Ok(m.linker_index.get(&a).copied().unwrap_or(a)),
             L::LinkerIndex => Ok(a),
@@ -2358,11 +2328,7 @@ mod tests {
                 } else {
                     None
                 };
-                if let Some(op) = op {
-                    unsafe { execute(&services(), op, p, None) }
-                } else {
-                    Ok(0)
-                }
+                if let Some(op) = op { unsafe { execute(&services(), op, p, None) } } else { Ok(0) }
             }
             L::CatchConst => Ok(m.text_error as usize),
             L::FatalCaught => Err(8),
@@ -2397,16 +2363,8 @@ mod tests {
                 }
             }
             L::MoveTemp => Ok(m.move_ok as usize),
-            L::NameMapCount => Ok(if a == 200 {
-                m.conform_names.len()
-            } else {
-                m.names.len()
-            }),
-            L::NameMapAt => Ok(if a == 200 {
-                m.conform_names[b]
-            } else {
-                m.names[b]
-            }),
+            L::NameMapCount => Ok(if a == 200 { m.conform_names.len() } else { m.names.len() }),
+            L::NameMapAt => Ok(if a == 200 { m.conform_names[b] } else { m.names[b] }),
             L::FindName => Ok(m.names.iter().position(|n| *n == b).unwrap_or(usize::MAX)),
             L::AppendNameSlot => {
                 m.names.push(0);
@@ -2428,11 +2386,7 @@ mod tests {
                 m.exports.push(0);
                 Ok(0)
             }
-            L::ExportCount => Ok(if a == 200 {
-                m.conform_exports.len()
-            } else {
-                m.exports.len()
-            }),
+            L::ExportCount => Ok(if a == 200 { m.conform_exports.len() } else { m.exports.len() }),
             L::ExportObject => Ok(m.exports[b]),
             L::SetExportCount => Ok(0),
             L::ImportCountOf => Ok(m.imports.len()),
@@ -2502,11 +2456,7 @@ mod tests {
     #[test]
     fn nested_end_defers_and_live_preload_postload_collections_grow() {
         let _serial = SERIAL.lock().unwrap();
-        let mut m = Model {
-            loaded: vec![1, 2],
-            grow: true,
-            ..Default::default()
-        };
+        let mut m = Model { loaded: vec![1, 2], grow: true, ..Default::default() };
         let mut a = args(&mut m);
         assert_eq!(run(&mut m, O::Begin, &mut a), Ok(0));
         assert_eq!(run(&mut m, O::Begin, &mut a), Ok(0));
@@ -2519,57 +2469,31 @@ mod tests {
         assert!(m.loaded.is_empty());
         assert_eq!(m.count, 0);
         assert!(
-            !m.trace
-                .iter()
-                .any(|e| matches!(e.0, L::Check | L::CheckSlow | L::AutoRegister | L::Success))
+            !m.trace.iter().any(|e| matches!(e.0, L::Check | L::CheckSlow | L::AutoRegister | L::Success))
         );
     }
     #[test]
     fn const_text_save_failure_deletes_before_log_and_linker_destruction() {
         let _serial = SERIAL.lock().unwrap();
-        let mut m = Model {
-            fail_scope: Some(O::SaveExports as usize),
-            text_error: true,
-            ..Default::default()
-        };
+        let mut m =
+            Model { fail_scope: Some(O::SaveExports as usize), text_error: true, ..Default::default() };
         let mut a = args(&mut m);
         a.linker = 0;
         assert_eq!(run(&mut m, O::Save, &mut a), Ok(0));
         assert_eq!(
             cleanup(&m),
-            vec![
-                L::CatchConst,
-                L::DeleteTemp,
-                L::SaveErrorLog,
-                L::DeleteSaver,
-                L::SaveTimeLog
-            ]
+            vec![L::CatchConst, L::DeleteTemp, L::SaveErrorLog, L::DeleteSaver, L::SaveTimeLog]
         );
-        let mut m = Model {
-            fail_new: true,
-            text_error: true,
-            ..Default::default()
-        };
+        let mut m = Model { fail_new: true, text_error: true, ..Default::default() };
         let mut a = args(&mut m);
         a.linker = 0;
         assert_eq!(run(&mut m, O::Save, &mut a), Ok(0));
-        assert_eq!(
-            cleanup(&m),
-            vec![
-                L::CatchConst,
-                L::DeleteTemp,
-                L::SaveErrorLog,
-                L::SaveTimeLog
-            ]
-        );
+        assert_eq!(cleanup(&m), vec![L::CatchConst, L::DeleteTemp, L::SaveErrorLog, L::SaveTimeLog]);
     }
     #[test]
     fn non_text_errors_escape_without_running_the_const_text_cleanup() {
         let _serial = SERIAL.lock().unwrap();
-        let mut m = Model {
-            fail_scope: Some(O::SaveExports as usize),
-            ..Default::default()
-        };
+        let mut m = Model { fail_scope: Some(O::SaveExports as usize), ..Default::default() };
         let mut a = args(&mut m);
         a.linker = 0;
         assert_eq!(run(&mut m, O::Save, &mut a), Err(7));
@@ -2588,23 +2512,13 @@ mod tests {
         assert_eq!(run(&mut m, O::Save, &mut a), Ok(0));
         assert_eq!(
             cleanup(&m),
-            vec![
-                L::DeleteSaver,
-                L::SaveTimeLog,
-                L::MovingLog,
-                L::MoveTemp,
-                L::DeleteTemp,
-                L::SaveWarning
-            ]
+            vec![L::DeleteSaver, L::SaveTimeLog, L::MovingLog, L::MoveTemp, L::DeleteTemp, L::SaveWarning]
         );
     }
     #[test]
     fn filenames_that_do_not_fit_the_save_buffer_warn_before_any_save_work() {
         let _serial = SERIAL.lock().unwrap();
-        let mut m = Model {
-            text_len: 256,
-            ..Default::default()
-        };
+        let mut m = Model { text_len: 256, ..Default::default() };
         let mut a = args(&mut m);
         assert_eq!(run(&mut m, O::Save, &mut a), Ok(0));
         let leaves: Vec<L> = m.trace.iter().map(|e| e.0).collect();
@@ -2613,10 +2527,7 @@ mod tests {
     #[test]
     fn caught_load_failure_balances_transaction_before_reporting() {
         let _serial = SERIAL.lock().unwrap();
-        let mut m = Model {
-            text_error: true,
-            ..Default::default()
-        };
+        let mut m = Model { text_error: true, ..Default::default() };
         let mut a = args(&mut m);
         assert_eq!(run(&mut m, O::LoadPackage, &mut a), Ok(0));
         assert_eq!(m.count, 0);
@@ -2629,11 +2540,7 @@ mod tests {
     #[test]
     fn conform_names_retain_none_and_missing_slots_and_sort_only_the_suffix() {
         let _serial = SERIAL.lock().unwrap();
-        let mut m = Model {
-            names: vec![11, 22, 33],
-            conform_names: vec![0, 22, 99],
-            ..Default::default()
-        };
+        let mut m = Model { names: vec![11, 22, 33], conform_names: vec![0, 22, 99], ..Default::default() };
         let mut a = args(&mut m);
         assert_eq!(run(&mut m, O::SortNames, &mut a), Ok(0));
         assert_eq!(m.names, vec![0, 22, 99, 11, 33]);
@@ -2642,28 +2549,40 @@ mod tests {
     #[test]
     fn conform_exports_preserve_holes_duplicates_and_reverse_indices() {
         let _serial = SERIAL.lock().unwrap();
-        let mut m = Model {
-            exports: vec![10, 20, 30],
-            conform_exports: vec![20, 99, 20],
-            ..Default::default()
-        };
+        let mut m =
+            Model { exports: vec![10, 20, 30], conform_exports: vec![20, 99, 20], ..Default::default() };
         let mut a = args(&mut m);
         m.original = std::mem::take(&mut m.exports);
         m.used.resize(m.original.len(), false);
         let first = package_save::conform_exports_with(
-            &mut m, true, true,
+            &mut m,
+            true,
+            true,
             |m| Ok(m.original.len()),
-            |m, index| { m.mapping.insert(m.original[index], index); Ok(()) },
+            |m, index| {
+                m.mapping.insert(m.original[index], index);
+                Ok(())
+            },
             |m| Ok(m.conform_exports.len()),
             |m, index| Ok(m.mapping.get(&m.conform_exports[index]).copied()),
-            |m, index| { m.exports.push(m.original[index]); Ok(()) },
+            |m, index| {
+                m.exports.push(m.original[index]);
+                Ok(())
+            },
             |m, index| Ok(m.exports.last() == Some(&m.original[index])),
-            |m, index| { m.used[index] = true; Ok(()) },
-            |m| { m.exports.push(0); Ok(()) },
+            |m, index| {
+                m.used[index] = true;
+                Ok(())
+            },
+            |m| {
+                m.exports.push(0);
+                Ok(())
+            },
             |m, index| Ok(m.used[index]),
             |m, index| Ok(m.exports.contains(&m.original[index])),
             |_, valid| if valid { Ok(()) } else { Err(90) },
-        ).expect("conform correspondence");
+        )
+        .expect("conform correspondence");
         assert_eq!(m.exports, vec![20, 0, 20, 10, 30]);
         assert_eq!(first, 3);
         assert_eq!(run(&mut m, O::Mappings, &mut a), Ok(0));
@@ -2697,10 +2616,7 @@ mod tests {
         TEMP_SAVE.store(100, Ordering::Relaxed);
         a.outer = 11;
         a.base = 22;
-        assert_eq!(
-            run(&mut m, O::CompareName, &mut a),
-            Ok(1i32.wrapping_sub(i32::MIN) as usize)
-        );
+        assert_eq!(run(&mut m, O::CompareName, &mut a), Ok(1i32.wrapping_sub(i32::MIN) as usize));
     }
     #[test]
     fn loaded_sort_orders_other_linkers_by_object_index_not_handle() {
@@ -2708,10 +2624,8 @@ mod tests {
         let mut m = Model::default();
         CURRENT.store(50, Ordering::Relaxed);
         // Handles (heap addresses in production) run opposite to linker indices.
-        m.linker_of
-            .extend([(1, 400), (2, 300), (3, 200), (4, 500), (50, 500)]);
-        m.linker_index
-            .extend([(400, 7), (300, 5), (200, 9), (500, 1)]);
+        m.linker_of.extend([(1, 400), (2, 300), (3, 200), (4, 500), (50, 500)]);
+        m.linker_index.extend([(400, 7), (300, 5), (200, 9), (500, 1)]);
         let mut objects = [1usize, 2, 3, 4];
         let mut a = args(&mut m);
         a.outer = objects.as_mut_ptr() as usize;
@@ -2751,11 +2665,7 @@ mod tests {
     #[test]
     fn dissociation_retains_native_imports_but_clears_dynamic_references() {
         let _serial = SERIAL.lock().unwrap();
-        let mut m = Model {
-            imports: vec![11, 12, 0],
-            global_imports: 2,
-            ..Default::default()
-        };
+        let mut m = Model { imports: vec![11, 12, 0], global_imports: 2, ..Default::default() };
         m.object_flags.extend([(11, 2), (12, 0)]);
         let mut a = args(&mut m);
         assert_eq!(run(&mut m, O::Dissociate, &mut a), Ok(0));
@@ -2776,11 +2686,7 @@ mod tests {
         assert_eq!(run(&mut m, O::End, &mut a), Err(8));
         assert_eq!(m.count, 0);
         assert_eq!(m.loaded, vec![1]);
-        assert!(
-            !m.trace
-                .iter()
-                .any(|e| matches!(e.0, L::Postload | L::LoadedRelease | L::FlushLocalized))
-        );
+        assert!(!m.trace.iter().any(|e| matches!(e.0, L::Postload | L::LoadedRelease | L::FlushLocalized)));
         assert_eq!(m.trace.last().map(|e| e.0), Some(L::FatalCaught));
     }
     struct ConfigTextFixture {
@@ -2839,8 +2745,7 @@ mod tests {
                 L::ConfigGet => {
                     fixture.section_len = unsafe { text_len(a) };
                     fixture.key =
-                        unsafe { std::slice::from_raw_parts(b as *const u16, text_len(b)) }
-                            .to_vec();
+                        unsafe { std::slice::from_raw_parts(b as *const u16, text_len(b)) }.to_vec();
                     Ok(fixture.resolved.as_ptr() as usize)
                 }
                 _ => Err(90),
@@ -2863,10 +2768,8 @@ mod tests {
             section_len: 0,
             key: Vec::new(),
         };
-        let input: Vec<u16> = format!("ini:{}.Key", "S".repeat(900))
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect();
+        let input: Vec<u16> =
+            format!("ini:{}.Key", "S".repeat(900)).encode_utf16().chain(std::iter::once(0)).collect();
         let mut a = Hp2PackageArgs {
             native: &mut fixture as *mut ConfigTextFixture as usize,
             name: input.as_ptr() as usize,
@@ -2874,10 +2777,7 @@ mod tests {
         };
         let s = Hp2PackageServices {
             call: config_text_call,
-            constants: Hp2PackageConstants {
-                text_capacity: 256,
-                ..Default::default()
-            },
+            constants: Hp2PackageConstants { text_capacity: 256, ..Default::default() },
         };
         assert_eq!(unsafe { execute(&s, O::Resolve, &mut a, None) }, Ok(1));
         assert_eq!(fixture.section_len, 900);
@@ -2886,20 +2786,10 @@ mod tests {
     }
     #[test]
     fn names_that_do_not_fit_the_partial_buffer_are_unresolved_without_copying() {
-        let resolved: Vec<u16> = format!("{}.Obj", "P".repeat(300))
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect();
-        let mut fixture = ConfigTextFixture {
-            scratch: [0; 1024],
-            resolved,
-            section_len: 0,
-            key: Vec::new(),
-        };
-        let input: Vec<u16> = "ini:S.Key"
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect();
+        let resolved: Vec<u16> =
+            format!("{}.Obj", "P".repeat(300)).encode_utf16().chain(std::iter::once(0)).collect();
+        let mut fixture = ConfigTextFixture { scratch: [0; 1024], resolved, section_len: 0, key: Vec::new() };
+        let input: Vec<u16> = "ini:S.Key".encode_utf16().chain(std::iter::once(0)).collect();
         let mut a = Hp2PackageArgs {
             native: &mut fixture as *mut ConfigTextFixture as usize,
             name: input.as_ptr() as usize,
@@ -2907,10 +2797,7 @@ mod tests {
         };
         let s = Hp2PackageServices {
             call: config_text_call,
-            constants: Hp2PackageConstants {
-                text_capacity: 256,
-                ..Default::default()
-            },
+            constants: Hp2PackageConstants { text_capacity: 256, ..Default::default() },
         };
         // The fixture fails any Buffer(1)/CopyText into the 256-unit buffer.
         assert_eq!(unsafe { execute(&s, O::Resolve, &mut a, None) }, Ok(0));

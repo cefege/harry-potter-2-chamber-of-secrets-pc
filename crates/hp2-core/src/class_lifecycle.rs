@@ -2,9 +2,7 @@
 //! Rust owns raw class arrays; native leaves retain typed property/object work.
 
 use crate::array_storage::{self, Hp2ArrayServices, Hp2ArraySlots};
-use hp2_abi::engine::generated::{
-    FDependency, TArrayRaw, UClass, UField, UObject, UState, UStruct,
-};
+use hp2_abi::engine::generated::{FDependency, TArrayRaw, UClass, UField, UObject, UState, UStruct};
 use std::{ffi::c_void, mem::size_of, ptr};
 
 const EMPTY_TAG: [u32; 1] = [0];
@@ -56,11 +54,7 @@ pub unsafe fn destroy_class_reps(
 /// # Safety
 /// `field` must address writable compiler-probed fields. Static registration
 /// preserves the existing superclass; no whole-object representation is read.
-pub unsafe fn initialize_field_registration_data(
-    field: *mut UField,
-    super_field: *mut c_void,
-    native: bool,
-) {
+pub unsafe fn initialize_field_registration_data(field: *mut UField, super_field: *mut c_void, native: bool) {
     unsafe {
         if native {
             ptr::addr_of_mut!((*field).super_field).write_unaligned(super_field);
@@ -172,14 +166,11 @@ pub unsafe fn initialize_class_registration_data(
         }
         ptr::addr_of_mut!((*class).class_constructor)
             .write_unaligned(constructor.map_or(ptr::null_mut(), |leaf| leaf as *mut c_void));
-        ptr::addr_of_mut!((*class).class_static_constructor).write_unaligned(
-            static_constructor.map_or(ptr::null_mut(), |leaf| leaf as *mut c_void),
-        );
+        ptr::addr_of_mut!((*class).class_static_constructor)
+            .write_unaligned(static_constructor.map_or(ptr::null_mut(), |leaf| leaf as *mut c_void));
         // The native registration protocol stashes a TCHAR pointer across the
         // four-byte FName slot and, on 64-bit hosts, the adjacent ClassCRC.
-        ptr::addr_of_mut!((*class).class_config_name)
-            .cast::<*const u32>()
-            .write_unaligned(config);
+        ptr::addr_of_mut!((*class).class_config_name).cast::<*const u32>().write_unaligned(config);
     }
 }
 
@@ -199,10 +190,7 @@ pub unsafe fn initialize_class_instance_data(class: *mut UClass, root_class: *mu
 /// # Safety
 /// `structure` must address an initialized `UStruct::script` slot. `arrays`
 /// must be the allocator paired with the script buffer's allocation.
-pub unsafe fn destroy_struct_script(
-    structure: *mut UStruct,
-    arrays: Hp2ArrayServices,
-) -> Result<(), i32> {
+pub unsafe fn destroy_struct_script(structure: *mut UStruct, arrays: Hp2ArrayServices) -> Result<(), i32> {
     unsafe {
         array_storage::empty(
             slots(ptr::addr_of_mut!((*structure).script)),
@@ -271,17 +259,8 @@ unsafe fn copy_defaults(
                 // may replace either buffer, either count, or the destination's
                 // prefix. Retain only the returned placement index across it.
                 let index = array_storage::add(dst, 1, 1, EMPTY_TAG.as_ptr().cast(), arrays)?;
-                let value = src
-                    .data
-                    .read_unaligned()
-                    .cast::<u8>()
-                    .add(i as usize)
-                    .read();
-                dst.data
-                    .read_unaligned()
-                    .cast::<u8>()
-                    .add(index as usize)
-                    .write(value);
+                let value = src.data.read_unaligned().cast::<u8>().add(i as usize).read();
+                dst.data.read_unaligned().cast::<u8>().add(index as usize).write(value);
                 i += 1;
             }
         }
@@ -300,9 +279,7 @@ pub unsafe fn inherit_defaults(
     lifecycle: Hp2ClassLifecycleServices,
 ) -> Result<(), i32> {
     unsafe {
-        let parent = ptr::addr_of!((*class).super_field)
-            .read_unaligned()
-            .cast::<UClass>();
+        let parent = ptr::addr_of!((*class).super_field).read_unaligned().cast::<UClass>();
         if !parent.is_null() {
             ptr::addr_of_mut!((*class).class_within)
                 .write_unaligned(ptr::addr_of!((*parent).class_within).read_unaligned());
@@ -372,24 +349,37 @@ pub unsafe fn destroy_class(
             let tag = EMPTY_TAG.as_ptr().cast();
             match step {
                 ClearNetFields => array_storage::empty(
-                    slots(ptr::addr_of_mut!((*class).net_fields)), 0,
-                    size_of::<*mut c_void>() as i32, tag, arrays,
+                    slots(ptr::addr_of_mut!((*class).net_fields)),
+                    0,
+                    size_of::<*mut c_void>() as i32,
+                    tag,
+                    arrays,
                 ),
                 ClearDependencies => array_storage::empty(
-                    slots(ptr::addr_of_mut!((*class).dependencies)), 0,
-                    size_of::<FDependency>() as i32, tag, arrays,
+                    slots(ptr::addr_of_mut!((*class).dependencies)),
+                    0,
+                    size_of::<FDependency>() as i32,
+                    tag,
+                    arrays,
                 ),
                 ClearPackageImports => array_storage::empty(
-                    slots(ptr::addr_of_mut!((*class).package_imports)), 0, 4, tag, arrays,
+                    slots(ptr::addr_of_mut!((*class).package_imports)),
+                    0,
+                    4,
+                    tag,
+                    arrays,
                 ),
                 ExitDefaultProperties => status((lifecycle.exit_properties)(
-                    ptr::addr_of!((*class).defaults.data).read_unaligned(), class.cast(),
+                    ptr::addr_of!((*class).defaults.data).read_unaligned(),
+                    class.cast(),
                 )),
-                ClearDefaults => array_storage::empty(
-                    slots(ptr::addr_of_mut!((*class).defaults)), 0, 1, tag, arrays,
-                ),
+                ClearDefaults => {
+                    array_storage::empty(slots(ptr::addr_of_mut!((*class).defaults)), 0, 1, tag, arrays)
+                }
                 ClearDefaultText => array_storage::empty(
-                    slots(ptr::addr_of_mut!((*class.cast::<crate::core_records::ClassRecord>()).default_prop_text)),
+                    slots(ptr::addr_of_mut!(
+                        (*class.cast::<crate::core_records::ClassRecord>()).default_prop_text
+                    )),
                     0,
                     size_of::<crate::ansi::Tchar>() as i32,
                     tag,
@@ -411,7 +401,9 @@ mod tests {
         let mut structure = MaybeUninit::<UStruct>::zeroed();
         let structure_ptr = structure.as_mut_ptr();
         let script = unsafe { ptr::addr_of_mut!((*structure_ptr).script) };
-        unsafe { script.write(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }); }
+        unsafe {
+            script.write(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
+        }
         let arrays = array_storage::system_allocator();
         unsafe {
             array_storage::add(slots(script), 8, 1, EMPTY_TAG.as_ptr().cast(), arrays)
@@ -445,9 +437,12 @@ mod tests {
         }
     }
 
-
-    unsafe extern "C" fn lifecycle_success(_: *mut c_void) -> i32 { 0 }
-    unsafe extern "C" fn exit_properties_success(_: *mut c_void, _: *mut c_void) -> i32 { 0 }
+    unsafe extern "C" fn lifecycle_success(_: *mut c_void) -> i32 {
+        0
+    }
+    unsafe extern "C" fn exit_properties_success(_: *mut c_void, _: *mut c_void) -> i32 {
+        0
+    }
 
     #[test]
     fn class_destroy_releases_default_text_as_one_character_array() {
@@ -456,7 +451,9 @@ mod tests {
         let default_text = unsafe {
             ptr::addr_of_mut!((*class_ptr.cast::<crate::core_records::ClassRecord>()).default_prop_text)
         };
-        unsafe { default_text.write(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 }); }
+        unsafe {
+            default_text.write(TArrayRaw { data: ptr::null_mut(), num: 0, max: 0 });
+        }
         let arrays = array_storage::system_allocator();
         unsafe {
             array_storage::add(
@@ -496,13 +493,7 @@ mod tests {
                 }
             })
         };
-        assert_eq!(
-            steps,
-            [
-                ClearNetFields,
-                ClearDependencies,
-            ],
-        );
+        assert_eq!(steps, [ClearNetFields, ClearDependencies,],);
         assert_eq!(result, Err(11));
     }
 }

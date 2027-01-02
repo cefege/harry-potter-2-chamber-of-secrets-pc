@@ -20,7 +20,11 @@ fn observe_call(_: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
 }
 
 unsafe fn scope(
-    _: CoreAccess<'_>, _: *mut UObject, _: *mut UFunction, _: *const u8, _: usize,
+    _: CoreAccess<'_>,
+    _: *mut UObject,
+    _: *mut UFunction,
+    _: *const u8,
+    _: usize,
     _: hp2_core::ScriptScopePhase,
 ) -> RuntimeResult<()> {
     SCOPES.set(SCOPES.get() + 1);
@@ -31,7 +35,8 @@ unsafe fn function(access: CoreAccess<'_>, name: &str) -> *mut UFunction {
     let class = access.native_class("Object").unwrap();
     let name = access.intern_str(name, FindName::Find).unwrap();
     // SAFETY: the fixture has loaded the original Core Object metadata.
-    let function = unsafe { access.find_field(class.cast(), name, access.native_class("Function").unwrap()) }.cast::<UFunction>();
+    let function = unsafe { access.find_field(class.cast(), name, access.native_class("Function").unwrap()) }
+        .cast::<UFunction>();
     assert!(!function.is_null(), "frozen function must exist");
     function
 }
@@ -51,14 +56,18 @@ fn frozen_plane_constructor_preserves_all_four_components() {
     // return storage. Both parameter and result arrays are writable and live.
     unsafe {
         access.execute_event(object, constructor, parameters.as_mut_ptr().cast(), result.as_mut_ptr().cast())
-    }.expect("interpreted PlaneV constructs and returns its derived Plane");
+    }
+    .expect("interpreted PlaneV constructs and returns its derived Plane");
     assert_eq!(result, input, "PlaneV must preserve W as well as the inherited XYZ");
     assert_eq!(&parameters[..4], &input, "by-value inputs must not be overwritten");
     CALLS.with(|calls| {
         let mut calls = calls.borrow_mut();
-        assert!(calls.iter().any(|&(f, compiled, phase)| {
-            f == constructor && !compiled && phase == Phase::FunctionEnter
-        }), "test must exercise the bytecode constructor");
+        assert!(
+            calls.iter().any(|&(f, compiled, phase)| {
+                f == constructor && !compiled && phase == Phase::FunctionEnter
+            }),
+            "test must exercise the bytecode constructor"
+        );
         calls.clear();
     });
     access.set_vm_observer(None);
@@ -81,7 +90,9 @@ fn frozen_interpreted_caller_rejects_callee_source_before_hooks_and_effects() {
     let run = |params: &mut [u32; 12], result: &mut [u32; 4]| {
         // SAFETY: the reflected caller takes two 16-byte Planes and returns a
         // 16-byte Plane; the initialized aligned buffers live through the call.
-        unsafe { access.execute_event(object, caller, params.as_mut_ptr().cast(), result.as_mut_ptr().cast()) }
+        unsafe {
+            access.execute_event(object, caller, params.as_mut_ptr().cast(), result.as_mut_ptr().cast())
+        }
     };
     let mut params = [0_u32; 12];
     params[..8].copy_from_slice(&input);
@@ -90,13 +101,23 @@ fn frozen_interpreted_caller_rejects_callee_source_before_hooks_and_effects() {
     assert_eq!(result, expected);
     CALLS.with(|calls| {
         let calls = calls.borrow();
-        assert!(calls.iter().any(|&(f, compiled, phase)| f == caller && !compiled && phase == Phase::FunctionEnter));
-        assert!(calls.iter().any(|&(f, compiled, phase)| f == callee && !compiled && phase == Phase::FunctionEnter));
+        assert!(
+            calls
+                .iter()
+                .any(|&(f, compiled, phase)| f == caller && !compiled && phase == Phase::FunctionEnter)
+        );
+        assert!(
+            calls
+                .iter()
+                .any(|&(f, compiled, phase)| f == callee && !compiled && phase == Phase::FunctionEnter)
+        );
     });
 
     // Install the consuming hook and the scope while the real identity is valid.
-    let pre = unsafe { access.install_script_pre_observer("frozen-vm-callee-pre", &[callee], consuming_pre) }.unwrap();
-    let scope_guard = unsafe { access.install_script_scope_observer("frozen-vm-callee-scope", &[callee], scope) }.unwrap();
+    let pre = unsafe { access.install_script_pre_observer("frozen-vm-callee-pre", &[callee], consuming_pre) }
+        .unwrap();
+    let scope_guard =
+        unsafe { access.install_script_scope_observer("frozen-vm-callee-scope", &[callee], scope) }.unwrap();
     let restore = unsafe { RestoreExport::capture(callee) };
     assert!(!restore.linker.is_null());
     CALLS.with(|calls| calls.borrow_mut().clear());
@@ -106,7 +127,9 @@ fn frozen_interpreted_caller_rejects_callee_source_before_hooks_and_effects() {
     result = [11, 12, 13, 14];
     // SAFETY: only the attached export row is faulted; the guard restores it
     // before owner teardown, including during an assertion unwind.
-    unsafe { (*callee.cast::<UObject>())._linker_index = restore.row.checked_add(1).unwrap(); }
+    unsafe {
+        (*callee.cast::<UObject>())._linker_index = restore.row.checked_add(1).unwrap();
+    }
     let error = run(&mut params, &mut result).unwrap_err();
     assert!(error.to_string().contains("Frozen export linker identity mismatch"), "{error}");
     assert_eq!(&params[..8], &input, "by-value outer inputs remain unchanged");
@@ -114,8 +137,16 @@ fn frozen_interpreted_caller_rejects_callee_source_before_hooks_and_effects() {
     assert_eq!(SCOPES.get(), 0, "callee scope must not run");
     CALLS.with(|calls| {
         let calls = calls.borrow();
-        assert!(calls.iter().any(|&(f, compiled, phase)| f == caller && !compiled && phase == Phase::FunctionEnter), "outer caller did execute: {calls:?}");
-        assert!(calls.iter().all(|&(f, _, _)| f != callee), "rejected callee has no admission or body observations: {calls:?}");
+        assert!(
+            calls
+                .iter()
+                .any(|&(f, compiled, phase)| f == caller && !compiled && phase == Phase::FunctionEnter),
+            "outer caller did execute: {calls:?}"
+        );
+        assert!(
+            calls.iter().all(|&(f, _, _)| f != callee),
+            "rejected callee has no admission or body observations: {calls:?}"
+        );
     });
     // The event owner may publish outer partial effects on error; do not assert
     // rollback of its result or return-parameter storage.
@@ -127,7 +158,14 @@ fn frozen_interpreted_caller_rejects_callee_source_before_hooks_and_effects() {
     run(&mut params, &mut result).unwrap();
     assert_eq!(result, expected, "restored original expression must execute");
     assert!(SCOPES.get() > 0, "installed scope canary must observe the admitted callee");
-    CALLS.with(|calls| assert!(calls.borrow().iter().any(|&(f, compiled, phase)| f == callee && !compiled && phase == Phase::FunctionEnter)));
+    CALLS.with(|calls| {
+        assert!(
+            calls
+                .borrow()
+                .iter()
+                .any(|&(f, compiled, phase)| f == callee && !compiled && phase == Phase::FunctionEnter)
+        )
+    });
     drop(scope_guard);
     access.set_vm_observer(None);
     owner.shutdown().unwrap();

@@ -4,10 +4,10 @@
 //! vector or object borrow across a diagnostic callback.
 
 use crate::core_access::{RuntimeError, RuntimeResult};
+use crate::fast_hash::FastMap;
 use crate::object_owner::OwnedObject;
 use crate::script_profile::{FrozenPackageId, ScriptObjectOrigin};
 use hp2_abi::engine::generated::UObject;
-use crate::fast_hash::FastMap;
 use std::ffi::c_void;
 use std::hash::BuildHasherDefault;
 use std::ptr::{self, addr_of, addr_of_mut};
@@ -71,10 +71,7 @@ impl ObjectStorage {
         self.revision
     }
     pub fn at(&self, index: i32) -> *mut c_void {
-        self.objects
-            .get(index as usize)
-            .map(ObjectSlot::pointer)
-            .unwrap_or(ptr::null_mut())
+        self.objects.get(index as usize).map(ObjectSlot::pointer).unwrap_or(ptr::null_mut())
     }
     /// The slot holding `object`, if it is currently published.
     pub fn index_of(&self, object: *const c_void) -> Option<i32> {
@@ -134,7 +131,10 @@ impl ObjectStorage {
             _ => None,
         }
     }
-    pub(crate) fn state_receiver(&self, object: *mut UObject) -> Option<crate::script_state_binding::CachedStateReceiver> {
+    pub(crate) fn state_receiver(
+        &self,
+        object: *mut UObject,
+    ) -> Option<crate::script_state_binding::CachedStateReceiver> {
         let index = self.index_of(object.cast())?;
         match self.objects.get(index as usize) {
             Some(ObjectSlot::Owned(owner)) if owner.needs_teardown() => owner.state_receiver.get(),
@@ -143,18 +143,28 @@ impl ObjectStorage {
     }
 
     pub(crate) fn cache_state_receiver(
-        &self, object: *mut UObject, binding: crate::script_state_binding::CachedStateReceiver,
+        &self,
+        object: *mut UObject,
+        binding: crate::script_state_binding::CachedStateReceiver,
     ) {
         if let Some(index) = self.index_of(object.cast())
             && let Some(ObjectSlot::Owned(owner)) = self.objects.get(index as usize)
-                && owner.needs_teardown() { owner.state_receiver.set(Some(binding)); }
+            && owner.needs_teardown()
+        {
+            owner.state_receiver.set(Some(binding));
+        }
     }
 
     pub(crate) fn attach_script_export(
-        &mut self, index: i32, package: FrozenPackageId, export_index: i32,
+        &mut self,
+        index: i32,
+        package: FrozenPackageId,
+        export_index: i32,
     ) -> RuntimeResult<()> {
         match self.objects.get_mut(index as usize) {
-            Some(ObjectSlot::Owned(object)) => object.script_origin.attach_frozen_export(package, export_index),
+            Some(ObjectSlot::Owned(object)) => {
+                object.script_origin.attach_frozen_export(package, export_index)
+            }
             _ => Err(RuntimeError::new("Script export slot is not Rust-owned")),
         }
     }
@@ -221,16 +231,8 @@ fn status(value: i32) -> Result<(), i32> {
     if value == 0 { Ok(()) } else { Err(value) }
 }
 
-unsafe fn require(
-    services: &Hp2ObjectStorageServices,
-    kind: i32,
-    condition: bool,
-) -> Result<(), i32> {
-    if condition {
-        Ok(())
-    } else {
-        status(unsafe { (services.check)(kind, 0) })
-    }
+unsafe fn require(services: &Hp2ObjectStorageServices, kind: i32, condition: bool) -> Result<(), i32> {
+    if condition { Ok(()) } else { status(unsafe { (services.check)(kind, 0) }) }
 }
 
 /// # Safety
@@ -242,11 +244,7 @@ pub unsafe fn hash(storage: *mut ObjectStorage, object: *mut c_void) {
         let header = object.cast::<UObject>();
         let name = i32::from_ne_bytes(addr_of!((*header).name).read());
         let outer = addr_of!((*header).outer).read().cast::<UObject>();
-        let outer_index = if outer.is_null() {
-            0
-        } else {
-            addr_of!((*outer).index).read()
-        };
+        let outer_index = if outer.is_null() { 0 } else { addr_of!((*outer).index).read() };
         let bucket = hash_bucket(name, outer_index) as usize;
         let head = (*storage).hash[bucket];
         addr_of_mut!((*header).hash_next).write(head);
@@ -339,18 +337,10 @@ unsafe fn publish_slot(storage: *mut ObjectStorage, mut slot: ObjectSlot, index:
 /// # Safety
 /// Storage is engine-thread serialized. The allocation's header and outer are
 /// initialized; an explicit index must exist and have been reserved.
-pub unsafe fn add_owned(
-    storage: *mut ObjectStorage,
-    object: OwnedObject,
-    index: i32,
-) -> RuntimeResult<i32> {
+pub unsafe fn add_owned(storage: *mut ObjectStorage, object: OwnedObject, index: i32) -> RuntimeResult<i32> {
     unsafe {
         let index = select_slot(storage, index, |empty| {
-            if empty {
-                Ok(())
-            } else {
-                Err(RuntimeError::new("Objects(Index)==NULL"))
-            }
+            if empty { Ok(()) } else { Err(RuntimeError::new("Objects(Index)==NULL")) }
         })?;
         publish_slot(storage, ObjectSlot::Owned(object), index);
         Ok(index)
@@ -406,7 +396,9 @@ pub(crate) unsafe fn take_owned_for_replacement(
         .ok_or_else(|| RuntimeError::new("Object fields have not been destroyed"))?;
     unsafe {
         unhash_with(storage, object, bucket, |kind, valid| {
-            if valid { Ok(()) } else {
+            if valid {
+                Ok(())
+            } else {
                 Err(RuntimeError::new(if kind == 1 { "Removed!=0" } else { "Removed==1" }))
             }
         })?;
@@ -420,10 +412,7 @@ pub(crate) unsafe fn take_owned_for_replacement(
 ///
 /// # Safety
 /// `index` is the slot whose fully torn-down allocation was just detached.
-pub(crate) unsafe fn reserve_owned_replacement(
-    storage: *mut ObjectStorage,
-    index: i32,
-) -> RuntimeResult<()> {
+pub(crate) unsafe fn reserve_owned_replacement(storage: *mut ObjectStorage, index: i32) -> RuntimeResult<()> {
     unsafe {
         if (*storage).available.last().copied() != Some(index) {
             return Err(RuntimeError::new("Objects(LastFreeIndex)==Index"));
@@ -432,7 +421,6 @@ pub(crate) unsafe fn reserve_owned_replacement(
         Ok(())
     }
 }
-
 
 /// # Safety
 /// The predicate captures native exceptions and may mutate the live table and

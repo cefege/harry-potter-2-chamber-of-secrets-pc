@@ -42,8 +42,7 @@ pub enum Hp2UnixTextFailure {
 #[derive(Clone, Copy)]
 pub struct Hp2UnixTextServices {
     pub opaque: *mut c_void,
-    pub allocate:
-        unsafe extern "C" fn(opaque: *mut c_void, size: usize, out: *mut *mut c_void) -> i32,
+    pub allocate: unsafe extern "C" fn(opaque: *mut c_void, size: usize, out: *mut *mut c_void) -> i32,
     pub fatal: unsafe extern "C" fn(opaque: *mut c_void, error_kind: Hp2UnixTextFailure) -> i32,
 }
 
@@ -107,20 +106,12 @@ pub unsafe fn to_utf8(services: &Hp2UnixTextServices, text: *const Tchar) -> Res
                         scalar = 0xfffd;
                     }
                 } else {
-                    scalar = if (0xdc00..=0xdfff).contains(&first) {
-                        0xfffd
-                    } else {
-                        first
-                    };
+                    scalar = if (0xdc00..=0xdfff).contains(&first) { 0xfffd } else { first };
                 }
             } else {
                 let host_char = *source as i64;
                 source = source.add(1);
-                scalar = if (0..=0x10ffff).contains(&host_char) {
-                    host_char as u32
-                } else {
-                    0xfffd
-                };
+                scalar = if (0..=0x10ffff).contains(&host_char) { host_char as u32 } else { 0xfffd };
                 if (0xd800..=0xdfff).contains(&scalar) {
                     scalar = 0xfffd;
                 }
@@ -162,10 +153,7 @@ pub unsafe fn to_utf8(services: &Hp2UnixTextServices, text: *const Tchar) -> Res
 /// allocation callback. `services` satisfies its documented leaf contract and
 /// stays immutable. The allocation must not overlap the source. The caller owns
 /// the returned pointer only on success.
-pub unsafe fn from_utf8(
-    services: &Hp2UnixTextServices,
-    text: *const u8,
-) -> Result<*mut Tchar, i32> {
+pub unsafe fn from_utf8(services: &Hp2UnixTextServices, text: *const u8) -> Result<*mut Tchar, i32> {
     unsafe {
         let mut count = 0;
         if !text.is_null() {
@@ -203,11 +191,7 @@ pub unsafe fn from_utf8(
                 source = source.add(1);
                 scalar = (scalar << 6) | u32::from(continuation & 0x3f);
             }
-            if !valid
-                || scalar < minimum
-                || scalar > 0x10ffff
-                || (0xd800..=0xdfff).contains(&scalar)
-            {
+            if !valid || scalar < minimum || scalar > 0x10ffff || (0xd800..=0xdfff).contains(&scalar) {
                 scalar = 0xfffd;
             }
             if size_of::<Tchar>() == size_of::<u16>() && scalar > 0xffff {

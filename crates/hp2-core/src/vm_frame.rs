@@ -54,11 +54,7 @@ pub unsafe fn initialize_object(
     services: &Hp2VmFrameInitializationServices,
 ) {
     unsafe {
-        let node = if object.is_null() {
-            std::ptr::null_mut()
-        } else {
-            (services.object_class)(object)
-        };
+        let node = if object.is_null() { std::ptr::null_mut() } else { (services.object_class)(object) };
         initialize_object_fields(storage, object, node);
     }
 }
@@ -166,10 +162,7 @@ pub unsafe fn serialize(
 /// terminating NUL. Formatting captures exceptions and may change the next
 /// parent/node/root-object fields, which are read live through raw pointers.
 /// The result has the same scratch lifetime as native appStaticString1024.
-pub unsafe fn describe(
-    root: *const FFrame,
-    services: &Hp2VmFrameServices,
-) -> Result<*const c_void, i32> {
+pub unsafe fn describe(root: *const FFrame, services: &Hp2VmFrameServices) -> Result<*const c_void, i32> {
     unsafe {
         let mut buffer = std::ptr::null_mut();
         completed((services.buffer)(root.cast(), &mut buffer))?;
@@ -249,7 +242,9 @@ pub unsafe fn finish_arguments_with<E>(
     let cursor = unsafe { std::ptr::addr_of_mut!((*frame).code) };
     unsafe {
         let code = cursor.read();
-        if code.is_null() { return Ok(()); }
+        if code.is_null() {
+            return Ok(());
+        }
         cursor.write(code.add(1));
         if cursor.read().read() == 0x38 {
             step_argument_with(frame, std::ptr::null_mut(), |op, context, frame, result| {
@@ -307,14 +302,7 @@ pub unsafe fn step_argument(
     result: *mut c_void,
     native_table: *const Hp2VmNativeHandler,
 ) -> Result<(), i32> {
-    unsafe {
-        step_raw(
-            frame,
-            std::ptr::addr_of!((*frame).object).read(),
-            result,
-            native_table,
-        )
-    }
+    unsafe { step_raw(frame, std::ptr::addr_of!((*frame).object).read(), result, native_table) }
 }
 
 /// Consume the live argument terminator and optional native debug expression.
@@ -331,7 +319,9 @@ pub unsafe fn finish_arguments(
     unsafe {
         let cursor = std::ptr::addr_of_mut!((*frame).code);
         let code = cursor.read();
-        if code.is_null() { return Ok(()); }
+        if code.is_null() {
+            return Ok(());
+        }
         cursor.write(code.add(1));
         if cursor.read().read() == 0x38 {
             step_argument(frame, std::ptr::null_mut(), native_table)?;
@@ -371,8 +361,7 @@ pub unsafe fn callsite_offset(
 #[derive(Clone, Copy)]
 pub struct Hp2VmNativeTraceServices {
     pub frame: Hp2VmFrameInitializationServices,
-    pub scope_begin:
-        unsafe extern "C" fn(*mut c_void, *const c_char, i32, i32, *mut *mut c_void) -> i32,
+    pub scope_begin: unsafe extern "C" fn(*mut c_void, *const c_char, i32, i32, *mut *mut c_void) -> i32,
     pub scope_end: unsafe extern "C" fn(*mut c_void) -> i32,
 }
 
@@ -391,13 +380,8 @@ pub unsafe fn open_native_trace_scope(
 ) -> Result<*mut c_void, i32> {
     unsafe {
         let mut node = std::ptr::null_mut();
-        let status = (services.scope_begin)(
-            frame as *mut c_void,
-            native,
-            native_slot,
-            callsite_offset,
-            &mut node,
-        );
+        let status =
+            (services.scope_begin)(frame as *mut c_void, native, native_slot, callsite_offset, &mut node);
         if status != 0 { Err(status) } else { Ok(node) }
     }
 }

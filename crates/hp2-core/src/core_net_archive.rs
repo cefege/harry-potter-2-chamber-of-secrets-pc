@@ -100,34 +100,21 @@ mod tests {
         let ar = unsafe { &mut *ar.cast::<Archive>() };
         let index = ar.calls.len();
         ar.calls.push(Call::Object(kind));
-        if ar.fail_at == Some(index) {
-            ar.failure
-        } else {
-            0
-        }
+        if ar.fail_at == Some(index) { ar.failure } else { 0 }
     }
 
     unsafe extern "C" fn archive_field_array(ar: *mut c_void, _fields: *mut c_void) -> i32 {
         let ar = unsafe { &mut *ar.cast::<Archive>() };
         let index = ar.calls.len();
         ar.calls.push(Call::FieldArray);
-        if ar.fail_at == Some(index) {
-            ar.failure
-        } else {
-            0
-        }
+        if ar.fail_at == Some(index) { ar.failure } else { 0 }
     }
 
-    const SERVICES: Hp2CoreNetArchiveServices = Hp2CoreNetArchiveServices {
-        archive_object,
-        archive_field_array,
-    };
+    const SERVICES: Hp2CoreNetArchiveServices =
+        Hp2CoreNetArchiveServices { archive_object, archive_field_array };
 
     fn archive() -> Archive {
-        Archive {
-            failure: 17,
-            ..Archive::default()
-        }
+        Archive { failure: 17, ..Archive::default() }
     }
 
     #[test]
@@ -144,13 +131,7 @@ mod tests {
             )
         };
         assert_eq!(status, 0);
-        assert_eq!(
-            ar.calls,
-            [
-                Call::Object(OBJECT_UOBJECT),
-                Call::Object(OBJECT_ULINKER_LOAD)
-            ]
-        );
+        assert_eq!(ar.calls, [Call::Object(OBJECT_UOBJECT), Call::Object(OBJECT_ULINKER_LOAD)]);
     }
 
     #[test]

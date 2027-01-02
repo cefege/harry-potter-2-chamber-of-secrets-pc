@@ -50,10 +50,14 @@ pub struct ReplicationSite<'a> {
 }
 
 impl<'a> ReplicationSite<'a> {
-    pub fn access(&self) -> CoreAccess<'a> { self.access }
+    pub fn access(&self) -> CoreAccess<'a> {
+        self.access
+    }
 
     /// The replicated actor; an instance of the declaring class.
-    pub fn object(&self) -> *mut UObject { self.object }
+    pub fn object(&self) -> *mut UObject {
+        self.object
+    }
 
     /// Reports an `Accessed None` context exactly where the stored expression would,
     /// then lets the predicate continue with the zero value the original produced.
@@ -79,18 +83,25 @@ pub(crate) struct ReplicationRegistry {
 }
 
 impl ReplicationRegistry {
-    pub(crate) fn is_empty(&self) -> bool { self.conditions.is_empty() }
+    pub(crate) fn is_empty(&self) -> bool {
+        self.conditions.is_empty()
+    }
 
     pub(crate) fn install(&mut self, catalog: &'static [ReplicationBindingDescriptor]) -> RuntimeResult<()> {
         for descriptor in catalog {
-            if descriptor.class_export_index < 0 || descriptor.rep_offset < 0
+            if descriptor.class_export_index < 0
+                || descriptor.rep_offset < 0
                 || descriptor.expression_len <= 0
-                || descriptor.rep_offset.checked_add(descriptor.expression_len)
+                || descriptor
+                    .rep_offset
+                    .checked_add(descriptor.expression_len)
                     .is_none_or(|end| end > descriptor.class_script_size)
                 || descriptor.identity.split('.').count() != 2
             {
-                return Err(RuntimeError::new("Invalid compiled replication identity or original expression")
-                    .with_context(descriptor.identity));
+                return Err(RuntimeError::new(
+                    "Invalid compiled replication identity or original expression",
+                )
+                .with_context(descriptor.identity));
             }
             let key = (descriptor.package_sha256, descriptor.class_export_index, descriptor.rep_offset);
             if self.conditions.insert(key, descriptor).is_some() {
@@ -106,17 +117,32 @@ impl ReplicationRegistry {
         let mut known = false;
         for catalog in &self.catalogs {
             for descriptor in *catalog {
-                if descriptor.identity.split('.').next().is_some_and(|name| name.eq_ignore_ascii_case(package)) {
+                if descriptor
+                    .identity
+                    .split('.')
+                    .next()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(package))
+                {
                     known = true;
-                    if descriptor.package_sha256 == digest { return Ok(()); }
+                    if descriptor.package_sha256 == digest {
+                        return Ok(());
+                    }
                 }
             }
         }
-        if known { Err(RuntimeError::new("Unsupported compiled replication package profile").with_context(package)) }
-        else { Ok(()) }
+        if known {
+            Err(RuntimeError::new("Unsupported compiled replication package profile").with_context(package))
+        } else {
+            Ok(())
+        }
     }
 
-    fn select(&self, digest: [u8; 32], row: i32, offset: i32) -> Option<&'static ReplicationBindingDescriptor> {
+    fn select(
+        &self,
+        digest: [u8; 32],
+        row: i32,
+        offset: i32,
+    ) -> Option<&'static ReplicationBindingDescriptor> {
         self.conditions.get(&(digest, row, offset)).copied()
     }
 }
@@ -164,15 +190,24 @@ struct Canonical<'access, 'script> {
 
 impl Canonical<'_, '_> {
     fn operand(&self, offset: i32, width: usize) -> RuntimeResult<&[u8]> {
-        let start = usize::try_from(offset).map_err(|_| RuntimeError::new("Negative replication operand offset"))?;
-        self.script.get(start..start.checked_add(width).ok_or_else(|| RuntimeError::new("Replication operand overflow"))?)
+        let start =
+            usize::try_from(offset).map_err(|_| RuntimeError::new("Negative replication operand offset"))?;
+        self.script
+            .get(
+                start
+                    ..start
+                        .checked_add(width)
+                        .ok_or_else(|| RuntimeError::new("Replication operand overflow"))?,
+            )
             .ok_or_else(|| RuntimeError::new("Replication operand outside script"))
     }
 
     fn push_units(&self, units: &[u32]) {
         let mut stream = self.stream.borrow_mut();
         stream.extend_from_slice(&(units.len() as u32).to_le_bytes());
-        for unit in units { stream.extend_from_slice(&unit.to_le_bytes()); }
+        for unit in units {
+            stream.extend_from_slice(&unit.to_le_bytes());
+        }
     }
 }
 
@@ -182,7 +217,11 @@ impl ExpressionOps for Canonical<'_, '_> {
     unsafe fn transfer(&self, code: *mut i32, kind: Hp2ExprOperand) -> RuntimeResult<bool> {
         use Hp2ExprOperand::*;
         let offset = unsafe { code.read() };
-        let width = match kind { ExprByte => 1, ExprWord => 2, _ => 4 };
+        let width = match kind {
+            ExprByte => 1,
+            ExprWord => 2,
+            _ => 4,
+        };
         let bytes = self.operand(offset, width)?;
         self.stream.borrow_mut().push(kind as u8);
         let mut none = false;
@@ -194,7 +233,9 @@ impl ExpressionOps for Canonical<'_, '_> {
                     self.stream.borrow_mut().push(0);
                 } else {
                     let object = self.access.object_at(index);
-                    if object.is_null() { return Err(RuntimeError::new("Invalid replication metadata index")); }
+                    if object.is_null() {
+                        return Err(RuntimeError::new("Invalid replication metadata index"));
+                    }
                     self.stream.borrow_mut().push(1);
                     // SAFETY: the object table published this live canonical object.
                     self.push_units(&unsafe { self.access.object_path_text(object)? });
@@ -207,7 +248,9 @@ impl ExpressionOps for Canonical<'_, '_> {
             }
         }
         let next = offset + width as i32;
-        unsafe { code.write(next); }
+        unsafe {
+            code.write(next);
+        }
         self.position.set(next);
         Ok(none)
     }
@@ -220,18 +263,31 @@ impl ExpressionOps for Canonical<'_, '_> {
             _ => return Err(RuntimeError::new("Invalid replication scan operand width")),
         })
     }
-    fn version(&self) -> i32 { i32::MAX }
-    fn tell(&self) -> RuntimeResult<i32> { Ok(self.position.get()) }
-    fn seek(&self, position: i32) -> RuntimeResult<()> { self.position.set(position); Ok(()) }
-    fn teleporter(&self) -> RuntimeResult<bool> { Ok(false) }
-    fn scope<F: FnMut() -> RuntimeResult<u8>>(&self, mut body: F) -> RuntimeResult<u8> { body() }
+    fn version(&self) -> i32 {
+        i32::MAX
+    }
+    fn tell(&self) -> RuntimeResult<i32> {
+        Ok(self.position.get())
+    }
+    fn seek(&self, position: i32) -> RuntimeResult<()> {
+        self.position.set(position);
+        Ok(())
+    }
+    fn teleporter(&self) -> RuntimeResult<bool> {
+        Ok(false)
+    }
+    fn scope<F: FnMut() -> RuntimeResult<u8>>(&self, mut body: F) -> RuntimeResult<u8> {
+        body()
+    }
     fn debug_lookahead<F: FnOnce() -> RuntimeResult<i32>>(&self, body: F) -> RuntimeResult<i32> {
         if self.position.get() as usize == self.script.len() { Ok(-1) } else { body() }
     }
     fn check_alignment(&self, code: i32) -> RuntimeResult<()> {
         if code & 3 == 0 { Ok(()) } else { Err(RuntimeError::new("Unaligned replication label table")) }
     }
-    fn bad_token(&self, _: u8) -> RuntimeResult<()> { Err(RuntimeError::new("Invalid replication expression token")) }
+    fn bad_token(&self, _: u8) -> RuntimeResult<()> {
+        Err(RuntimeError::new("Invalid replication expression token"))
+    }
 }
 
 fn sha256(bytes: &[u8]) -> [u8; 32] {
@@ -243,7 +299,9 @@ fn sha256(bytes: &[u8]) -> [u8; 32] {
     // SAFETY: chunks are live and disjoint from the writable context; `digest` has 32 bytes.
     unsafe {
         sha256::init(&mut context);
-        for chunk in bytes.chunks(65536) { sha256::update(&mut context, chunk.as_ptr(), chunk.len() as u32); }
+        for chunk in bytes.chunks(65536) {
+            sha256::update(&mut context, chunk.as_ptr(), chunk.len() as u32);
+        }
         sha256::final_digest(digest.as_mut_ptr(), &mut context);
     }
     digest
@@ -254,10 +312,16 @@ fn sha256(bytes: &[u8]) -> [u8; 32] {
 /// # Safety
 /// `owner_class` is a live canonical class whose script and metadata stay stable.
 pub unsafe fn condition_fingerprint(
-    access: CoreAccess<'_>, owner_class: *mut UClass, rep_offset: i32,
+    access: CoreAccess<'_>,
+    owner_class: *mut UClass,
+    rep_offset: i32,
 ) -> RuntimeResult<ConditionFingerprint> {
-    if !access.contains_object(owner_class) { return Err(RuntimeError::new("Replication owner is not a canonical class")); }
-    unsafe { access.verify_script_node_profile(owner_class.cast())?; }
+    if !access.contains_object(owner_class) {
+        return Err(RuntimeError::new("Replication owner is not a canonical class"));
+    }
+    unsafe {
+        access.verify_script_node_profile(owner_class.cast())?;
+    }
     let origin = access.script_object_origin(owner_class.cast())?;
     let Some((package, row)) = origin.frozen_export() else {
         return Err(RuntimeError::new("Compiled replication requires a frozen original class"));
@@ -273,11 +337,20 @@ pub unsafe fn condition_fingerprint(
     if end <= rep_offset || end > script.num {
         return Err(RuntimeError::new("Replication condition has no bounded expression"));
     }
-    let canonical = Canonical { access, script: &bytes[..end as usize], position: Cell::new(rep_offset), stream: RefCell::new(Vec::new()) };
+    let canonical = Canonical {
+        access,
+        script: &bytes[..end as usize],
+        position: Cell::new(rep_offset),
+        stream: RefCell::new(Vec::new()),
+    };
     let mut cursor = rep_offset;
     // SAFETY: the adapter bounds every operand and writes only the local cursor.
-    unsafe { expression_archive::scan_runtime_with(&raw mut cursor, &canonical)?; }
-    if cursor != end { return Err(RuntimeError::new("Replication condition scan differs from its expression end")); }
+    unsafe {
+        expression_archive::scan_runtime_with(&raw mut cursor, &canonical)?;
+    }
+    if cursor != end {
+        return Err(RuntimeError::new("Replication condition scan differs from its expression end"));
+    }
     Ok(ConditionFingerprint {
         package_sha256: package.sha256(),
         class_export_index: row,
@@ -289,12 +362,18 @@ pub unsafe fn condition_fingerprint(
 
 impl CoreAccess<'_> {
     /// Installs original replication conditions before their packages are loaded.
-    pub fn install_compiled_replication(self, catalog: &'static [ReplicationBindingDescriptor]) -> RuntimeResult<()> {
+    pub fn install_compiled_replication(
+        self,
+        catalog: &'static [ReplicationBindingDescriptor],
+    ) -> RuntimeResult<()> {
         let runtime = self.script_runtime();
         let mut candidate = runtime.replication.borrow().registry.clone();
         candidate.install(catalog)?;
         crate::core_loader::visit_loaded_linkers(self, |linker, root| {
-            candidate.verify_package(&crate::script_runtime::package_name(self, root)?, self.linker_package_sha256(linker)?)
+            candidate.verify_package(
+                &crate::script_runtime::package_name(self, root)?,
+                self.linker_package_sha256(linker)?,
+            )
         })?;
         runtime.replication.borrow_mut().registry = candidate;
         runtime.replication.borrow().invalidate();
@@ -315,7 +394,10 @@ impl CoreAccess<'_> {
     /// # Safety
     /// `object` and `owner_class` are live canonical records.
     pub(crate) unsafe fn eval_compiled_replication(
-        self, object: *mut UObject, owner_class: *mut UClass, rep_offset: i32,
+        self,
+        object: *mut UObject,
+        owner_class: *mut UClass,
+        rep_offset: i32,
     ) -> RuntimeResult<u32> {
         let runtime = self.script_runtime();
         let reflection_epoch = self.reflection_epoch();
@@ -323,17 +405,24 @@ impl CoreAccess<'_> {
         let catalog_epoch = runtime.replication.borrow().epoch.get();
         let cached = runtime.replication.borrow().validated.borrow().get(&key).copied();
         let descriptor = match cached {
-            Some(valid) if valid.reflection_epoch == reflection_epoch && valid.catalog_epoch == catalog_epoch => valid.descriptor,
+            Some(valid)
+                if valid.reflection_epoch == reflection_epoch && valid.catalog_epoch == catalog_epoch =>
+            {
+                valid.descriptor
+            }
             _ => {
                 let descriptor = unsafe { self.validate_replication(owner_class, rep_offset)? };
-                runtime.replication.borrow().validated.borrow_mut().insert(key, Validated {
-                    reflection_epoch: self.reflection_epoch(), catalog_epoch, descriptor,
-                });
+                runtime.replication.borrow().validated.borrow_mut().insert(
+                    key,
+                    Validated { reflection_epoch: self.reflection_epoch(), catalog_epoch, descriptor },
+                );
                 descriptor
             }
         };
         // The predicate casts to the declaring class's ABI layout.
-        if !self.contains_object(object) || !unsafe { crate::object_model::is_a(object.cast(), owner_class.cast()) } {
+        if !self.contains_object(object)
+            || !unsafe { crate::object_model::is_a(object.cast(), owner_class.cast()) }
+        {
             return Err(RuntimeError::new("Replication receiver is not an instance of the declaring class")
                 .with_context(descriptor.identity));
         }
@@ -342,14 +431,21 @@ impl CoreAccess<'_> {
     }
 
     unsafe fn validate_replication(
-        self, owner_class: *mut UClass, rep_offset: i32,
+        self,
+        owner_class: *mut UClass,
+        rep_offset: i32,
     ) -> RuntimeResult<&'static ReplicationBindingDescriptor> {
         let fingerprint = unsafe { condition_fingerprint(self, owner_class, rep_offset)? };
-        let selected = self.script_runtime().replication.borrow().registry
-            .select(fingerprint.package_sha256, fingerprint.class_export_index, rep_offset);
+        let selected = self.script_runtime().replication.borrow().registry.select(
+            fingerprint.package_sha256,
+            fingerprint.class_export_index,
+            rep_offset,
+        );
         let Some(descriptor) = selected else {
             let path = unsafe { self.object_path_text(owner_class.cast())? }
-                .into_iter().filter_map(char::from_u32).collect::<String>();
+                .into_iter()
+                .filter_map(char::from_u32)
+                .collect::<String>();
             return Err(RuntimeError::new("Unregistered compiled replication condition")
                 .with_context(&format!("{path} offset {rep_offset:#x}")));
         };
@@ -357,8 +453,10 @@ impl CoreAccess<'_> {
             || fingerprint.expression_len != descriptor.expression_len
             || fingerprint.expression_sha256 != descriptor.expression_sha256
         {
-            return Err(RuntimeError::new("Compiled replication condition differs from its audited original")
-                .with_context(descriptor.identity));
+            return Err(RuntimeError::new(
+                "Compiled replication condition differs from its audited original",
+            )
+            .with_context(descriptor.identity));
         }
         Ok(descriptor)
     }

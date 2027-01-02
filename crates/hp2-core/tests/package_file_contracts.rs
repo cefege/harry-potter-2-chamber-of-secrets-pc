@@ -63,22 +63,15 @@ impl Host {
     }
 
     fn listing(&mut self, spec: &str, names: &[&str]) {
-        self.listings
-            .insert(spec.into(), names.iter().map(|name| wide(name)).collect());
+        self.listings.insert(spec.into(), names.iter().map(|name| wide(name)).collect());
     }
 
     fn probes(&self) -> Vec<&str> {
-        self.events
-            .iter()
-            .filter_map(|event| event.strip_prefix("size:"))
-            .collect()
+        self.events.iter().filter_map(|event| event.strip_prefix("size:")).collect()
     }
 
     fn finds(&self) -> Vec<&str> {
-        self.events
-            .iter()
-            .filter_map(|event| event.strip_prefix("find:"))
-            .collect()
+        self.events.iter().filter_map(|event| event.strip_prefix("find:")).collect()
     }
 
     fn run(&mut self, input: &str, guid: bool) -> (Result<bool, i32>, String) {
@@ -86,12 +79,7 @@ impl Host {
     }
 
     /// Runs with a `capacity`-unit output followed by canaries that must survive.
-    fn run_into(
-        &mut self,
-        input: &str,
-        guid: bool,
-        capacity: usize,
-    ) -> (Result<bool, i32>, String) {
+    fn run_into(&mut self, input: &str, guid: bool, capacity: usize) -> (Result<bool, i32>, String) {
         const CANARY: Tchar = 0x5A5A;
         let input = wide(input);
         let mut output = vec![CANARY; capacity + 16];
@@ -207,14 +195,8 @@ unsafe extern "C" fn touch(context: *mut c_void, path: *const c_void) -> i32 {
     unsafe { (&mut *context.cast::<Host>()).event(format!("touch:{}", text(path))) }
 }
 
-unsafe extern "C" fn diagnostic(
-    context: *mut c_void,
-    input: *const c_void,
-    output: *const c_void,
-) -> i32 {
-    unsafe {
-        (&mut *context.cast::<Host>()).event(format!("diagnostic:{}:{}", text(input), text(output)))
-    }
+unsafe extern "C" fn diagnostic(context: *mut c_void, input: *const c_void, output: *const c_void) -> i32 {
+    unsafe { (&mut *context.cast::<Host>()).event(format!("diagnostic:{}:{}", text(input), text(output))) }
 }
 
 unsafe extern "C" fn too_long(context: *mut c_void, path: *const c_void, capacity: i32) -> i32 {
@@ -257,10 +239,7 @@ fn hits_that_do_not_fit_the_output_are_logged_misses_without_truncation() {
     host.exists(&found);
     host.exists("later/X.unr");
     assert_eq!(host.run("X", false), (Ok(false), String::new()));
-    assert_eq!(
-        host.events.last().unwrap(),
-        &format!("too_long:{found}:256")
-    );
+    assert_eq!(host.events.last().unwrap(), &format!("too_long:{found}:256"));
     assert!(!host.probes().contains(&"later/X.unr"));
     // Enumeration pass: no diagnostic or timestamp for an unreturnable hit.
     let mut host = Host::new(&[&format!("{directory}*.unr")]);
@@ -268,16 +247,8 @@ fn hits_that_do_not_fit_the_output_are_logged_misses_without_truncation() {
     let listed = format!("{directory}x.UNR");
     host.exists(&listed);
     assert_eq!(host.run("X", false), (Ok(false), String::new()));
-    assert_eq!(
-        host.events.last().unwrap(),
-        &format!("too_long:{listed}:256")
-    );
-    assert!(
-        !host
-            .events
-            .iter()
-            .any(|event| event.starts_with("diagnostic:"))
-    );
+    assert_eq!(host.events.last().unwrap(), &format!("too_long:{listed}:256"));
+    assert!(!host.events.iter().any(|event| event.starts_with("diagnostic:")));
     // A miss whose last candidate is too long also leaves an empty output.
     let mut host = Host::new(&[&format!("{directory}*.unr")]);
     assert_eq!(host.run("X", false), (Ok(false), String::new()));
@@ -287,10 +258,7 @@ fn hits_that_do_not_fit_the_output_are_logged_misses_without_truncation() {
     assert_eq!(host.run_into("X", false, 16), (Ok(true), "a/X".into()));
     let mut host = Host::new(&[]);
     host.exists("abcdefghijklmnop");
-    assert_eq!(
-        host.run_into("abcdefghijklmnop", false, 16),
-        (Ok(false), String::new())
-    );
+    assert_eq!(host.run_into("abcdefghijklmnop", false, 16), (Ok(false), String::new()));
     assert_eq!(host.events.last().unwrap(), "too_long:abcdefghijklmnop:16");
 }
 
@@ -298,10 +266,7 @@ fn hits_that_do_not_fit_the_output_are_logged_misses_without_truncation() {
 fn library_rejection_precedes_language_files_and_output_mutation() {
     let mut host = Host::new(&["p/*.unr"]);
     host.exists("plugin.DLL");
-    assert_eq!(
-        host.run("plugin.DLL", true),
-        (Ok(false), "untouched".into())
-    );
+    assert_eq!(host.run("plugin.DLL", true), (Ok(false), "untouched".into()));
     assert_eq!(host.events, ["string:6:0", "compare:.DLL:.dll"]);
     let mut host = Host::new(&[]);
     host.exists(".dll");
@@ -315,10 +280,7 @@ fn direct_normalized_path_precedes_localization_and_configured_paths() {
     host.language = wide("frt");
     host.exists("Maps//X.unr");
     host.exists("p/X.unr.frt_unr");
-    assert_eq!(
-        host.run("Maps\\/X.unr", false),
-        (Ok(true), "Maps//X.unr".into())
-    );
+    assert_eq!(host.run("Maps\\/X.unr", false), (Ok(true), "Maps//X.unr".into()));
     assert_eq!(host.probes(), ["Maps//X.unr"]);
     assert!(!host.events.iter().any(|event| event == "count"));
 }
@@ -338,21 +300,10 @@ fn variant_language_and_path_order_is_explicit() {
     host.language = wide("frt");
     host.exists("p/Maps/X.unr");
     host.exists("q/X.frt_unr");
-    assert_eq!(
-        host.run("Maps\\X", false),
-        (Ok(true), "p/Maps/X.unr".into())
-    );
+    assert_eq!(host.run("Maps\\X", false), (Ok(true), "p/Maps/X.unr".into()));
     assert_eq!(
         host.probes(),
-        [
-            "Maps/X",
-            "p/Maps/X",
-            "p/Maps/X.frt_unr",
-            "p/X",
-            "p/X.frt_unr",
-            "p/Maps/X",
-            "p/Maps/X.unr",
-        ]
+        ["Maps/X", "p/Maps/X", "p/Maps/X.frt_unr", "p/X", "p/X.frt_unr", "p/Maps/X", "p/Maps/X.unr",]
     );
     assert!(host.finds().is_empty());
 }
@@ -364,16 +315,7 @@ fn bare_variant_localized_hit_precedes_full_variant_default_extension() {
     host.exists("p/X.frt_unr");
     host.exists("p/Maps/X.unr");
     assert_eq!(host.run("Maps\\X", false), (Ok(true), "p/X.frt_unr".into()));
-    assert_eq!(
-        host.probes(),
-        [
-            "Maps/X",
-            "p/Maps/X",
-            "p/Maps/X.frt_unr",
-            "p/X",
-            "p/X.frt_unr"
-        ]
-    );
+    assert_eq!(host.probes(), ["Maps/X", "p/Maps/X", "p/Maps/X.frt_unr", "p/X", "p/X.frt_unr"]);
 }
 
 #[test]
@@ -382,16 +324,7 @@ fn extensions_are_appended_even_when_input_already_has_one() {
     host.language = wide("frt");
     host.exists("p/X.unr.unr");
     assert_eq!(host.run("X.unr", false), (Ok(true), "p/X.unr.unr".into()));
-    assert_eq!(
-        host.probes(),
-        [
-            "X.unr",
-            "p/X.unr",
-            "p/X.unr.frt_unr",
-            "p/X.unr",
-            "p/X.unr.unr"
-        ]
-    );
+    assert_eq!(host.probes(), ["X.unr", "p/X.unr", "p/X.unr.frt_unr", "p/X.unr", "p/X.unr.unr"]);
 }
 
 #[test]
@@ -407,10 +340,7 @@ fn cache_guid_lookup_follows_paths_and_touches_only_a_cache_hit() {
     let mut host = Host::new(&["p/*.unr"]);
     host.language = wide("frt");
     host.exists("cache/0123456789ABCDEF.frt_uxx");
-    assert_eq!(
-        host.run("X", true),
-        (Ok(true), "cache/0123456789ABCDEF.frt_uxx".into())
-    );
+    assert_eq!(host.run("X", true), (Ok(true), "cache/0123456789ABCDEF.frt_uxx".into()));
     assert_eq!(
         host.probes(),
         [
@@ -423,10 +353,7 @@ fn cache_guid_lookup_follows_paths_and_touches_only_a_cache_hit() {
             "cache/0123456789ABCDEF.frt_uxx",
         ]
     );
-    assert_eq!(
-        host.events.last().unwrap(),
-        "touch:cache/0123456789ABCDEF.frt_uxx"
-    );
+    assert_eq!(host.events.last().unwrap(), "touch:cache/0123456789ABCDEF.frt_uxx");
     let mut host = Host::new(&["p/*.unr"]);
     host.exists("p/X");
     host.exists("cache/0123456789ABCDEF");
@@ -438,10 +365,7 @@ fn cache_guid_lookup_follows_paths_and_touches_only_a_cache_hit() {
 fn guid_without_extension_is_accepted_and_touched() {
     let mut host = Host::new(&[]);
     host.exists("cache/0123456789ABCDEF");
-    assert_eq!(
-        host.run("X", true),
-        (Ok(true), "cache/0123456789ABCDEF".into())
-    );
+    assert_eq!(host.run("X", true), (Ok(true), "cache/0123456789ABCDEF".into()));
     assert_eq!(host.probes(), ["X", "cache/0123456789ABCDEF"]);
     assert_eq!(host.events.last().unwrap(), "touch:cache/0123456789ABCDEF");
 }
@@ -452,30 +376,16 @@ fn cd_exact_pass_skips_path_zero_but_fallback_includes_it() {
     host.cd = wide("cd/");
     host.exists("cd/System/p0/X.unr");
     host.exists("cd/System/p1/X.unr");
-    assert_eq!(
-        host.run("X", false),
-        (Ok(true), "cd/System/p1/X.unr".into())
-    );
+    assert_eq!(host.run("X", false), (Ok(true), "cd/System/p1/X.unr".into()));
     assert_eq!(
         host.probes(),
-        [
-            "X",
-            "p0/X",
-            "p0/X.unr",
-            "p1/X",
-            "p1/X.unr",
-            "cd/System/p1/X",
-            "cd/System/p1/X.unr"
-        ]
+        ["X", "p0/X", "p0/X.unr", "p1/X", "p1/X.unr", "cd/System/p1/X", "cd/System/p1/X.unr"]
     );
     let mut host = Host::new(&["p0/*.unr", "p1/*.unr"]);
     host.cd = wide("cd/");
     host.exists("cd/System/p0/x.UNR");
     host.listing("cd/System/p0/*.unr", &["x.UNR"]);
-    assert_eq!(
-        host.run("X", false),
-        (Ok(true), "cd/System/p0/x.UNR".into())
-    );
+    assert_eq!(host.run("X", false), (Ok(true), "cd/System/p0/x.UNR".into()));
     assert_eq!(host.finds(), ["p0/*.unr", "p1/*.unr", "cd/System/p0/*.unr"]);
 }
 
@@ -488,10 +398,7 @@ fn fallback_uses_bare_input_and_preserves_enumerated_spelling() {
     assert_eq!(host.run("Maps\\X", false), (Ok(true), "p/x.UnR".into()));
     assert_eq!(host.finds(), ["p/*.unr"]);
     assert_eq!(
-        host.events
-            .iter()
-            .filter(|event| event.starts_with("diagnostic:"))
-            .collect::<Vec<_>>(),
+        host.events.iter().filter(|event| event.starts_with("diagnostic:")).collect::<Vec<_>>(),
         [&"diagnostic:Maps\\X:p/x.UnR".to_string()]
     );
     assert_eq!(host.enumeration_drops, 1);
@@ -499,21 +406,15 @@ fn fallback_uses_bare_input_and_preserves_enumerated_spelling() {
 
 #[test]
 fn fallback_last_matching_size_wins_and_nonmatches_do_not_reset_it() {
-    for (second_exists, trailing_nonmatch, expected, output) in [
-        (true, false, true, "p/x.UNR"),
-        (false, false, false, "p/x.UNR"),
-        (false, true, true, "p/X.UnR"),
-    ] {
+    for (second_exists, trailing_nonmatch, expected, output) in
+        [(true, false, true, "p/x.UNR"), (false, false, false, "p/x.UNR"), (false, true, true, "p/X.UnR")]
+    {
         let mut host = Host::new(&["p/*.unr"]);
         host.exists("p/X.UnR");
         if second_exists {
             host.exists("p/x.UNR");
         }
-        let second = if trailing_nonmatch {
-            "unrelated.unr"
-        } else {
-            "x.UNR"
-        };
+        let second = if trailing_nonmatch { "unrelated.unr" } else { "x.UNR" };
         host.listing("p/*.unr", &["X.UnR", second]);
         assert_eq!(host.run("X", false), (Ok(expected), output.into()));
         assert_eq!(host.probes().last().copied(), Some(output));
@@ -527,15 +428,7 @@ fn fallback_cache_matches_package_name_not_guid_and_logs_before_touching() {
     // A stale GUID listing is not a name match; only the package-name entry is.
     host.exists("cache/x.UXX");
     assert_eq!(host.run("X", true), (Ok(true), "cache/x.UXX".into()));
-    assert_eq!(
-        host.probes(),
-        [
-            "X",
-            "cache/0123456789ABCDEF",
-            "cache/0123456789ABCDEF.uxx",
-            "cache/x.UXX"
-        ]
-    );
+    assert_eq!(host.probes(), ["X", "cache/0123456789ABCDEF", "cache/0123456789ABCDEF.uxx", "cache/x.UXX"]);
     let effects: Vec<&str> = host
         .events
         .iter()
@@ -553,10 +446,7 @@ fn misses_preserve_the_last_native_output_mutation() {
     let mut host = Host::new(&[]);
     assert_eq!(host.run("Maps\\X", false), (Ok(false), "Maps/X".into()));
     let mut host = Host::new(&[]);
-    assert_eq!(
-        host.run("X", true),
-        (Ok(false), "cache/0123456789ABCDEF".into())
-    );
+    assert_eq!(host.run("X", true), (Ok(false), "cache/0123456789ABCDEF".into()));
 }
 
 fn error_host() -> Host {
@@ -571,10 +461,7 @@ fn error_host() -> Host {
 #[test]
 fn every_native_failure_stops_immediately_and_preserves_its_status() {
     let mut successful = error_host();
-    assert_eq!(
-        successful.run("Maps\\X", true),
-        (Ok(true), "cache/x.UXX".into())
-    );
+    assert_eq!(successful.run("Maps\\X", true), (Ok(true), "cache/x.UXX".into()));
     // Inject at every native boundary in this full path/CD/cache/fallback trace,
     // including visitor comparisons, diagnostic and final timestamp update.
     for fail_at in 0..successful.events.len() {
@@ -582,29 +469,17 @@ fn every_native_failure_stops_immediately_and_preserves_its_status() {
         host.fail_at = Some(fail_at);
         let (result, _) = host.run("Maps\\X", true);
         assert_eq!(result, Err(73), "{}", successful.events[fail_at]);
-        assert_eq!(
-            host.events,
-            successful.events[..=fail_at],
-            "first error at {fail_at}"
-        );
+        assert_eq!(host.events, successful.events[..=fail_at], "first error at {fail_at}");
     }
 }
 
 #[test]
 fn failed_size_diagnostic_and_timestamp_do_not_roll_back_output() {
-    for target in [
-        "size:cache/x.UXX",
-        "diagnostic:Maps\\X:cache/x.UXX",
-        "touch:cache/x.UXX",
-    ] {
+    for target in ["size:cache/x.UXX", "diagnostic:Maps\\X:cache/x.UXX", "touch:cache/x.UXX"] {
         let mut successful = error_host();
         // Only the recorded event order is used from this reference run.
         let _ = successful.run("Maps\\X", true);
-        let index = successful
-            .events
-            .iter()
-            .position(|event| event == target)
-            .unwrap();
+        let index = successful.events.iter().position(|event| event == target).unwrap();
         let mut host = error_host();
         host.fail_at = Some(index);
         assert_eq!(host.run("Maps\\X", true), (Err(73), "cache/x.UXX".into()));

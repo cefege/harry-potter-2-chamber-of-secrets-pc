@@ -87,12 +87,10 @@ thread_local! {static STATE:RefCell<State>=RefCell::new(State::default());}
 fn reset() {
     STATE.with(|s| {
         *s.borrow_mut() = State {
-            names: [
-                "None", "First", "Second", "Third", "TrueName", "a b", "a,b", "a\tb", "Oui", "Non",
-            ]
-            .into_iter()
-            .map(|n| wide(n).into_boxed_slice())
-            .collect(),
+            names: ["None", "First", "Second", "Third", "TrueName", "a b", "a,b", "a\tb", "Oui", "Non"]
+                .into_iter()
+                .map(|n| wide(n).into_boxed_slice())
+                .collect(),
             ..State::default()
         }
     });
@@ -225,11 +223,8 @@ unsafe extern "C" fn call(
                 let n = &*p.cast::<Node>();
                 let offset = n.offset + index * n.size;
                 let av = a.cast::<u8>().offset(offset as isize).cast::<i32>().read();
-                let bv = if b.is_null() {
-                    0
-                } else {
-                    b.cast::<u8>().offset(offset as isize).cast::<i32>().read()
-                };
+                let bv =
+                    if b.is_null() { 0 } else { b.cast::<u8>().offset(offset as isize).cast::<i32>().read() };
                 *number = (av == bv) as i32;
             }
             TextFindName => {
@@ -246,10 +241,8 @@ unsafe extern "C" fn call(
                 let needle = text(b.cast());
                 let id = STATE.with(|s| {
                     let mut s = s.borrow_mut();
-                    if let Some(i) = s
-                        .names
-                        .iter()
-                        .position(|v| text(v.as_ptr()).eq_ignore_ascii_case(&needle))
+                    if let Some(i) =
+                        s.names.iter().position(|v| text(v.as_ptr()).eq_ignore_ascii_case(&needle))
                     {
                         i
                     } else {
@@ -285,11 +278,7 @@ unsafe extern "C" fn call(
             TextFindClass => {
                 let needle = text(a.cast());
                 *result = STATE.with(|s| {
-                    s.borrow()
-                        .classes
-                        .iter()
-                        .find(|(n, _)| *n == needle)
-                        .map_or(null_mut(), |v| v.1)
+                    s.borrow().classes.iter().find(|(n, _)| *n == needle).map_or(null_mut(), |v| v.1)
                 });
             }
             TextIsClass => {
@@ -330,16 +319,8 @@ unsafe extern "C" fn format(
 ) -> i32 {
     use Hp2TextFormat::*;
     unsafe {
-        let av = if a.is_null() {
-            String::new()
-        } else {
-            text(a.cast())
-        };
-        let bv = if b.is_null() {
-            String::new()
-        } else {
-            text(b.cast())
-        };
+        let av = if a.is_null() { String::new() } else { text(a.cast()) };
+        let bv = if b.is_null() { String::new() } else { text(b.cast()) };
         let value = match kind {
             TextFormatInt => n.to_string(),
             TextFormatFloat => f.to_string(),
@@ -395,11 +376,8 @@ unsafe extern "C" fn to_ansi(source: *const c_void, result: *mut *const c_void) 
 unsafe extern "C" fn size_error() -> i32 {
     1
 }
-static ANSI: Hp2AnsiServices = Hp2AnsiServices {
-    fail_assert,
-    to_ansi,
-    size_exceeds_int_contract: size_error,
-};
+static ANSI: Hp2AnsiServices =
+    Hp2AnsiServices { fail_assert, to_ansi, size_exceeds_int_contract: size_error };
 const SERVICES: Hp2PropertyTextServices = Hp2PropertyTextServices {
     none_name: 0,
     class_name: 99,
@@ -418,12 +396,7 @@ const SERVICES: Hp2PropertyTextServices = Hp2PropertyTextServices {
     log,
     warning,
 };
-unsafe fn import(
-    p: &mut Node,
-    source: &[Tchar],
-    data: Object,
-    flags: i32,
-) -> Result<*const Tchar, i32> {
+unsafe fn import(p: &mut Node, source: &[Tchar], data: Object, flags: i32) -> Result<*const Tchar, i32> {
     unsafe {
         run(
             p.kind,
@@ -477,27 +450,16 @@ fn tokenizer_preserves_punctuation_hex_and_exact_capacity_failure() {
         assert_eq!(*end, 44);
         let input = wide("abc");
         let mut dest = [99; 4];
-        assert!(
-            read_token(input.as_ptr(), dest.as_mut_ptr(), 4, false, &SERVICES)
-                .unwrap()
-                .is_null()
-        );
+        assert!(read_token(input.as_ptr(), dest.as_mut_ptr(), 4, false, &SERVICES).unwrap().is_null());
         assert_eq!(dest, [97, 98, 99, 99]);
         let input = wide("\"abc\"");
         let mut dest = [77; 4];
-        assert!(
-            read_token(input.as_ptr(), dest.as_mut_ptr(), 4, false, &SERVICES)
-                .unwrap()
-                .is_null()
-        );
+        assert!(read_token(input.as_ptr(), dest.as_mut_ptr(), 4, false, &SERVICES).unwrap().is_null());
         assert_eq!(dest[3], 77);
         STATE.with(|s| {
             assert_eq!(
                 s.borrow().warnings,
-                [
-                    Hp2TextWarning::TextTokenOverflow,
-                    Hp2TextWarning::TextQuotedOverflow
-                ]
+                [Hp2TextWarning::TextTokenOverflow, Hp2TextWarning::TextQuotedOverflow]
             )
         });
         let input = wide("Ab_1-2.name!");
@@ -513,11 +475,7 @@ fn tokenizer_bad_quote_publishes_partial_output_and_first_warning_failure() {
     unsafe {
         let source = wide("\"ab\nrest");
         let mut output = [88; 16];
-        assert!(
-            read_token(source.as_ptr(), output.as_mut_ptr(), 16, false, &SERVICES)
-                .unwrap()
-                .is_null()
-        );
+        assert!(read_token(source.as_ptr(), output.as_mut_ptr(), 16, false, &SERVICES).unwrap().is_null());
         assert_eq!(&output[..3], &[97, 98, 88]);
         STATE.with(|s| {
             let mut s = s.borrow_mut();
@@ -525,10 +483,7 @@ fn tokenizer_bad_quote_publishes_partial_output_and_first_warning_failure() {
             s.warnings.clear();
         });
         let source = wide("abcd");
-        assert_eq!(
-            read_token(source.as_ptr(), output.as_mut_ptr(), 3, false, &SERVICES),
-            Err(79)
-        );
+        assert_eq!(read_token(source.as_ptr(), output.as_mut_ptr(), 3, false, &SERVICES), Err(79));
         STATE.with(|s| assert_eq!(s.borrow().warnings, [Hp2TextWarning::TextTokenOverflow]));
     }
 }
@@ -539,10 +494,7 @@ fn scalar_cursor_and_enum_numeric_fallback_are_not_normalized() {
         let mut p = Node::new(Hp2TextKind::TextInt);
         let mut value = 91;
         let input = wide("abc");
-        assert_eq!(
-            import(&mut p, &input, obj(&mut value), 0).unwrap(),
-            input.as_ptr()
-        );
+        assert_eq!(import(&mut p, &input, obj(&mut value), 0).unwrap(), input.as_ptr());
         assert_eq!(value, 91);
         let input = wide("-12--3,x");
         let end = import(&mut p, &input, obj(&mut value), 0).unwrap();
@@ -556,11 +508,7 @@ fn scalar_cursor_and_enum_numeric_fallback_are_not_normalized() {
         assert_eq!(*import(&mut byte, &input, obj(&mut value), 0).unwrap(), 44);
         assert_eq!(value, 1);
         let input = wide("123,");
-        assert!(
-            import(&mut byte, &input, obj(&mut value), 0)
-                .unwrap()
-                .is_null()
-        );
+        assert!(import(&mut byte, &input, obj(&mut value), 0).unwrap().is_null());
         assert_eq!(value, 1);
         let input = wide("\"missing\"257,");
         assert_eq!(*import(&mut byte, &input, obj(&mut value), 0).unwrap(), 44);
@@ -585,11 +533,7 @@ fn boolean_masks_localization_and_invalid_input_keep_unrelated_bits() {
         assert_eq!(text(out.as_ptr()), "Oui");
         import(&mut p, &wide("false,"), obj(&mut value), 0).unwrap();
         assert_eq!(value, 0xa0);
-        assert!(
-            import(&mut p, &wide("perhaps,"), obj(&mut value), 0)
-                .unwrap()
-                .is_null()
-        );
+        assert!(import(&mut p, &wide("perhaps,"), obj(&mut value), 0).unwrap().is_null());
         assert_eq!(value, 0xa0);
     }
 }
@@ -600,10 +544,7 @@ fn strings_and_names_round_trip_without_inventing_escape_output() {
         let mut p = Node::new(Hp2TextKind::TextString);
         let mut value = wide("old");
         let input = wide("a,b rest");
-        assert_eq!(
-            import(&mut p, &input, obj(&mut value), 0).unwrap(),
-            input.as_ptr()
-        );
+        assert_eq!(import(&mut p, &input, obj(&mut value), 0).unwrap(), input.as_ptr());
         assert_eq!(text(value.as_ptr()), "a,b rest");
         let output = export(&mut p, obj(&mut value), null_mut(), 1);
         assert_eq!(text(output.as_ptr()), "\"a,b rest\"");
@@ -640,29 +581,17 @@ fn fixed_array_retains_last_delimiter_quirk_and_partial_mutation() {
         let output = export(&mut p, obj(&mut values), null_mut(), 0);
         assert_eq!(text(output.as_ptr()), "(7,9)");
         let mut parsed = [99i32; 2];
-        assert!(
-            import(&mut p, &output, obj(&mut parsed), 0)
-                .unwrap()
-                .is_null()
-        );
+        assert!(import(&mut p, &output, obj(&mut parsed), 0).unwrap().is_null());
         assert_eq!(parsed, [7, 9]);
         let input = wide("(7,9,)tail");
         let end = import(&mut p, &input, obj(&mut parsed), 0).unwrap();
         assert_eq!(text(end), "tail");
         let input = wide("(3;4)");
-        assert!(
-            import(&mut p, &input, obj(&mut parsed), 0)
-                .unwrap()
-                .is_null()
-        );
+        assert!(import(&mut p, &input, obj(&mut parsed), 0).unwrap().is_null());
         assert_eq!(parsed, [3, 0]);
         let input = wide("bad");
         parsed = [11, 12];
-        assert!(
-            import(&mut p, &input, obj(&mut parsed), 0)
-                .unwrap()
-                .is_null()
-        );
+        assert!(import(&mut p, &input, obj(&mut parsed), 0).unwrap().is_null());
         assert_eq!(parsed, [11, 12]);
     }
 }
@@ -688,10 +617,7 @@ fn dynamic_array_round_trip_trailing_comma_and_first_error_publication() {
             s.imports = 0;
             s.fail_import = 2;
         });
-        assert_eq!(
-            import(&mut p, &wide("(5,6,7)"), obj(&mut values), 0),
-            Err(73)
-        );
+        assert_eq!(import(&mut p, &wide("(5,6,7)"), obj(&mut values), 0), Err(73));
         assert_eq!(values, [5, 0]);
         STATE.with(|s| assert_eq!(s.borrow().imports, 2));
     }
@@ -852,31 +778,15 @@ fn struct_unknown_skip_and_first_error_leave_prior_fields_published() {
         p.structure = obj(&mut owner);
         let mut value = 0i32;
         let source = wide("(First=7,unknown=(a,b),First=9)");
-        assert!(
-            !import(&mut p, &source, obj(&mut value), 0)
-                .unwrap()
-                .is_null()
-        );
+        assert!(!import(&mut p, &source, obj(&mut value), 0).unwrap().is_null());
         assert_eq!(value, 9);
         STATE.with(|s| s.borrow_mut().warnings.clear());
-        assert!(
-            import(
-                &mut p,
-                &wide("(First=5,unknown=\"a,b\")"),
-                obj(&mut value),
-                0
-            )
-            .unwrap()
-            .is_null()
-        );
+        assert!(import(&mut p, &wide("(First=5,unknown=\"a,b\")"), obj(&mut value), 0).unwrap().is_null());
         assert_eq!(value, 5);
         STATE.with(|s| {
             assert_eq!(
                 s.borrow().warnings,
-                [
-                    Hp2TextWarning::TextUnknownElement,
-                    Hp2TextWarning::TextMissingKey
-                ]
+                [Hp2TextWarning::TextUnknownElement, Hp2TextWarning::TextMissingKey]
             )
         });
         STATE.with(|s| {
@@ -884,10 +794,7 @@ fn struct_unknown_skip_and_first_error_leave_prior_fields_published() {
             s.warnings.clear();
             s.fail_warning = true;
         });
-        assert_eq!(
-            import(&mut p, &wide("(unknown=(bad"), obj(&mut value), 0),
-            Err(79)
-        );
+        assert_eq!(import(&mut p, &wide("(unknown=(bad"), obj(&mut value), 0), Err(79));
         STATE.with(|s| assert_eq!(s.borrow().warnings, [Hp2TextWarning::TextUnknownElement]));
     }
 }
@@ -905,8 +812,7 @@ fn object_lookup_cursor_and_class_rejection_preserve_mutation_order() {
         STATE.with(|s| {
             let mut s = s.borrow_mut();
             s.classes.push(("Kind".into(), class_pointer));
-            s.objects
-                .push((class_pointer, "Package.Item".into(), found_pointer));
+            s.objects.push((class_pointer, "Package.Item".into(), found_pointer));
         });
         let mut value = null_mut::<c_void>();
         let source = wide("Package.Item,tail");
@@ -917,26 +823,14 @@ fn object_lookup_cursor_and_class_rejection_preserve_mutation_order() {
         let end = import(&mut p, &source, obj(&mut value), 0).unwrap();
         assert_eq!(*end, 44);
         assert_eq!(value, found_pointer);
-        assert!(
-            import(&mut p, &wide("Missing'Package.Item'"), obj(&mut value), 0)
-                .unwrap()
-                .is_null()
-        );
+        assert!(import(&mut p, &wide("Missing'Package.Item'"), obj(&mut value), 0).unwrap().is_null());
         assert_eq!(value, found_pointer);
-        assert!(
-            import(&mut p, &wide("Kind'Missing'"), obj(&mut value), 0)
-                .unwrap()
-                .is_null()
-        );
+        assert!(import(&mut p, &wide("Kind'Missing'"), obj(&mut value), 0).unwrap().is_null());
         assert!(value.is_null());
         p.kind = Hp2TextKind::TextClass;
         p.meta = class_pointer;
         let source = wide("Kind'Package.Item'");
-        assert!(
-            !import(&mut p, &source, obj(&mut value), 0)
-                .unwrap()
-                .is_null()
-        );
+        assert!(!import(&mut p, &source, obj(&mut value), 0).unwrap().is_null());
         assert!(value.is_null());
         let source = wide("None,");
         assert_eq!(*import(&mut p, &source, obj(&mut value), 0).unwrap(), 44);
@@ -1044,11 +938,7 @@ fn array_parse_failure_and_export_reentry_use_live_storage() {
         let mut p = Node::new(Hp2TextKind::TextArray);
         p.inner = obj(&mut inner);
         let mut values = vec![99i32];
-        assert!(
-            import(&mut p, &wide("(True,invalid,False)"), obj(&mut values), 0)
-                .unwrap()
-                .is_null()
-        );
+        assert!(import(&mut p, &wide("(True,invalid,False)"), obj(&mut values), 0).unwrap().is_null());
         assert_eq!(values, [4, 0]);
         STATE.with(|s| assert_eq!(s.borrow().imports, 2));
         inner.kind = Hp2TextKind::TextInt;
@@ -1072,11 +962,7 @@ fn struct_array_indices_and_empty_index_preserve_original_policy() {
         p.structure = obj(&mut owner);
         let mut values = [0i32; 2];
         let source = wide("(First[1]=8,First[]=3,First[9]=77)");
-        assert!(
-            !import(&mut p, &source, obj(&mut values), 0)
-                .unwrap()
-                .is_null()
-        );
+        assert!(!import(&mut p, &source, obj(&mut values), 0).unwrap().is_null());
         assert_eq!(values, [3, 8]);
         STATE.with(|s| assert_eq!(s.borrow().warnings, [Hp2TextWarning::TextUnknownElement]));
         let output = export(&mut p, obj(&mut values), null_mut(), 0);
@@ -1084,18 +970,9 @@ fn struct_array_indices_and_empty_index_preserve_original_policy() {
         let mut parsed = [0i32; 2];
         import(&mut p, &output, obj(&mut parsed), 0).unwrap();
         assert_eq!(parsed, values);
-        assert!(
-            import(&mut p, &wide("(First[-1]=4)"), obj(&mut parsed), 0)
-                .unwrap()
-                .is_null()
-        );
+        assert!(import(&mut p, &wide("(First[-1]=4)"), obj(&mut parsed), 0).unwrap().is_null());
         assert_eq!(parsed, values);
-        STATE.with(|s| {
-            assert_eq!(
-                s.borrow().warnings.last(),
-                Some(&Hp2TextWarning::TextArrayElement)
-            )
-        });
+        STATE.with(|s| assert_eq!(s.borrow().warnings.last(), Some(&Hp2TextWarning::TextArrayElement)));
     }
 }
 
@@ -1105,19 +982,13 @@ fn numeric_range_failure_precedes_assignment_and_array_continuation() {
     unsafe {
         let mut integer = Node::new(Hp2TextKind::TextInt);
         let mut value = 17i32;
-        assert_eq!(
-            import(&mut integer, &wide("2147483648,"), obj(&mut value), 0),
-            Err(1)
-        );
+        assert_eq!(import(&mut integer, &wide("2147483648,"), obj(&mut value), 0), Err(1));
         assert_eq!(value, 17);
         STATE.with(|s| assert_eq!(s.borrow().numeric_asserts, [2213]));
         let mut array = Node::new(Hp2TextKind::TextArray);
         array.inner = obj(&mut integer);
         let mut values = vec![99i32];
-        assert_eq!(
-            import(&mut array, &wide("(4,-2147483649,6)"), obj(&mut values), 0),
-            Err(1)
-        );
+        assert_eq!(import(&mut array, &wide("(4,-2147483649,6)"), obj(&mut values), 0), Err(1));
         assert_eq!(values, [4, 0]);
         STATE.with(|s| {
             let s = s.borrow();

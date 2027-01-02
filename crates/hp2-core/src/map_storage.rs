@@ -113,9 +113,7 @@ fn status(code: i32) -> Result<(), i32> {
 unsafe fn call(s: Hp2MapServices, query: bool, op: i32, i: i32, arg: i32) -> Result<i32, i32> {
     let mut out = 0;
     unsafe {
-        status((if query { s.query } else { s.leaf })(
-            s.context, op, i, arg, &mut out,
-        ))?;
+        status((if query { s.query } else { s.leaf })(s.context, op, i, arg, &mut out))?;
     }
     Ok(out)
 }
@@ -147,7 +145,9 @@ pub(crate) unsafe fn rehash_with<E>(
 ) -> Result<*mut i32, E> {
     let fresh = allocate(hash_count)?;
     for bucket in 0..hash_count as usize {
-        unsafe { fresh.add(bucket).write_unaligned(-1); }
+        unsafe {
+            fresh.add(bucket).write_unaligned(-1);
+        }
     }
     let count = num()?;
     let mut index = 0;
@@ -156,10 +156,14 @@ pub(crate) unsafe fn rehash_with<E>(
         let bucket = (hash & (hash_count - 1)) as usize;
         let next = unsafe { fresh.add(bucket).read_unaligned() };
         set_next(index, next)?;
-        unsafe { fresh.add(bucket).write_unaligned(index); }
+        unsafe {
+            fresh.add(bucket).write_unaligned(index);
+        }
         index += 1;
     }
-    if !old_hash.is_null() { free(old_hash)?; }
+    if !old_hash.is_null() {
+        free(old_hash)?;
+    }
     Ok(fresh)
 }
 
@@ -179,11 +183,15 @@ pub unsafe fn rehash(slots: Hp2MapSlots, s: Hp2MapServices) -> Result<(), i32> {
         let count = slots.count.read_unaligned();
         let old = slots.hash.read_unaligned();
         let fresh = rehash_with(
-            old, count,
+            old,
+            count,
             |count| {
                 array_storage::set_exact(
                     Hp2ArraySlots { data: &mut data, num: &mut n, max: &mut max },
-                    count, 4, s.tag, s.allocator,
+                    count,
+                    4,
+                    s.tag,
+                    s.allocator,
                 )?;
                 Ok(data.cast::<i32>())
             },
@@ -200,9 +208,7 @@ pub unsafe fn rehash(slots: Hp2MapSlots, s: Hp2MapServices) -> Result<(), i32> {
 unsafe fn relax(slots: Hp2MapSlots, s: Hp2MapServices) -> Result<(), i32> {
     unsafe {
         while slots.count.read_unaligned() > num(s)?.wrapping_mul(2).wrapping_add(8) {
-            slots
-                .count
-                .write_unaligned(slots.count.read_unaligned() / 2);
+            slots.count.write_unaligned(slots.count.read_unaligned() / 2);
         }
         rehash(slots, s)
     }
@@ -218,8 +224,7 @@ unsafe fn first(slots: Hp2MapSlots, s: Hp2MapServices) -> Result<i32, i32> {
 
 unsafe fn matches(s: Hp2MapServices, i: i32, pair: bool) -> Result<bool, i32> {
     unsafe {
-        Ok(call(s, true, query::KEY_EQ, i, 0)? != 0
-            && (!pair || call(s, true, query::VALUE_EQ, i, 0)? != 0))
+        Ok(call(s, true, query::KEY_EQ, i, 0)? != 0 && (!pair || call(s, true, query::VALUE_EQ, i, 0)? != 0))
     }
 }
 
@@ -230,7 +235,9 @@ pub fn find_index_with<E>(
     mut next: impl FnMut(i32) -> Result<i32, E>,
 ) -> Result<i32, E> {
     while index != -1 {
-        if matches(index)? { return Ok(index); }
+        if matches(index)? {
+            return Ok(index);
+        }
         index = next(index)?;
     }
     Ok(-1)
@@ -238,9 +245,11 @@ pub fn find_index_with<E>(
 
 unsafe fn find(slots: Hp2MapSlots, s: Hp2MapServices, pair: bool) -> Result<i32, i32> {
     unsafe {
-        find_index_with(first(slots, s)?,
+        find_index_with(
+            first(slots, s)?,
             |index| matches(s, index, pair),
-            |index| call(s, false, leaf::NEXT, index, 0))
+            |index| call(s, false, leaf::NEXT, index, 0),
+        )
     }
 }
 
@@ -253,15 +262,9 @@ unsafe fn add(slots: Hp2MapSlots, s: Hp2MapServices) -> Result<i32, i32> {
         call(s, false, leaf::LINK, index, next)?;
         // Read the live count after the constructor/hash callbacks, just as native.
         let last = num(s)? - 1;
-        slots
-            .hash
-            .read_unaligned()
-            .add(bucket)
-            .write_unaligned(last);
+        slots.hash.read_unaligned().add(bucket).write_unaligned(last);
         if slots.count.read_unaligned().wrapping_mul(2).wrapping_add(8) < num(s)? {
-            slots
-                .count
-                .write_unaligned(slots.count.read_unaligned().wrapping_mul(2));
+            slots.count.write_unaligned(slots.count.read_unaligned().wrapping_mul(2));
             rehash(slots, s)?;
         }
         Ok(index)
@@ -330,11 +333,7 @@ pub unsafe fn run(slots: Hp2MapSlots, s: Hp2MapServices, op: i32) -> Result<i32,
                 let mut bucket = 0;
                 while bucket < slots.count.read_unaligned() {
                     let mut count = 0;
-                    let mut i = slots
-                        .hash
-                        .read_unaligned()
-                        .add(bucket as usize)
-                        .read_unaligned();
+                    let mut i = slots.hash.read_unaligned().add(bucket as usize).read_unaligned();
                     while i != -1 {
                         count += 1;
                         i = call(s, false, leaf::NEXT, i, 0)?;

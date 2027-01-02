@@ -179,8 +179,26 @@ pub trait PropertyTextOps {
     fn out_parm(&self) -> u32;
     fn integer(&self, property: Object, kind: Hp2TextInteger) -> i32;
     fn pointer(&self, property: Object, kind: Hp2TextPointer, index: i32) -> Result<Object, Self::Error>;
-    fn call(&self, property: Object, operation: Hp2TextCall, a: Object, b: Object, c: Object, n: i32, flags: i32) -> Result<(Object, i32), Self::Error>;
-    fn format(&self, out: Object, dest: *mut Tchar, kind: Hp2TextFormat, a: *const Tchar, b: *const Tchar, n: i32, f: f64) -> Result<i32, Self::Error>;
+    fn call(
+        &self,
+        property: Object,
+        operation: Hp2TextCall,
+        a: Object,
+        b: Object,
+        c: Object,
+        n: i32,
+        flags: i32,
+    ) -> Result<(Object, i32), Self::Error>;
+    fn format(
+        &self,
+        out: Object,
+        dest: *mut Tchar,
+        kind: Hp2TextFormat,
+        a: *const Tchar,
+        b: *const Tchar,
+        n: i32,
+        f: f64,
+    ) -> Result<i32, Self::Error>;
     fn log(&self, out: Object, text: *const Tchar) -> Result<(), Self::Error>;
     fn warning(&self, property: Object, kind: Hp2TextWarning, name: *const Tchar) -> Result<(), Self::Error>;
     fn atoi(&self, text: *const Tchar) -> Result<i32, Self::Error>;
@@ -190,13 +208,27 @@ pub trait PropertyTextOps {
 struct LegacyOps<'a>(&'a Hp2PropertyTextServices);
 impl PropertyTextOps for LegacyOps<'_> {
     type Error = i32;
-    fn none_name(&self) -> i32 { self.0.none_name }
-    fn class_name(&self) -> i32 { self.0.class_name }
-    fn delimited(&self) -> i32 { self.0.delimited }
-    fn localized(&self) -> i32 { self.0.localized }
-    fn transient(&self) -> u32 { self.0.transient }
-    fn native(&self) -> u32 { self.0.native }
-    fn out_parm(&self) -> u32 { self.0.out_parm }
+    fn none_name(&self) -> i32 {
+        self.0.none_name
+    }
+    fn class_name(&self) -> i32 {
+        self.0.class_name
+    }
+    fn delimited(&self) -> i32 {
+        self.0.delimited
+    }
+    fn localized(&self) -> i32 {
+        self.0.localized
+    }
+    fn transient(&self) -> u32 {
+        self.0.transient
+    }
+    fn native(&self) -> u32 {
+        self.0.native
+    }
+    fn out_parm(&self) -> u32 {
+        self.0.out_parm
+    }
     fn integer(&self, property: Object, kind: Hp2TextInteger) -> i32 {
         unsafe { (self.0.integer)(property, kind) }
     }
@@ -205,13 +237,31 @@ impl PropertyTextOps for LegacyOps<'_> {
         status(unsafe { (self.0.pointer)(property, kind, index, &mut result) })?;
         Ok(result)
     }
-    fn call(&self, property: Object, operation: Hp2TextCall, a: Object, b: Object, c: Object, n: i32, flags: i32) -> Result<(Object, i32)> {
+    fn call(
+        &self,
+        property: Object,
+        operation: Hp2TextCall,
+        a: Object,
+        b: Object,
+        c: Object,
+        n: i32,
+        flags: i32,
+    ) -> Result<(Object, i32)> {
         let mut result = null_mut();
         let mut number = 0;
         status(unsafe { (self.0.call)(property, operation, a, b, c, n, flags, &mut result, &mut number) })?;
         Ok((result, number))
     }
-    fn format(&self, out: Object, dest: *mut Tchar, kind: Hp2TextFormat, a: *const Tchar, b: *const Tchar, n: i32, f: f64) -> Result<i32> {
+    fn format(
+        &self,
+        out: Object,
+        dest: *mut Tchar,
+        kind: Hp2TextFormat,
+        a: *const Tchar,
+        b: *const Tchar,
+        n: i32,
+        f: f64,
+    ) -> Result<i32> {
         let mut count = 0;
         status(unsafe { (self.0.format)(out, dest.cast(), kind, a.cast(), b.cast(), n, f, &mut count) })?;
         Ok(count)
@@ -267,22 +317,43 @@ unsafe fn len(mut p: *const Tchar) -> usize {
         p.offset_from(start) as usize
     }
 }
-unsafe fn ptr<O: PropertyTextOps>(s: &O, p: Object, f: Hp2TextPointer, index: i32) -> Result<Object, O::Error> {
+unsafe fn ptr<O: PropertyTextOps>(
+    s: &O,
+    p: Object,
+    f: Hp2TextPointer,
+    index: i32,
+) -> Result<Object, O::Error> {
     s.pointer(p, f, index)
 }
 unsafe fn call<O: PropertyTextOps>(
-    s: &O, p: Object, op: Hp2TextCall, a: Object, b: Object, c: Object, n: i32, flags: i32,
+    s: &O,
+    p: Object,
+    op: Hp2TextCall,
+    a: Object,
+    b: Object,
+    c: Object,
+    n: i32,
+    flags: i32,
 ) -> Result<(Object, i32), O::Error> {
     s.call(p, op, a, b, c, n, flags)
 }
 unsafe fn format<O: PropertyTextOps>(
-    s: &O, out: Object, dest: *mut Tchar, kind: Hp2TextFormat,
-    a: *const Tchar, b: *const Tchar, n: i32, f: f64,
+    s: &O,
+    out: Object,
+    dest: *mut Tchar,
+    kind: Hp2TextFormat,
+    a: *const Tchar,
+    b: *const Tchar,
+    n: i32,
+    f: f64,
 ) -> Result<i32, O::Error> {
     s.format(out, dest, kind, a, b, n, f)
 }
 unsafe fn warning<O: PropertyTextOps>(
-    s: &O, p: Object, kind: Hp2TextWarning, name: *const Tchar,
+    s: &O,
+    p: Object,
+    kind: Hp2TextWarning,
+    name: *const Tchar,
 ) -> Result<(), O::Error> {
     s.warning(p, kind, name)
 }
@@ -326,12 +397,7 @@ pub unsafe fn read_token_with<O: PropertyTextOps>(
         let mut count = 0i32;
         if *buffer == 34 {
             buffer = buffer.add(1);
-            while *buffer != 0
-                && *buffer != 34
-                && *buffer != 13
-                && *buffer != 10
-                && count < maximum - 1
-            {
+            while *buffer != 0 && *buffer != 34 && *buffer != 13 && *buffer != 10 && count < maximum - 1 {
                 if *buffer != 92 {
                     *string.offset(count as isize) = *buffer;
                     buffer = buffer.add(1);
@@ -380,30 +446,47 @@ pub unsafe fn read_token_with<O: PropertyTextOps>(
 
 // TFieldIterator's cursor remains live across virtual calls; no metadata snapshot or
 // references into engine-owned memory are retained across reentry.
-struct Fields { owner: Object, field: Object }
+struct Fields {
+    owner: Object,
+    field: Object,
+}
 impl Fields {
     unsafe fn new<O: PropertyTextOps>(owner: Object, s: &O) -> Result<Self, O::Error> {
-        let mut f = Self { owner, field: if owner.is_null() { null_mut() } else {
-            unsafe { ptr(s, owner, Hp2TextPointer::TextChildren, 0)? }
-        }};
-        unsafe { f.seek(s)?; }
+        let mut f = Self {
+            owner,
+            field: if owner.is_null() {
+                null_mut()
+            } else {
+                unsafe { ptr(s, owner, Hp2TextPointer::TextChildren, 0)? }
+            },
+        };
+        unsafe {
+            f.seek(s)?;
+        }
         Ok(f)
     }
     unsafe fn seek<O: PropertyTextOps>(&mut self, s: &O) -> Result<(), O::Error> {
         unsafe {
             while !self.owner.is_null() {
                 while !self.field.is_null() {
-                    if s.integer(self.field, Hp2TextInteger::TextIsProperty) != 0 { return Ok(()); }
+                    if s.integer(self.field, Hp2TextInteger::TextIsProperty) != 0 {
+                        return Ok(());
+                    }
                     self.field = ptr(s, self.field, Hp2TextPointer::TextNext, 0)?;
                 }
                 self.owner = ptr(s, self.owner, Hp2TextPointer::TextSuper, 0)?;
-                if !self.owner.is_null() { self.field = ptr(s, self.owner, Hp2TextPointer::TextChildren, 0)?; }
+                if !self.owner.is_null() {
+                    self.field = ptr(s, self.owner, Hp2TextPointer::TextChildren, 0)?;
+                }
             }
             Ok(())
         }
     }
     unsafe fn advance<O: PropertyTextOps>(&mut self, s: &O) -> Result<(), O::Error> {
-        unsafe { self.field = ptr(s, self.field, Hp2TextPointer::TextNext, 0)?; self.seek(s) }
+        unsafe {
+            self.field = ptr(s, self.field, Hp2TextPointer::TextNext, 0)?;
+            self.seek(s)
+        }
     }
 }
 unsafe fn value_offset<O: PropertyTextOps>(s: &O, p: Object, index: i32) -> i32 {
@@ -415,8 +498,15 @@ unsafe fn value_offset<O: PropertyTextOps>(s: &O, p: Object, index: i32) -> i32 
 /// Native values, output storage and reflected objects must satisfy the original
 /// property's lifetime, alignment and capacity contracts throughout synchronous reentry.
 pub unsafe fn run(
-    kind: Hp2TextKind, op: Hp2TextOperation, p: Object, a: Object, b: Object, c: Object,
-    index: i32, flags: i32, services: &Hp2PropertyTextServices,
+    kind: Hp2TextKind,
+    op: Hp2TextOperation,
+    p: Object,
+    a: Object,
+    b: Object,
+    c: Object,
+    index: i32,
+    flags: i32,
+    services: &Hp2PropertyTextServices,
 ) -> Result<(Object, i32)> {
     unsafe { run_with(kind, op, p, a, b, c, index, flags, &LegacyOps(services)) }
 }
@@ -426,29 +516,59 @@ pub unsafe fn run(
 /// # Safety
 /// Native values and reflected metadata must remain valid for every synchronous operation.
 pub unsafe fn run_with<O: PropertyTextOps>(
-    kind: Hp2TextKind, op: Hp2TextOperation, p: Object, a: Object, b: Object, c: Object,
-    index: i32, flags: i32, s: &O,
+    kind: Hp2TextKind,
+    op: Hp2TextOperation,
+    p: Object,
+    a: Object,
+    b: Object,
+    c: Object,
+    index: i32,
+    flags: i32,
+    s: &O,
 ) -> Result<(Object, i32), O::Error> {
     use Hp2TextOperation::*;
     unsafe {
         match op {
             TextImport => Ok((import(kind, p, a.cast(), b, flags, s)?.cast_mut().cast(), 0)),
-            TextExportItem => { export_item(kind, p, a.cast(), b, c, flags, s)?; Ok((null_mut(), 0)) }
+            TextExportItem => {
+                export_item(kind, p, a.cast(), b, c, flags, s)?;
+                Ok((null_mut(), 0))
+            }
             TextExport => {
                 *a.cast::<Tchar>() = 0;
                 if b == c || call(s, p, Hp2TextCall::TextMatches, b, c, null_mut(), index, 0)?.1 == 0 {
                     let offset = value_offset(s, p, index);
-                    call(s, p, Hp2TextCall::TextVirtualExportItem, a, at(b, offset), optional_at(c, offset), 0, flags)?;
+                    call(
+                        s,
+                        p,
+                        Hp2TextCall::TextVirtualExportItem,
+                        a,
+                        at(b, offset),
+                        optional_at(c, offset),
+                        0,
+                        flags,
+                    )?;
                     Ok((null_mut(), 1))
-                } else { Ok((null_mut(), 0)) }
+                } else {
+                    Ok((null_mut(), 0))
+                }
             }
-            TextCppItem => { cpp_item(kind, p, a, s)?; Ok((null_mut(), 0)) }
-            TextCpp => { cpp(p, a, index != 0, flags != 0, s)?; Ok((null_mut(), 0)) }
+            TextCppItem => {
+                cpp_item(kind, p, a, s)?;
+                Ok((null_mut(), 0))
+            }
+            TextCpp => {
+                cpp(p, a, index != 0, flags != 0, s)?;
+                Ok((null_mut(), 0))
+            }
             TextPort => {
-                let size = s.integer(p, Hp2TextInteger::TextSize).wrapping_mul(s.integer(p, Hp2TextInteger::TextDim));
+                let size = s
+                    .integer(p, Hp2TextInteger::TextSize)
+                    .wrapping_mul(s.integer(p, Hp2TextInteger::TextDim));
                 let result = size != 0
                     && (s.integer(p, Hp2TextInteger::TextCategory) != s.none_name()
-                        || s.integer(p, Hp2TextInteger::TextFlags) as u32 & (s.transient() | s.native()) == 0)
+                        || s.integer(p, Hp2TextInteger::TextFlags) as u32 & (s.transient() | s.native())
+                            == 0)
                     && s.integer(p, Hp2TextInteger::TextNameId) != s.class_name();
                 Ok((null_mut(), result as i32))
             }
@@ -456,7 +576,12 @@ pub unsafe fn run_with<O: PropertyTextOps>(
     }
 }
 unsafe fn import<O: PropertyTextOps>(
-    kind: Hp2TextKind, p: Object, mut buffer: *const Tchar, data: Object, flags: i32, s: &O,
+    kind: Hp2TextKind,
+    p: Object,
+    mut buffer: *const Tchar,
+    data: Object,
+    flags: i32,
+    s: &O,
 ) -> Result<*const Tchar, O::Error> {
     use Hp2TextCall::*;
     use Hp2TextInteger::*;
@@ -471,29 +596,10 @@ unsafe fn import<O: PropertyTextOps>(
                     if buffer.is_null() {
                         return Ok(null());
                     }
-                    let name = call(
-                        s,
-                        p,
-                        TextFindName,
-                        temp.as_mut_ptr().cast(),
-                        null_mut(),
-                        null_mut(),
-                        0,
-                        0,
-                    )?
-                    .1;
+                    let name =
+                        call(s, p, TextFindName, temp.as_mut_ptr().cast(), null_mut(), null_mut(), 0, 0)?.1;
                     if name != s.none_name() {
-                        let found = call(
-                            s,
-                            p,
-                            TextFindEnum,
-                            null_mut(),
-                            null_mut(),
-                            null_mut(),
-                            name,
-                            0,
-                        )?
-                        .1;
+                        let found = call(s, p, TextFindEnum, null_mut(), null_mut(), null_mut(), name, 0)?.1;
                         if found >= 0 {
                             *data.cast::<u8>() = found as u8;
                             return Ok(buffer);
@@ -518,12 +624,7 @@ unsafe fn import<O: PropertyTextOps>(
             }
             TextFloat => {
                 *data.cast::<f32>() = s.atof(buffer)?;
-                while *buffer != 0
-                    && *buffer != 44
-                    && *buffer != 41
-                    && *buffer != 13
-                    && *buffer != 10
-                {
+                while *buffer != 0 && *buffer != 44 && *buffer != 41 && *buffer != 13 && *buffer != 10 {
                     buffer = buffer.add(1);
                 }
             }
@@ -622,17 +723,7 @@ unsafe fn import<O: PropertyTextOps>(
                     // Keep the native precedence: IsChildOf is evaluated even for NULL.
                     // Its native traversal treats a NULL receiver as an empty ancestry.
                     if (!class.is_null()
-                        && call(
-                            s,
-                            class,
-                            TextIsClass,
-                            null_mut(),
-                            null_mut(),
-                            null_mut(),
-                            0,
-                            0,
-                        )?
-                        .1 == 0)
+                        && call(s, class, TextIsClass, null_mut(), null_mut(), null_mut(), 0, 0)?.1 == 0)
                         || call(
                             s,
                             class,
@@ -655,58 +746,22 @@ unsafe fn import<O: PropertyTextOps>(
                 if buffer.is_null() {
                     return Ok(null());
                 }
-                call(
-                    s,
-                    p,
-                    TextAssignName,
-                    data,
-                    temp.as_mut_ptr().cast(),
-                    null_mut(),
-                    0,
-                    0,
-                )?;
+                call(s, p, TextAssignName, data, temp.as_mut_ptr().cast(), null_mut(), 0, 0)?;
             }
             TextString => {
                 if flags & s.delimited() == 0 {
-                    call(
-                        s,
-                        p,
-                        TextAssignString,
-                        data,
-                        buffer.cast_mut().cast(),
-                        null_mut(),
-                        0,
-                        0,
-                    )?;
+                    call(s, p, TextAssignString, data, buffer.cast_mut().cast(), null_mut(), 0, 0)?;
                 } else {
                     let mut temp = [0; 4096];
                     buffer = read_token_with(buffer, temp.as_mut_ptr(), 4096, false, s)?;
                     if buffer.is_null() {
                         return Ok(null());
                     }
-                    call(
-                        s,
-                        p,
-                        TextAssignString,
-                        data,
-                        temp.as_mut_ptr().cast(),
-                        null_mut(),
-                        0,
-                        0,
-                    )?;
+                    call(s, p, TextAssignString, data, temp.as_mut_ptr().cast(), null_mut(), 0, 0)?;
                 }
             }
             TextFixed | TextArray => {
-                call(
-                    s,
-                    p,
-                    TextCheckInner,
-                    null_mut(),
-                    null_mut(),
-                    null_mut(),
-                    0,
-                    0,
-                )?;
+                call(s, p, TextCheckInner, null_mut(), null_mut(), null_mut(), 0, 0)?;
                 let open = *buffer;
                 buffer = buffer.add(1);
                 if open != 40 {
@@ -782,7 +837,11 @@ unsafe fn import<O: PropertyTextOps>(
     }
 }
 unsafe fn import_struct<O: PropertyTextOps>(
-    p: Object, mut buffer: *const Tchar, data: Object, flags: i32, s: &O,
+    p: Object,
+    mut buffer: *const Tchar,
+    data: Object,
+    flags: i32,
+    s: &O,
 ) -> Result<*const Tchar, O::Error> {
     use Hp2TextCall::*;
     use Hp2TextInteger::*;
@@ -825,17 +884,7 @@ unsafe fn import_struct<O: PropertyTextOps>(
                 warning(s, p, TextMissingKey, null())?;
                 return Ok(null());
             }
-            let got = call(
-                s,
-                p,
-                TextFindName,
-                name.as_mut_ptr().cast(),
-                null_mut(),
-                null_mut(),
-                0,
-                0,
-            )?
-            .1;
+            let got = call(s, p, TextFindName, name.as_mut_ptr().cast(), null_mut(), null_mut(), 0, 0)?.1;
             let mut parsed = false;
             if got != s.none_name() {
                 let mut fields = Fields::new(ptr(s, p, TextStructType, 0)?, s)?;
@@ -845,17 +894,7 @@ unsafe fn import_struct<O: PropertyTextOps>(
                         && element >= 0
                         && element < s.integer(field, TextDim)
                         && s.integer(field, TextSize).wrapping_mul(s.integer(field, TextDim)) != 0
-                        && call(
-                            s,
-                            field,
-                            TextVirtualPort,
-                            null_mut(),
-                            null_mut(),
-                            null_mut(),
-                            0,
-                            0,
-                        )?
-                        .1 != 0
+                        && call(s, field, TextVirtualPort, null_mut(), null_mut(), null_mut(), 0, 0)?.1 != 0
                     {
                         buffer = call(
                             s,
@@ -923,7 +962,13 @@ unsafe fn import_struct<O: PropertyTextOps>(
     }
 }
 unsafe fn export_item<O: PropertyTextOps>(
-    kind: Hp2TextKind, p: Object, mut dest: *mut Tchar, data: Object, default: Object, flags: i32, s: &O,
+    kind: Hp2TextKind,
+    p: Object,
+    mut dest: *mut Tchar,
+    data: Object,
+    default: Object,
+    flags: i32,
+    s: &O,
 ) -> Result<(), O::Error> {
     use Hp2TextCall::*;
     use Hp2TextFormat::*;
@@ -936,54 +981,22 @@ unsafe fn export_item<O: PropertyTextOps>(
                 let value = *data.cast::<u8>();
                 // Rust policy: a value past the enum's name table (UE1 indexed it
                 // unchecked) exports as its decimal value, like a non-enum byte.
-                if s.integer(p, TextHasEnum) != 0
-                    && i32::from(value) < s.integer(p, TextEnumCount)
-                {
+                if s.integer(p, TextHasEnum) != 0 && i32::from(value) < s.integer(p, TextEnumCount) {
                     ansi::strcpy(dest, ptr(s, p, TextEnumName, value as i32)?.cast());
                 } else {
-                    format(
-                        s,
-                        null_mut(),
-                        dest,
-                        TextFormatInt,
-                        null(),
-                        null(),
-                        value as i32,
-                        0.0,
-                    )?;
+                    format(s, null_mut(), dest, TextFormatInt, null(), null(), value as i32, 0.0)?;
                 }
             }
             TextInt => {
-                format(
-                    s,
-                    null_mut(),
-                    dest,
-                    TextFormatInt,
-                    null(),
-                    null(),
-                    *data.cast::<i32>(),
-                    0.0,
-                )?;
+                format(s, null_mut(), dest, TextFormatInt, null(), null(), *data.cast::<i32>(), 0.0)?;
             }
             TextFloat => {
-                format(
-                    s,
-                    null_mut(),
-                    dest,
-                    TextFormatFloat,
-                    null(),
-                    null(),
-                    0,
-                    *data.cast::<f32>() as f64,
-                )?;
+                format(s, null_mut(), dest, TextFormatFloat, null(), null(), 0, *data.cast::<f32>() as f64)?;
             }
             TextBool => {
                 let value = *data.cast::<u32>() & s.integer(p, TextMask) as u32 != 0;
                 if flags & s.localized() != 0 {
-                    ansi::strcpy(
-                        dest,
-                        ptr(s, p, if value { TextTrue } else { TextFalse }, 0)?.cast(),
-                    );
+                    ansi::strcpy(dest, ptr(s, p, if value { TextTrue } else { TextFalse }, 0)?.cast());
                 } else if value {
                     ansi::strcpy(dest, w!(b"True\0"));
                 } else {
@@ -997,30 +1010,12 @@ unsafe fn export_item<O: PropertyTextOps>(
                 } else {
                     let class = ptr(s, object, TextClassName, 0)?;
                     let path = ptr(s, object, TextObjectPath, 0)?;
-                    format(
-                        s,
-                        null_mut(),
-                        dest,
-                        TextFormatObject,
-                        class.cast(),
-                        path.cast(),
-                        0,
-                        0.0,
-                    )?;
+                    format(s, null_mut(), dest, TextFormatObject, class.cast(), path.cast(), 0, 0.0)?;
                 }
             }
             TextName | TextString => {
-                let text = ptr(
-                    s,
-                    data,
-                    if kind == TextName {
-                        TextNameData
-                    } else {
-                        TextStringData
-                    },
-                    0,
-                )?
-                .cast::<Tchar>();
+                let text = ptr(s, data, if kind == TextName { TextNameData } else { TextStringData }, 0)?
+                    .cast::<Tchar>();
                 let mut quoted = kind == TextString && flags & s.delimited() != 0;
                 if kind == TextName {
                     let mut scan = text;
@@ -1044,23 +1039,10 @@ unsafe fn export_item<O: PropertyTextOps>(
                 }
             }
             TextFixed | TextArray => {
-                call(
-                    s,
-                    p,
-                    TextCheckInner,
-                    null_mut(),
-                    null_mut(),
-                    null_mut(),
-                    0,
-                    0,
-                )?;
+                call(s, p, TextCheckInner, null_mut(), null_mut(), null_mut(), 0, 0)?;
                 *dest = 40;
                 dest = dest.add(1);
-                let size = if kind == TextArray {
-                    s.integer(ptr(s, p, TextInner, 0)?, TextSize)
-                } else {
-                    0
-                };
+                let size = if kind == TextArray { s.integer(ptr(s, p, TextInner, 0)?, TextSize) } else { 0 };
                 let mut i = 0;
                 while i < if kind == TextArray {
                     s.integer(data, TextArrayNum)
@@ -1106,18 +1088,7 @@ unsafe fn export_item<O: PropertyTextOps>(
                 let mut fields = Fields::new(ptr(s, p, TextStructType, 0)?, s)?;
                 while !fields.field.is_null() {
                     let field = fields.field;
-                    if call(
-                        s,
-                        field,
-                        TextVirtualPort,
-                        null_mut(),
-                        null_mut(),
-                        null_mut(),
-                        0,
-                        0,
-                    )?
-                    .1 != 0
-                    {
+                    if call(s, field, TextVirtualPort, null_mut(), null_mut(), null_mut(), 0, 0)?.1 != 0 {
                         let mut index = 0;
                         while index < s.integer(field, TextDim) {
                             let mut value = [0; 1024];
@@ -1172,7 +1143,10 @@ unsafe fn export_item<O: PropertyTextOps>(
     }
 }
 unsafe fn cpp_item<O: PropertyTextOps>(
-    kind: Hp2TextKind, p: Object, out: Object, s: &O,
+    kind: Hp2TextKind,
+    p: Object,
+    out: Object,
+    s: &O,
 ) -> Result<(), O::Error> {
     use Hp2TextCall::*;
     use Hp2TextKind::*;
@@ -1188,16 +1162,7 @@ unsafe fn cpp_item<O: PropertyTextOps>(
             TextObject | TextClass => {
                 let class = ptr(s, p, TextPropertyClass, 0)?;
                 let name = ptr(s, class, TextCppName, 0)?;
-                format(
-                    s,
-                    out,
-                    null_mut(),
-                    Hp2TextFormat::TextFormatCppObject,
-                    name.cast(),
-                    null(),
-                    0,
-                    0.0,
-                )?;
+                format(s, out, null_mut(), Hp2TextFormat::TextFormatCppObject, name.cast(), null(), 0, 0.0)?;
             }
             TextStruct => {
                 let owner = ptr(s, p, TextStructType, 0)?;
@@ -1205,16 +1170,7 @@ unsafe fn cpp_item<O: PropertyTextOps>(
                 log(s, out, name.cast())?;
             }
             TextFixed | TextArray => {
-                call(
-                    s,
-                    p,
-                    TextCheckInner,
-                    null_mut(),
-                    null_mut(),
-                    null_mut(),
-                    0,
-                    0,
-                )?;
+                call(s, p, TextCheckInner, null_mut(), null_mut(), null_mut(), 0, 0)?;
                 if kind == TextArray {
                     log(s, out, w!(b"TArray<\0"))?;
                 }
@@ -1238,27 +1194,9 @@ unsafe fn cpp_item<O: PropertyTextOps>(
             TextMap => {
                 call(s, p, TextCheckMap, null_mut(), null_mut(), null_mut(), 0, 0)?;
                 log(s, out, w!(b"TMap<\0"))?;
-                call(
-                    s,
-                    ptr(s, p, TextKey, 0)?,
-                    TextVirtualCpp,
-                    out,
-                    null_mut(),
-                    null_mut(),
-                    0,
-                    0,
-                )?;
+                call(s, ptr(s, p, TextKey, 0)?, TextVirtualCpp, out, null_mut(), null_mut(), 0, 0)?;
                 log(s, out, w!(b",\0"))?;
-                call(
-                    s,
-                    ptr(s, p, TextValue, 0)?,
-                    TextVirtualCpp,
-                    out,
-                    null_mut(),
-                    null_mut(),
-                    0,
-                    0,
-                )?;
+                call(s, ptr(s, p, TextValue, 0)?, TextVirtualCpp, out, null_mut(), null_mut(), 0, 0)?;
                 log(s, out, w!(b">\0"))?;
             }
             TextGeneric => {}
@@ -1267,28 +1205,20 @@ unsafe fn cpp_item<O: PropertyTextOps>(
     }
 }
 unsafe fn cpp<O: PropertyTextOps>(
-    p: Object, out: Object, local: bool, parm: bool, s: &O,
+    p: Object,
+    out: Object,
+    local: bool,
+    parm: bool,
+    s: &O,
 ) -> Result<(), O::Error> {
     use Hp2TextFormat::*;
     use Hp2TextInteger::*;
     unsafe {
         let mut array = [0; 80];
-        if parm
-            && s.integer(p, TextIsString) != 0
-            && s.integer(p, TextFlags) as u32 & s.out_parm() == 0
-        {
+        if parm && s.integer(p, TextIsString) != 0 && s.integer(p, TextFlags) as u32 & s.out_parm() == 0 {
             log(s, out, w!(b"const \0"))?;
         }
-        call(
-            s,
-            p,
-            Hp2TextCall::TextVirtualCpp,
-            out,
-            null_mut(),
-            null_mut(),
-            0,
-            0,
-        )?;
+        call(s, p, Hp2TextCall::TextVirtualCpp, out, null_mut(), null_mut(), 0, 0)?;
         if s.integer(p, TextDim) != 1 {
             format(
                 s,
@@ -1329,16 +1259,7 @@ unsafe fn cpp<O: PropertyTextOps>(
             TextFormatCppValue
         };
         let name = ptr(s, p, Hp2TextPointer::TextPropertyName, 0)?;
-        format(
-            s,
-            out,
-            null_mut(),
-            style,
-            name.cast(),
-            array.as_ptr(),
-            0,
-            0.0,
-        )?;
+        format(s, out, null_mut(), style, name.cast(), array.as_ptr(), 0, 0.0)?;
         Ok(())
     }
 }

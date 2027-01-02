@@ -15,9 +15,15 @@ pub(crate) fn load_context_flags(
     load_server: u32,
 ) -> u32 {
     let mut flags = 0;
-    if editor { flags |= load_edit; }
-    if client { flags |= load_client; }
-    if server { flags |= load_server; }
+    if editor {
+        flags |= load_edit;
+    }
+    if client {
+        flags |= load_client;
+    }
+    if server {
+        flags |= load_server;
+    }
     flags
 }
 
@@ -273,8 +279,7 @@ pub struct Hp2LinkerConstants {
 #[repr(C)]
 pub struct Hp2LinkerRuntimeServices {
     pub field: unsafe extern "C" fn(usize, Hp2LinkerField, i32, *mut usize, i32) -> i32,
-    pub action:
-        unsafe extern "C" fn(Hp2LinkerAction, usize, usize, usize, usize, *mut usize) -> i32,
+    pub action: unsafe extern "C" fn(Hp2LinkerAction, usize, usize, usize, usize, *mut usize) -> i32,
     pub constants: Hp2LinkerConstants,
 }
 
@@ -328,8 +333,7 @@ pub enum Hp2LinkerOperation {
 
 pub fn hash_names(a: i32, b: i32, c: i32, unreal_i: i32, unreal_share: i32) -> i32 {
     let c = if c == unreal_share { unreal_i } else { c };
-    a.wrapping_add(b.wrapping_mul(7))
-        .wrapping_add(c.wrapping_mul(31))
+    a.wrapping_add(b.wrapping_mul(7)).wrapping_add(c.wrapping_mul(31))
 }
 
 fn parent_matches(source_package: i32, parent_source: i32) -> bool {
@@ -343,17 +347,8 @@ pub(crate) trait SetLinkerOps {
     fn current_linker(&mut self, object: usize) -> Result<usize, Self::Error>;
     fn current_index(&mut self, object: usize) -> Result<i32, Self::Error>;
     fn export_object(&mut self, linker: usize, index: i32) -> Result<usize, Self::Error>;
-    fn set_export_object(
-        &mut self,
-        linker: usize,
-        index: i32,
-        object: usize,
-    ) -> Result<(), Self::Error>;
-    fn set_object_linker(
-        &mut self,
-        object: usize,
-        linker: usize,
-    ) -> Result<(), Self::Error>;
+    fn set_export_object(&mut self, linker: usize, index: i32, object: usize) -> Result<(), Self::Error>;
+    fn set_object_linker(&mut self, object: usize, linker: usize) -> Result<(), Self::Error>;
     fn set_object_index(&mut self, object: usize, index: i32) -> Result<(), Self::Error>;
     fn invalid_export_owner(&mut self, object: usize, linker: usize, index: i32) -> Self::Error;
 }
@@ -397,20 +392,12 @@ pub(crate) trait DestroyLoadOps {
     fn unregister(&mut self, linker: usize) -> Result<(), Self::Error>;
     fn archive(&mut self, linker: usize, field: DestroyLoadArchive) -> Result<usize, Self::Error>;
     fn close_archive(&mut self, archive: usize) -> Result<(), Self::Error>;
-    fn clear_archive(
-        &mut self,
-        linker: usize,
-        field: DestroyLoadArchive,
-    ) -> Result<(), Self::Error>;
+    fn clear_archive(&mut self, linker: usize, field: DestroyLoadArchive) -> Result<(), Self::Error>;
     fn super_destroy(&mut self, linker: usize) -> Result<(), Self::Error>;
 }
 
-
 /// Applies `ULinkerLoad::Destroy` in its observable mutation and callback order.
-pub(crate) fn destroy_load_with<O: DestroyLoadOps>(
-    ops: &mut O,
-    linker: usize,
-) -> Result<(), O::Error> {
+pub(crate) fn destroy_load_with<O: DestroyLoadOps>(ops: &mut O, linker: usize) -> Result<(), O::Error> {
     ops.unloading_log(linker)?;
     ops.detach_all_lazy(linker)?;
     let mut index = 0;
@@ -472,7 +459,6 @@ pub(crate) fn destroy_load_direct_with<O: DestroyLoadOps>(
     remember(&mut first_error, ops.finish_export_detachment(linker));
     remember(&mut first_error, ops.unregister(linker));
 
-
     for field in [DestroyLoadArchive::Loader, DestroyLoadArchive::AltLoader] {
         let archive = match ops.archive(linker, field) {
             Ok(archive) => archive,
@@ -491,7 +477,6 @@ pub(crate) fn destroy_load_direct_with<O: DestroyLoadOps>(
     remember(&mut first_error, ops.super_destroy(linker));
     first_error.map_or(Ok(()), Err)
 }
-
 
 struct RuntimeDestroyLoadOps<'a, 'b> {
     runtime: &'a Runtime<'b>,
@@ -572,12 +557,7 @@ impl SetLinkerOps for RuntimeSetLinkerOps<'_, '_> {
         self.runtime.get(linker, F::ExportObject, index)
     }
 
-    fn set_export_object(
-        &mut self,
-        linker: usize,
-        index: i32,
-        object: usize,
-    ) -> Result<()> {
+    fn set_export_object(&mut self, linker: usize, index: i32, object: usize) -> Result<()> {
         self.runtime.set(linker, F::ExportObject, index, object)
     }
 
@@ -629,11 +609,7 @@ impl Runtime<'_> {
         if status == 0 { Ok(value) } else { Err(status) }
     }
     fn check(&self, slow: bool, value: impl FnOnce() -> Result<bool>) -> Result<()> {
-        let enabled = if slow {
-            self.s.constants.slow_checks
-        } else {
-            self.s.constants.checks
-        };
+        let enabled = if slow { self.s.constants.slow_checks } else { self.s.constants.checks };
         // Native check/checkSlow do not evaluate their expression when disabled.
         // In particular, release lazy-loader attachment must not scan the list.
         if enabled != 0 && !value()? {
@@ -642,13 +618,7 @@ impl Runtime<'_> {
         Ok(())
     }
     fn hash(&self, name: i32, class: i32, package: i32) -> usize {
-        hash_names(
-            name,
-            class,
-            package,
-            self.s.constants.unreal_i,
-            self.s.constants.unreal_share,
-        ) as usize
+        hash_names(name, class, package, self.s.constants.unreal_i, self.s.constants.unreal_share) as usize
             & 255
     }
     fn class_name_value(&self, p: Handle, i: i32) -> Result<i32> {
@@ -705,14 +675,9 @@ impl Runtime<'_> {
             let mut package = 0;
             let parent = self.int(p, F::ImportPackage, i)?;
             if parent == 0 {
-                self.check(false, || {
-                    Ok(self.int(p, F::ImportClassName, i)? == k.package)
-                })?;
-                self.check(false, || {
-                    Ok(self.int(p, F::ImportClassPackage, i)? == k.core)
-                })?;
-                let mut tmp =
-                    self.call(A::CreatePackage, p, self.get(p, F::ImportName, i)?, 0, 0)?;
+                self.check(false, || Ok(self.int(p, F::ImportClassName, i)? == k.package))?;
+                self.check(false, || Ok(self.int(p, F::ImportClassPackage, i)? == k.core))?;
+                let mut tmp = self.call(A::CreatePackage, p, self.get(p, F::ImportName, i)?, 0, 0)?;
                 loop {
                     let flags = k.throw_flag | (self.get(p, F::LoadFlags, 0)? as u32 & k.propagate);
                     match self.call(A::PackageLinker, tmp, flags as usize, 0, 0) {
@@ -727,8 +692,7 @@ impl Runtime<'_> {
                             }
                             self.call(A::ClearException, 0, 0, 0, 0)?;
                             if self.int(tmp, F::ObjectName, 0)? == k.unreal_i {
-                                tmp =
-                                    self.call(A::CreatePackage, p, k.unreal_share as usize, 0, 0)?;
+                                tmp = self.call(A::CreatePackage, p, k.unreal_share as usize, 0, 0)?;
                             } else {
                                 self.call(A::RethrowAsText, 0, 0, 0, 0)?;
                                 return Err(status);
@@ -764,8 +728,7 @@ impl Runtime<'_> {
                 let mut j = self.int(source, F::Hash, hash as i32)?;
                 while j != -1 {
                     let source_package = self.class_package(source, j)?;
-                    let class_hack =
-                        class_package == k.unreal_i && source_package == k.unreal_share;
+                    let class_hack = class_package == k.unreal_i && source_package == k.unreal_share;
                     if self.int(source, F::ExportName, j)? == name
                         && self.class_name(source, j)? == class
                         && (source_package == class_package || class_hack)
@@ -796,36 +759,17 @@ impl Runtime<'_> {
                 if self.call(A::IsMesh, 0, self.get(p, F::ImportClassName, i)?, 0, 0)? == 0 {
                     break;
                 }
-                self.set(
-                    p,
-                    F::ImportClassName,
-                    i,
-                    self.call(A::LodMeshName, 0, 0, 0, 0)?,
-                )?;
+                self.set(p, F::ImportClassName, i, self.call(A::LodMeshName, 0, 0, 0, 0)?)?;
             }
             if self.int(p, F::ImportSourceIndex, i)? == -1 && package != 0 {
-                let cp = self.call(
-                    A::FindPackage,
-                    0,
-                    self.get(p, F::ImportClassPackage, i)?,
-                    0,
-                    0,
-                )?;
+                let cp = self.call(A::FindPackage, 0, self.get(p, F::ImportClassPackage, i)?, 0, 0)?;
                 if cp != 0 {
-                    let class =
-                        self.call(A::FindClass, cp, self.get(p, F::ImportClassName, i)?, 0, 0)?;
+                    let class = self.call(A::FindClass, cp, self.get(p, F::ImportClassName, i)?, 0, 0)?;
                     if class != 0 {
-                        let object = self.call(
-                            A::FindObject,
-                            class,
-                            package,
-                            self.get(p, F::ImportName, i)?,
-                            0,
-                        )?;
+                        let object =
+                            self.call(A::FindObject, class, package, self.get(p, F::ImportName, i)?, 0)?;
                         let required = k.public_flag | k.native | k.transient;
-                        if object != 0
-                            && self.get(object, F::ObjectFlags, 0)? as u32 & required == required
-                        {
+                        if object != 0 && self.get(object, F::ObjectFlags, 0)? as u32 & required == required {
                             self.set(p, F::ImportObject, i, object)?;
                             self.call(A::ImportIncrement, 0, 0, 0, 0)?;
                         } else if self.get(class, F::ClassFlags, 0)? as u32 & k.safe_replace != 0 {
@@ -834,13 +778,8 @@ impl Runtime<'_> {
                             }
                             safe_replace = true;
                         } else {
-                            let object = self.call(
-                                A::FindObjectAny,
-                                class,
-                                self.get(p, F::ImportName, i)?,
-                                0,
-                                0,
-                            )?;
+                            let object =
+                                self.call(A::FindObjectAny, class, self.get(p, F::ImportName, i)?, 0, 0)?;
                             if object != 0 {
                                 self.set(p, F::ImportObject, i, object)?;
                                 self.call(A::ImportIncrement, 0, 0, 0, 0)?;
@@ -862,13 +801,7 @@ impl Runtime<'_> {
                     self.set(p, F::ImportObject, count, 0)?;
                     self.set(p, F::ImportSource, count, 0)?;
                     self.set(p, F::ImportSourceIndex, count, (-1i32) as usize)?;
-                    self.call(
-                        A::VerifyImportCall,
-                        p,
-                        (self.int(p, F::ImportCount, 0)? - 1) as usize,
-                        0,
-                        0,
-                    )?;
+                    self.call(A::VerifyImportCall, p, (self.int(p, F::ImportCount, 0)? - 1) as usize, 0, 0)?;
                     continue 'shareware;
                 }
                 if self.get(p, F::ImportObject, i)? == 0 && !safe_replace {
@@ -884,15 +817,7 @@ impl Runtime<'_> {
             return Ok(());
         }
     }
-    fn execute(
-        &self,
-        op: O,
-        p: Handle,
-        a: Handle,
-        b: Handle,
-        c: Handle,
-        d: Handle,
-    ) -> Result<Handle> {
+    fn execute(&self, op: O, p: Handle, a: Handle, b: Handle, c: Handle, d: Handle) -> Result<Handle> {
         let k = &self.s.constants;
         match op {
             O::ImportConstructed => {
@@ -911,7 +836,9 @@ impl Runtime<'_> {
                     self.get(0, F::Editor, 0)? != 0,
                     self.get(0, F::Client, 0)? != 0,
                     self.get(0, F::Server, 0)? != 0,
-                    k.load_edit, k.load_client, k.load_server,
+                    k.load_edit,
+                    k.load_client,
+                    k.load_server,
                 );
                 self.set(p, F::Context, 0, flags as usize)?;
             }
@@ -957,11 +884,8 @@ impl Runtime<'_> {
                     j = self.int(p, F::ExportPackage, j - 1)?;
                 }
                 let class = self.class_name_value(p, a as i32)?;
-                let root = if c != 0 {
-                    c
-                } else {
-                    self.call(A::RootPath, self.get(p, F::Root, 0)?, 0, 0, 0)?
-                };
+                let root =
+                    if c != 0 { c } else { self.call(A::RootPath, self.get(p, F::Root, 0)?, 0, 0, 0)? };
                 self.call(A::StringExportFinish, p, class as usize, b, root)?;
             }
             O::Load => {
@@ -982,12 +906,7 @@ impl Runtime<'_> {
                     i += 1;
                 }
                 self.call(A::LoadingStatus, p, 0, 0, 0)?;
-                for stage in [
-                    A::InitArchiveScope,
-                    A::SummaryScope,
-                    A::CheckTagScope,
-                    A::CheckVersionScope,
-                ] {
+                for stage in [A::InitArchiveScope, A::SummaryScope, A::CheckTagScope, A::CheckVersionScope] {
                     self.call(stage, p, 0, 0, 0)?;
                 }
                 self.call(A::EmptyImports, p, self.get(p, F::SummaryImports, 0)?, 0, 0)?;
@@ -1028,12 +947,7 @@ impl Runtime<'_> {
             O::Summary => {
                 self.call(A::ReadSummary, p, 0, 0, 0)?;
                 self.set(p, F::ArchiveVersion, 0, self.get(p, F::SummaryVersion, 0)?)?;
-                self.set(
-                    p,
-                    F::ArchiveLicensee,
-                    0,
-                    self.get(p, F::SummaryLicensee, 0)?,
-                )?;
+                self.set(p, F::ArchiveLicensee, 0, self.get(p, F::SummaryLicensee, 0)?)?;
                 let root = self.get(p, F::Root, 0)?;
                 if self.get(root, F::IsPackage, 0)? != 0 {
                     self.set(root, F::PackageFlags, 0, self.get(p, F::SummaryFlags, 0)?)?;
@@ -1184,20 +1098,8 @@ impl Runtime<'_> {
                 self.check(false, || Ok(self.get(p, F::ExportObject, index)? == a))?;
                 let loader = self.get(p, F::Loader, 0)?;
                 let saved = self.call(A::ArchiveTell, loader, 0, 0, 0)?;
-                self.call(
-                    A::ArchiveSeek,
-                    loader,
-                    self.get(p, F::ExportOffset, index)?,
-                    0,
-                    0,
-                )?;
-                self.call(
-                    A::ArchivePrecache,
-                    loader,
-                    self.get(p, F::ExportSize, index)?,
-                    0,
-                    0,
-                )?;
+                self.call(A::ArchiveSeek, loader, self.get(p, F::ExportOffset, index)?, 0, 0)?;
+                self.call(A::ArchivePrecache, loader, self.get(p, F::ExportSize, index)?, 0, 0)?;
                 self.call(A::PreloadTagScope, p, a, saved, index as usize)?;
             }
             O::PreloadTagged => {
@@ -1225,20 +1127,14 @@ impl Runtime<'_> {
                         Ok(self.int(p, F::ExportName, index)? != k.none
                             || self.get(p, F::ExportFlags, index)? as u32 & k.public_flag == 0)
                     })?;
-                    let mut class = self.call(
-                        A::IndexObjectCall,
-                        p,
-                        self.get(p, F::ExportClass, index)?,
-                        0,
-                        0,
-                    )?;
+                    let mut class =
+                        self.call(A::IndexObjectCall, p, self.get(p, F::ExportClass, index)?, 0, 0)?;
                     if class == 0 {
                         class = self.call(A::ClassStatic, 0, 0, 0, 0)?;
                     }
                     self.check(false, || Ok(class != 0))?;
                     self.check(false, || {
-                        Ok(self.get(class, F::ObjectClass, 0)?
-                            == self.call(A::ClassStatic, 0, 0, 0, 0)?)
+                        Ok(self.get(class, F::ObjectClass, 0)? == self.call(A::ClassStatic, 0, 0, 0, 0)?)
                     })?;
                     if self.int(class, F::ObjectName, 0)? == k.camera {
                         return Ok(0);
@@ -1273,30 +1169,14 @@ impl Runtime<'_> {
             }
             O::ExportTagged => {
                 let index = a as i32;
-                self.call(
-                    A::AppendLoaded,
-                    self.get(p, F::ExportObject, index)?,
-                    0,
-                    0,
-                    0,
-                )?;
+                self.call(A::AppendLoaded, self.get(p, F::ExportObject, index)?, 0, 0, 0)?;
                 self.call(A::CreatedLog, self.get(p, F::ExportObject, index)?, 0, 0, 0)?;
                 if self.get(self.get(p, F::ExportObject, index)?, F::ObjectIsStruct, 0)? != 0
                     && self.int(p, F::ExportSuper, index)? != 0
                 {
-                    let super_field = self.call(
-                        A::IndexObjectCall,
-                        p,
-                        self.get(p, F::ExportSuper, index)?,
-                        0,
-                        0,
-                    )?;
-                    self.set(
-                        self.get(p, F::ExportObject, index)?,
-                        F::ObjectSuper,
-                        0,
-                        super_field,
-                    )?;
+                    let super_field =
+                        self.call(A::IndexObjectCall, p, self.get(p, F::ExportSuper, index)?, 0, 0)?;
+                    self.set(self.get(p, F::ExportObject, index)?, F::ObjectSuper, 0, super_field)?;
                 }
                 let object = self.get(p, F::ExportObject, index)?;
                 if self.get(object, F::ObjectIsClass, 0)? != 0 {
@@ -1306,8 +1186,7 @@ impl Runtime<'_> {
             }
             O::CreateImport => {
                 let index = a as i32;
-                if self.get(p, F::ImportObject, index)? == 0
-                    && self.int(p, F::ImportSourceIndex, index)? >= 0
+                if self.get(p, F::ImportObject, index)? == 0 && self.int(p, F::ImportSourceIndex, index)? >= 0
                 {
                     let source = self.get(p, F::ImportSource, index)?;
                     self.check(false, || Ok(source != 0))?;
@@ -1353,13 +1232,7 @@ impl Runtime<'_> {
                 if self.int(object, F::ObjectLinkerIndex, 0)? != a as i32 {
                     self.call(A::MisindexedExport, p, a, 0, 0)?;
                 }
-                self.call(
-                    A::SetLinker,
-                    self.get(p, F::ExportObject, a as i32)?,
-                    0,
-                    (-1i32) as usize,
-                    0,
-                )?;
+                self.call(A::SetLinker, self.get(p, F::ExportObject, a as i32)?, 0, (-1i32) as usize, 0)?;
             }
             O::DestroyLoad => {
                 let mut ops = RuntimeDestroyLoadOps { runtime: self };
@@ -1367,10 +1240,7 @@ impl Runtime<'_> {
             }
             O::AttachLazy => {
                 self.check(true, || Ok(self.get(a, F::LazyArchive, 0)? == 0))?;
-                self.check(
-                    true,
-                    || Ok(self.call(A::LazyFind, p, a, 0, 0)? as i32 == -1),
-                )?;
+                self.check(true, || Ok(self.call(A::LazyFind, p, a, 0, 0)? as i32 == -1))?;
                 self.call(A::LazyAdd, p, a, 0, 0)?;
                 self.set(a, F::LazyArchive, 0, p)?;
                 self.set(a, F::LazyPosition, 0, self.call(A::LinkerTell, p, 0, 0, 0)?)?;
@@ -1409,13 +1279,7 @@ impl Runtime<'_> {
                     self.call(A::OpenFailed, p, 0, 0, 0)?;
                 }
                 self.set(p, F::SummaryTag, 0, k.file_tag as usize)?;
-                self.call(
-                    A::SetSaveVersions,
-                    p,
-                    k.version as usize,
-                    k.licensee as usize,
-                    0,
-                )?;
+                self.call(A::SetSaveVersions, p, k.version as usize, k.licensee as usize, 0)?;
                 let root = self.get(p, F::Root, 0)?;
                 let flags = if self.get(root, F::IsPackage, 0)? != 0 {
                     self.get(root, F::PackageFlags, 0)?
@@ -1428,20 +1292,8 @@ impl Runtime<'_> {
                 self.set(p, F::SaveArchiveEdit, 0, self.get(0, F::Editor, 0)?)?;
                 self.set(p, F::SaveArchiveClient, 0, 1)?;
                 self.set(p, F::SaveArchiveServer, 0, 1)?;
-                self.call(
-                    A::AllocateObjectIndices,
-                    p,
-                    self.get(0, F::ObjectCount, 0)?,
-                    0,
-                    0,
-                )?;
-                self.call(
-                    A::AllocateNameIndices,
-                    p,
-                    self.get(0, F::NameCount, 0)?,
-                    0,
-                    0,
-                )?;
+                self.call(A::AllocateObjectIndices, p, self.get(0, F::ObjectCount, 0)?, 0, 0)?;
+                self.call(A::AllocateNameIndices, p, self.get(0, F::NameCount, 0)?, 0, 0)?;
                 self.set(p, F::Success, 0, 1)?;
             }
             O::DestroySave => {
@@ -1508,10 +1360,7 @@ mod tests {
     fn compatibility_hash_normalizes_only_the_class_package() {
         assert_eq!(hash_names(11, 9, 37, 23, 37), hash_names(11, 9, 23, 23, 37));
         assert_ne!(hash_names(37, 9, 23, 23, 37), hash_names(23, 9, 23, 23, 37));
-        assert_eq!(
-            hash_names(i32::MAX, i32::MAX, i32::MAX, 23, 37),
-            i32::MAX.wrapping_mul(39)
-        );
+        assert_eq!(hash_names(i32::MAX, i32::MAX, i32::MAX, 23, 37), i32::MAX.wrapping_mul(39));
     }
     #[test]
     fn legacy_root_export_is_accepted_for_any_resolved_parent() {
@@ -1592,18 +1441,8 @@ mod tests {
         constants.checks = 1;
         constants.need_load = 1;
         constants.preloading = 2;
-        let services = Hp2LinkerRuntimeServices {
-            field: preload_field,
-            action: preload_action,
-            constants,
-        };
-        let mut state = PreloadState {
-            flags: 5,
-            position: 100,
-            serialized,
-            failure,
-            events: Vec::new(),
-        };
+        let services = Hp2LinkerRuntimeServices { field: preload_field, action: preload_action, constants };
+        let mut state = PreloadState { flags: 5, position: 100, serialized, failure, events: Vec::new() };
         let pointer = &mut state as *mut PreloadState as usize;
         let result = Runtime { s: &services }.execute(O::PreloadTagged, pointer, pointer, 37, 0, 0);
         (result, state)
@@ -1624,10 +1463,7 @@ mod tests {
         assert_eq!(result, Err(17));
         assert_eq!(state.flags, 4);
         assert_eq!(state.position, 111);
-        assert_eq!(
-            state.events,
-            ["clear", "set", "serialize", "clear", "tell", "size-error"]
-        );
+        assert_eq!(state.events, ["clear", "set", "serialize", "clear", "tell", "size-error"]);
     }
 
     #[test]
@@ -1636,10 +1472,7 @@ mod tests {
         assert_eq!(result, Ok(0));
         assert_eq!(state.flags, 4);
         assert_eq!(state.position, 37);
-        assert_eq!(
-            state.events,
-            ["clear", "set", "serialize", "clear", "tell", "restore"]
-        );
+        assert_eq!(state.events, ["clear", "set", "serialize", "clear", "tell", "restore"]);
     }
 
     struct ReentrantExports {
@@ -1711,21 +1544,10 @@ mod tests {
         let mut constants: Hp2LinkerConstants = unsafe { std::mem::zeroed() };
         constants.checks = 1;
         constants.camera = 9;
-        let services = Hp2LinkerRuntimeServices {
-            field: export_field,
-            action: export_action,
-            constants,
-        };
-        let mut state = ReentrantExports {
-            objects: vec![0],
-            services: &services,
-            recursive_result: 0,
-        };
+        let services = Hp2LinkerRuntimeServices { field: export_field, action: export_action, constants };
+        let mut state = ReentrantExports { objects: vec![0], services: &services, recursive_result: 0 };
         let pointer = &mut state as *mut ReentrantExports as usize;
-        assert_eq!(
-            Runtime { s: &services }.execute(O::CreateExport, pointer, 0, 0, 0, 0),
-            Ok(456)
-        );
+        assert_eq!(Runtime { s: &services }.execute(O::CreateExport, pointer, 0, 0, 0, 0), Ok(456));
         assert_eq!(state.recursive_result, 456);
     }
 
@@ -1787,16 +1609,9 @@ mod tests {
             action: verify_action::<MUTABLE_TEXT>,
             constants,
         };
-        let mut state = VerifyState {
-            package_flags: 5,
-            verified: 0,
-            events: Vec::new(),
-        };
+        let mut state = VerifyState { package_flags: 5, verified: 0, events: Vec::new() };
         let pointer = &mut state as *mut VerifyState as usize;
-        assert_eq!(
-            Runtime { s: &services }.execute(O::Verify, pointer, 0, 0, 0, 0),
-            Err(19)
-        );
+        assert_eq!(Runtime { s: &services }.execute(O::Verify, pointer, 0, 0, 0, 0), Err(19));
         assert_eq!(state.package_flags, 4);
         assert_eq!(state.verified, 0);
         state
@@ -1804,17 +1619,11 @@ mod tests {
 
     #[test]
     fn mutable_text_verification_error_unregisters_without_publishing_success() {
-        assert_eq!(
-            verify_contract::<true>().events,
-            ["clear-broken", "imports-fail", "unregister"]
-        );
+        assert_eq!(verify_contract::<true>().events, ["clear-broken", "imports-fail", "unregister"]);
     }
 
     #[test]
     fn const_text_verification_error_does_not_enter_mutable_text_cleanup() {
-        assert_eq!(
-            verify_contract::<false>().events,
-            ["clear-broken", "imports-fail"]
-        );
+        assert_eq!(verify_contract::<false>().events, ["clear-broken", "imports-fail"]);
     }
 }

@@ -3,9 +3,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind, panic_any};
 use std::sync::Barrier;
 
 unsafe fn filled(data: *mut u8, size: usize, value: u8) -> bool {
-    unsafe { std::slice::from_raw_parts(data, size) }
-        .iter()
-        .all(|byte| *byte == value)
+    unsafe { std::slice::from_raw_parts(data, size) }.iter().all(|byte| *byte == value)
 }
 
 #[test]

@@ -109,13 +109,8 @@ pub struct Hp2ObjectConfigArgs {
 #[repr(C)]
 pub struct Hp2ObjectConfigServices {
     pub context: *mut std::ffi::c_void,
-    pub call: unsafe extern "C" fn(
-        *mut std::ffi::c_void,
-        Hp2ObjectConfigLeaf,
-        usize,
-        usize,
-        *mut usize,
-    ) -> i32,
+    pub call:
+        unsafe extern "C" fn(*mut std::ffi::c_void, Hp2ObjectConfigLeaf, usize, usize, *mut usize) -> i32,
 }
 
 struct Native<'a>(&'a Hp2ObjectConfigServices, *mut PendingLocalized);
@@ -148,13 +143,7 @@ impl Native<'_> {
         self.call(SetFilename, filename, 0)?;
         Ok(per_object)
     }
-    fn section(
-        &self,
-        object: usize,
-        class: usize,
-        property: usize,
-        per_object: bool,
-    ) -> Result<()> {
+    fn section(&self, object: usize, class: usize, property: usize, per_object: bool) -> Result<()> {
         use Hp2ObjectConfigLeaf::*;
         let section = if per_object {
             self.call(Name, object, 0)?
@@ -169,11 +158,7 @@ impl Native<'_> {
         self.call(SetSection, section, 0)?;
         Ok(())
     }
-    fn properties(
-        &self,
-        mut class: usize,
-        mut visit: impl FnMut(usize) -> Result<()>,
-    ) -> Result<()> {
+    fn properties(&self, mut class: usize, mut visit: impl FnMut(usize) -> Result<()>) -> Result<()> {
         use Hp2ObjectConfigLeaf::*;
         // Match TFieldIterator's live inherited chain, including lazily materialized
         // fields and mutation of Next during an import/export callback.
@@ -191,11 +176,7 @@ impl Native<'_> {
     }
     fn load(&self, q: &Hp2ObjectConfigArgs) -> Result<()> {
         use Hp2ObjectConfigLeaf::*;
-        let class = if q.object_class != 0 {
-            q.object_class
-        } else {
-            self.call(Class, q.object, 0)?
-        };
+        let class = if q.object_class != 0 { q.object_class } else { self.call(Class, q.object, 0)? };
         if self.call(ClassFlags, class, 0)? & CLASS_CONFIG == 0 {
             return Ok(());
         }
@@ -346,9 +327,7 @@ impl Native<'_> {
                     } else {
                         std::ptr::copy_nonoverlapping(key, inline.add(length), key_len);
                         *inline.add(length + key_len) = Tchar::from(b'=');
-                        std::ptr::copy_nonoverlapping(
-                            value, inline.add(length + key_len + 1), value_len,
-                        );
+                        std::ptr::copy_nonoverlapping(value, inline.add(length + key_len + 1), value_len);
                         *inline.add(needed - 1) = 0;
                     }
                     length = needed;
@@ -401,11 +380,7 @@ impl Native<'_> {
     }
     fn localized(&self, q: &Hp2ObjectConfigArgs) -> Result<()> {
         use Hp2ObjectConfigLeaf::*;
-        let class = if q.object_class != 0 {
-            q.object_class
-        } else {
-            self.call(Class, q.object, 0)?
-        };
+        let class = if q.object_class != 0 { q.object_class } else { self.call(Class, q.object, 0)? };
         if self.call(ClassFlags, class, 0)? & CLASS_LOCALIZED == 0 {
             return Ok(());
         }
@@ -424,11 +399,7 @@ impl Native<'_> {
                 self.call(LocalizedSuper, parent, q.propagate as usize)?;
             }
         }
-        let owner = if self.call(Index, q.object, 0)? as i32 == -1 {
-            class
-        } else {
-            q.object
-        };
+        let owner = if self.call(Index, q.object, 0)? as i32 == -1 { class } else { q.object };
         let package = self.call(Name, self.call(Outer, owner, 0)?, 0)?;
         self.call(SetPackage, package, 0)?;
         let section = self.call(Name, owner, 0)?;
@@ -505,12 +476,21 @@ pub unsafe fn execute(
 mod tests;
 impl crate::core_access::CoreAccess<'_> {
     /// Reads a value from the default System.ini cache.
-    pub(crate) fn config_get(self, section: &[u32], key: &[u32]) -> crate::core_access::RuntimeResult<Option<Vec<u32>>> {
+    pub(crate) fn config_get(
+        self,
+        section: &[u32],
+        key: &[u32],
+    ) -> crate::core_access::RuntimeResult<Option<Vec<u32>>> {
         unsafe { &mut *self.config_storage() }.get(None, section, key)
     }
 
     /// Sets a value in the default System.ini cache.
-    pub(crate) fn config_set(self, section: &[u32], key: &[u32], value: &[u32]) -> crate::core_access::RuntimeResult<()> {
+    pub(crate) fn config_set(
+        self,
+        section: &[u32],
+        key: &[u32],
+        value: &[u32],
+    ) -> crate::core_access::RuntimeResult<()> {
         unsafe { &mut *self.config_storage() }.set(None, section, key, value)
     }
 
@@ -525,11 +505,16 @@ impl crate::core_access::CoreAccess<'_> {
         filename_override: Option<&[u32]>,
     ) -> crate::core_access::RuntimeResult<()> {
         use crate::core_access::RuntimeError;
-        use hp2_abi::engine::generated::{UArrayProperty, UClass, UField, UProperty, UStruct, TArrayRaw};
-        if object.is_null() { return Err(RuntimeError::new("Null config object")); }
+        use hp2_abi::engine::generated::{TArrayRaw, UArrayProperty, UClass, UField, UProperty, UStruct};
+        if object.is_null() {
+            return Err(RuntimeError::new("Null config object"));
+        }
         let class = unsafe { (*object).class.cast::<UClass>() };
-        if class.is_null() { return Err(RuntimeError::new("Config object has no class")); }
-        let per_object = unsafe { (*class).class_flags } & CLASS_PER_OBJECT as u32 != 0 && unsafe { (*object).index } != -1;
+        if class.is_null() {
+            return Err(RuntimeError::new("Config object has no class"));
+        }
+        let per_object = unsafe { (*class).class_flags } & CLASS_PER_OBJECT as u32 != 0
+            && unsafe { (*object).index } != -1;
         let outer = unsafe { (*object).outer.cast::<hp2_abi::engine::generated::UObject>() };
         let filename = if let Some(filename) = filename_override {
             filename.to_vec()
@@ -546,26 +531,47 @@ impl crate::core_access::CoreAccess<'_> {
                 let property = field.cast::<UProperty>();
                 let kind = unsafe { self.record_kind(field.cast()) }?;
                 if is_property_kind(kind) && unsafe { (*property).property_flags & flags } == flags {
-                    let property_name = self.name_text(i32::from_ne_bytes(unsafe { (*field.cast::<hp2_abi::engine::generated::UObject>()).name }))?;
+                    let property_name = self.name_text(i32::from_ne_bytes(unsafe {
+                        (*field.cast::<hp2_abi::engine::generated::UObject>()).name
+                    }))?;
                     let section = if per_object {
                         self.name_text(i32::from_ne_bytes(unsafe { (*object).name }))?
                     } else {
                         let base = if unsafe { (*property).property_flags } & CPF_GLOBAL as u32 != 0 {
-                            unsafe { (*property.cast::<hp2_abi::engine::generated::UObject>()).outer.cast::<UClass>() }
-                        } else { class };
+                            unsafe {
+                                (*property.cast::<hp2_abi::engine::generated::UObject>())
+                                    .outer
+                                    .cast::<UClass>()
+                            }
+                        } else {
+                            class
+                        };
                         class_path(self, base.cast())?
                     };
-                    if matches!(kind, crate::core_class_specs::NativeRecordKind::ArrayProperty | crate::core_class_specs::NativeRecordKind::MapProperty) {
-                        unsafe { &mut *self.config_storage() }.remove_key(Some(&filename), &section, &property_name)?;
+                    if matches!(
+                        kind,
+                        crate::core_class_specs::NativeRecordKind::ArrayProperty
+                            | crate::core_class_specs::NativeRecordKind::MapProperty
+                    ) {
+                        unsafe { &mut *self.config_storage() }.remove_key(
+                            Some(&filename),
+                            &section,
+                            &property_name,
+                        )?;
                         if kind == crate::core_class_specs::NativeRecordKind::ArrayProperty {
                             let address = unsafe { self.property_address(object, property)? };
                             let default_address = unsafe { self.property_address(default, property)? };
                             let array = unsafe { ptr::read_unaligned(address.cast::<TArrayRaw>()) };
-                            let defaults = unsafe { ptr::read_unaligned(default_address.cast::<TArrayRaw>()) };
-                            let inner = unsafe { (*property.cast::<UArrayProperty>()).inner.cast::<UProperty>() };
-                            if inner.is_null() { return Err(RuntimeError::new("Array property has no inner property")); }
+                            let defaults =
+                                unsafe { ptr::read_unaligned(default_address.cast::<TArrayRaw>()) };
+                            let inner =
+                                unsafe { (*property.cast::<UArrayProperty>()).inner.cast::<UProperty>() };
+                            if inner.is_null() {
+                                return Err(RuntimeError::new("Array property has no inner property"));
+                            }
                             let width = usize::try_from(unsafe { (*inner).element_size })
-                                .ok().filter(|width| *width != 0)
+                                .ok()
+                                .filter(|width| *width != 0)
                                 .ok_or_else(|| RuntimeError::new("Invalid array element size"))?;
                             if array.num < 0 || (array.num > 0 && array.data.is_null()) {
                                 return Err(RuntimeError::new("Invalid dynamic array storage"));
@@ -574,10 +580,19 @@ impl crate::core_access::CoreAccess<'_> {
                                 let value = unsafe { array.data.cast::<u8>().add(index as usize * width) };
                                 let default_value = if index < defaults.num && !defaults.data.is_null() {
                                     unsafe { defaults.data.cast::<u8>().add(index as usize * width) }
-                                } else { ptr::null_mut() };
+                                } else {
+                                    ptr::null_mut()
+                                };
                                 let mut text = Vec::new();
-                                unsafe { self.property_export_text_at(inner, value, default_value, 0, &mut text)?; }
-                                unsafe { &mut *self.config_storage() }.append_value(Some(&filename), &section, &property_name, &text)?;
+                                unsafe {
+                                    self.property_export_text_at(inner, value, default_value, 0, &mut text)?;
+                                }
+                                unsafe { &mut *self.config_storage() }.append_value(
+                                    Some(&filename),
+                                    &section,
+                                    &property_name,
+                                    &text,
+                                )?;
                             }
                         }
                     } else {
@@ -587,8 +602,22 @@ impl crate::core_access::CoreAccess<'_> {
                         for index in 0..dimension {
                             let key = indexed_key(self, &property_name, dimension, index)?;
                             let mut text = Vec::new();
-                            unsafe { self.property_export_text_index(property, address, default_address, index, 0, &mut text)?; }
-                            unsafe { &mut *self.config_storage() }.set(Some(&filename), &section, &key, &text)?;
+                            unsafe {
+                                self.property_export_text_index(
+                                    property,
+                                    address,
+                                    default_address,
+                                    index,
+                                    0,
+                                    &mut text,
+                                )?;
+                            }
+                            unsafe { &mut *self.config_storage() }.set(
+                                Some(&filename),
+                                &section,
+                                &key,
+                                &text,
+                            )?;
                         }
                     }
                 }
@@ -600,22 +629,36 @@ impl crate::core_access::CoreAccess<'_> {
         let mut base = class;
         loop {
             let parent = unsafe { (*base.cast::<UField>()).super_field.cast::<UClass>() };
-            if parent.is_null() || unsafe { (*parent).class_flags } & CLASS_CONFIG as u32 == 0 { break; }
+            if parent.is_null() || unsafe { (*parent).class_flags } & CLASS_CONFIG as u32 == 0 {
+                break;
+            }
             base = parent;
         }
         if unsafe { (*base).class_flags } & CLASS_CONFIG as u32 != 0 {
             let mut index = -1;
             loop {
-                unsafe { crate::object_storage::next_index(self.storage(), &mut index, ptr::null_mut(), any_config_object) }
-                    .map_err(|_| RuntimeError::new("Object iteration failed"))?;
-                if index >= self.object_count() { break; }
+                unsafe {
+                    crate::object_storage::next_index(
+                        self.storage(),
+                        &mut index,
+                        ptr::null_mut(),
+                        any_config_object,
+                    )
+                }
+                .map_err(|_| RuntimeError::new("Object iteration failed"))?;
+                if index >= self.object_count() {
+                    break;
+                }
                 let candidate = self.object_at(index);
                 if !candidate.is_null()
-                    && unsafe { self.record_kind(candidate.cast()) }? == crate::core_class_specs::NativeRecordKind::Class
+                    && unsafe { self.record_kind(candidate.cast()) }?
+                        == crate::core_class_specs::NativeRecordKind::Class
                     && class_is_child_of(candidate.cast(), base)
                 {
                     let defaults = unsafe { self.default_object(candidate.cast())? };
-                    unsafe { self.load_config_class(defaults, candidate.cast(), None, true)?; }
+                    unsafe {
+                        self.load_config_class(defaults, candidate.cast(), None, true)?;
+                    }
                 }
             }
         }
@@ -625,8 +668,13 @@ impl crate::core_access::CoreAccess<'_> {
     ///
     /// # Safety
     /// `object` is a live canonical object with a fully linked class hierarchy.
-    pub unsafe fn load_config(self, object: *mut hp2_abi::engine::generated::UObject) -> crate::core_access::RuntimeResult<()> {
-        if object.is_null() { return Err(crate::core_access::RuntimeError::new("Null config object")); }
+    pub unsafe fn load_config(
+        self,
+        object: *mut hp2_abi::engine::generated::UObject,
+    ) -> crate::core_access::RuntimeResult<()> {
+        if object.is_null() {
+            return Err(crate::core_access::RuntimeError::new("Null config object"));
+        }
         unsafe { self.load_config_class(object, ptr::null_mut(), None, false) }
     }
 
@@ -641,19 +689,28 @@ impl crate::core_access::CoreAccess<'_> {
         use hp2_abi::engine::generated::{UClass, UField, UProperty, UStruct};
         let class = if class_override.is_null() {
             unsafe { (*object).class.cast::<UClass>() }
-        } else { class_override };
-        if class.is_null() { return Err(RuntimeError::new("Config object has no class")); }
-        if unsafe { (*class).class_flags } & CLASS_CONFIG as u32 == 0 { return Ok(()); }
+        } else {
+            class_override
+        };
+        if class.is_null() {
+            return Err(RuntimeError::new("Config object has no class"));
+        }
+        if unsafe { (*class).class_flags } & CLASS_CONFIG as u32 == 0 {
+            return Ok(());
+        }
         if propagate {
             let parent = unsafe { (*class).super_field.cast::<UClass>() };
             if !parent.is_null() {
-                unsafe { self.load_config_class(object, parent, filename.clone(), true)?; }
+                unsafe {
+                    self.load_config_class(object, parent, filename.clone(), true)?;
+                }
             }
         }
         let per_object = unsafe { (*class).class_flags } & CLASS_PER_OBJECT as u32 != 0
             && unsafe { (*object).index } != -1;
         let filename = if per_object
-            && unsafe { (*object).outer.cast::<hp2_abi::engine::generated::UObject>() } != self.transient_package()
+            && unsafe { (*object).outer.cast::<hp2_abi::engine::generated::UObject>() }
+                != self.transient_package()
         {
             let outer = unsafe { (*object).outer.cast::<hp2_abi::engine::generated::UObject>() };
             self.name_text(i32::from_ne_bytes(unsafe { (*outer).name }))?
@@ -668,13 +725,21 @@ impl crate::core_access::CoreAccess<'_> {
                 if is_property_kind(unsafe { self.record_kind(field.cast()) }?)
                     && unsafe { (*property).property_flags } & CPF_CONFIG_FLAG != 0
                 {
-                    let field_name = self.name_text(i32::from_ne_bytes(unsafe { (*field.cast::<hp2_abi::engine::generated::UObject>()).name }))?;
+                    let field_name = self.name_text(i32::from_ne_bytes(unsafe {
+                        (*field.cast::<hp2_abi::engine::generated::UObject>()).name
+                    }))?;
                     let section = if per_object {
                         self.name_text(i32::from_ne_bytes(unsafe { (*object).name }))?
                     } else {
                         let base = if unsafe { (*property).property_flags } & CPF_GLOBAL as u32 != 0 {
-                            unsafe { (*property.cast::<hp2_abi::engine::generated::UObject>()).outer.cast::<UClass>() }
-                        } else { class };
+                            unsafe {
+                                (*property.cast::<hp2_abi::engine::generated::UObject>())
+                                    .outer
+                                    .cast::<UClass>()
+                            }
+                        } else {
+                            class
+                        };
                         class_path(self, base.cast())?
                     };
                     let array_kind = unsafe { self.record_kind(field.cast()) }?;
@@ -704,20 +769,17 @@ impl crate::core_access::CoreAccess<'_> {
                         let default_address = unsafe { self.property_address(default, property)? };
                         for index in 0..dimension {
                             let key = indexed_key(self, &field_name, dimension, index)?;
-                            let value = unsafe { &mut *self.config_storage() }
-                                .get(Some(&filename), &section, &key)?;
+                            let value = unsafe { &mut *self.config_storage() }.get(
+                                Some(&filename),
+                                &section,
+                                &key,
+                            )?;
                             if let Some(value) = value {
                                 let offset = index * unsafe { (*property).element_size };
                                 let target = unsafe { value_address.offset(offset as isize) };
                                 let default_value = unsafe { default_address.offset(offset as isize) };
                                 unsafe {
-                                    self.property_import_text_at(
-                                        property,
-                                        target,
-                                        &value,
-                                        default_value,
-                                        0,
-                                    )?;
+                                    self.property_import_text_at(property, target, &value, default_value, 0)?;
                                 }
                             }
                         }
@@ -734,12 +796,22 @@ impl crate::core_access::CoreAccess<'_> {
     ///
     /// # Safety
     /// `object` is live; its class hierarchy and property offsets are fully linked.
-    pub unsafe fn load_localized(self, object: *mut hp2_abi::engine::generated::UObject) -> crate::core_access::RuntimeResult<()> {
+    pub unsafe fn load_localized(
+        self,
+        object: *mut hp2_abi::engine::generated::UObject,
+    ) -> crate::core_access::RuntimeResult<()> {
         use hp2_abi::engine::generated::{UClass, UField, UProperty, UStruct};
-        if object.is_null() { return Err(crate::core_access::RuntimeError::new("Null localized object")); }
+        if object.is_null() {
+            return Err(crate::core_access::RuntimeError::new("Null localized object"));
+        }
         let class = unsafe { (*object).class.cast::<UClass>() };
-        if class.is_null() || unsafe { (*class).class_flags } & CLASS_LOCALIZED as u32 == 0 { return Ok(()); }
-        if self.is_editor() { unsafe { self.queue_localized(class.cast()) }; return Ok(()); }
+        if class.is_null() || unsafe { (*class).class_flags } & CLASS_LOCALIZED as u32 == 0 {
+            return Ok(());
+        }
+        if self.is_editor() {
+            unsafe { self.queue_localized(class.cast()) };
+            return Ok(());
+        }
         if unsafe { (*class.cast::<UStruct>()).children.is_null() } {
             let parent = unsafe { (*class.cast::<UField>()).super_field.cast::<UStruct>() };
             if !parent.is_null() && unsafe { (*parent).children.is_null() } {
@@ -750,7 +822,9 @@ impl crate::core_access::CoreAccess<'_> {
         let mut structure = class.cast::<UStruct>();
         let owner = if unsafe { (*object).index } == -1 { class.cast() } else { object };
         let package_outer = unsafe { (*owner).outer.cast::<hp2_abi::engine::generated::UObject>() };
-        let package = if package_outer.is_null() { Vec::new() } else {
+        let package = if package_outer.is_null() {
+            Vec::new()
+        } else {
             self.name_text(i32::from_ne_bytes(unsafe { (*package_outer).name }))?
         };
         let section = self.name_text(i32::from_ne_bytes(unsafe { (*owner).name }))?;
@@ -800,21 +874,30 @@ impl crate::core_access::CoreAccess<'_> {
     pub fn flush_localized(self) -> crate::core_access::RuntimeResult<()> {
         let start_count = self.pending_localized_count();
         for _ in 0..start_count {
-            if self.pending_localized_count() == 0 { break; }
+            if self.pending_localized_count() == 0 {
+                break;
+            }
             let class_object = self.pending_localized_at(0);
-            if class_object.is_null() { continue; }
+            if class_object.is_null() {
+                continue;
+            }
             // Remove before any count lookup or callback; nested loads may drain the queue.
-            if !self.take_pending_localized(0, class_object) { continue; }
+            if !self.take_pending_localized(0, class_object) {
+                continue;
+            }
             let class = class_object.cast::<hp2_abi::engine::generated::UClass>();
-            let counts_match = unsafe {
-                (*class).properties_size > 0 && (*class).defaults.num == (*class).properties_size
-            };
+            let counts_match =
+                unsafe { (*class).properties_size > 0 && (*class).defaults.num == (*class).properties_size };
             if !counts_match {
-                unsafe { self.queue_localized(class_object); }
+                unsafe {
+                    self.queue_localized(class_object);
+                }
                 continue;
             }
             let defaults = unsafe { self.default_object(class)? };
-            unsafe { self.load_localized(defaults)?; }
+            unsafe {
+                self.load_localized(defaults)?;
+            }
         }
         Ok(())
     }
@@ -823,13 +906,22 @@ impl crate::core_access::CoreAccess<'_> {
     ///
     /// # Safety
     /// `class` is a live canonical class with linked defaults.
-    pub unsafe fn reset_config(self, class: *mut hp2_abi::engine::generated::UClass) -> crate::core_access::RuntimeResult<()> {
+    pub unsafe fn reset_config(
+        self,
+        class: *mut hp2_abi::engine::generated::UClass,
+    ) -> crate::core_access::RuntimeResult<()> {
         use crate::core_access::RuntimeError;
-        if class.is_null() { return Err(RuntimeError::new("Null config class")); }
+        if class.is_null() {
+            return Err(RuntimeError::new("Null config class"));
+        }
         let config_name = self.name_text(i32::from_ne_bytes(unsafe { (*class).class_config_name }))?;
-        let source: &[u32] = if ascii_equal(&config_name, b"User") { &[68, 101, 102, 85, 115, 101, 114, 46, 105, 110, 105] }
-            else if ascii_equal(&config_name, b"System") { &[68, 101, 102, 97, 117, 108, 116, 46, 105, 110, 105] }
-            else { return Ok(()); };
+        let source: &[u32] = if ascii_equal(&config_name, b"User") {
+            &[68, 101, 102, 85, 115, 101, 114, 46, 105, 110, 105]
+        } else if ascii_equal(&config_name, b"System") {
+            &[68, 101, 102, 97, 117, 108, 116, 46, 105, 110, 105]
+        } else {
+            return Ok(());
+        };
         let section = class_path(self, class.cast())?;
         let pairs = unsafe { &mut *self.config_storage() }.section_pairs(Some(source), &section)?;
         for (key, value) in pairs {
@@ -848,17 +940,24 @@ impl crate::core_access::CoreAccess<'_> {
                 )
             }
             .map_err(|_| RuntimeError::new("Object iteration failed"))?;
-            if index >= self.object_count() { break; }
+            if index >= self.object_count() {
+                break;
+            }
             let candidate = self.object_at(index);
             if candidate.is_null()
-                || unsafe { self.record_kind(candidate.cast()) }? != crate::core_class_specs::NativeRecordKind::Class
+                || unsafe { self.record_kind(candidate.cast()) }?
+                    != crate::core_class_specs::NativeRecordKind::Class
             {
                 continue;
             }
             let selected_class = candidate.cast::<hp2_abi::engine::generated::UClass>();
-            if !class_is_child_of(selected_class, class) { continue; }
+            if !class_is_child_of(selected_class, class) {
+                continue;
+            }
             let defaults = unsafe { self.default_object(selected_class)? };
-            unsafe { self.load_config_class(defaults, selected_class, None, true)?; }
+            unsafe {
+                self.load_config_class(defaults, selected_class, None, true)?;
+            }
         }
         let mut index = -1;
         loop {
@@ -871,17 +970,26 @@ impl crate::core_access::CoreAccess<'_> {
                 )
             }
             .map_err(|_| RuntimeError::new("Object iteration failed"))?;
-            if index >= self.object_count() { break; }
+            if index >= self.object_count() {
+                break;
+            }
             let candidate = self.object_at(index);
             if candidate.is_null()
-                || unsafe { self.record_kind(candidate.cast()) }? == crate::core_class_specs::NativeRecordKind::Class
+                || unsafe { self.record_kind(candidate.cast()) }?
+                    == crate::core_class_specs::NativeRecordKind::Class
             {
                 continue;
             }
             let candidate_class = unsafe { (*candidate).class.cast::<hp2_abi::engine::generated::UClass>() };
-            if candidate_class.is_null() || !class_is_child_of(candidate_class, class) { continue; }
-            unsafe { self.load_config_class(candidate, candidate_class, None, true)?; }
-            unsafe { self.post_edit_change(candidate)?; }
+            if candidate_class.is_null() || !class_is_child_of(candidate_class, class) {
+                continue;
+            }
+            unsafe {
+                self.load_config_class(candidate, candidate_class, None, true)?;
+            }
+            unsafe {
+                self.post_edit_change(candidate)?;
+            }
         }
         Ok(())
     }
@@ -905,7 +1013,10 @@ fn is_property_kind(kind: crate::core_class_specs::NativeRecordKind) -> bool {
             | crate::core_class_specs::NativeRecordKind::MapProperty
     )
 }
-fn class_path(access: crate::core_access::CoreAccess<'_>, object: *mut hp2_abi::engine::generated::UObject) -> crate::core_access::RuntimeResult<Vec<u32>> {
+fn class_path(
+    access: crate::core_access::CoreAccess<'_>,
+    object: *mut hp2_abi::engine::generated::UObject,
+) -> crate::core_access::RuntimeResult<Vec<u32>> {
     let mut chain = Vec::new();
     let mut current = object;
     while !current.is_null() {
@@ -915,7 +1026,9 @@ fn class_path(access: crate::core_access::CoreAccess<'_>, object: *mut hp2_abi::
     chain.reverse();
     let mut path = Vec::new();
     for (index, name) in chain.into_iter().enumerate() {
-        if index != 0 { path.push(46); }
+        if index != 0 {
+            path.push(46);
+        }
         path.extend(name);
     }
     Ok(path)
@@ -927,7 +1040,9 @@ fn indexed_key(
     dim: i32,
     index: i32,
 ) -> crate::core_access::RuntimeResult<Vec<u32>> {
-    if dim == 1 { return Ok(name.to_vec()); }
+    if dim == 1 {
+        return Ok(name.to_vec());
+    }
     let mut key = name.to_vec();
     key.push(91);
     key.extend(index.to_string().bytes().map(u32::from));
@@ -937,15 +1052,13 @@ fn indexed_key(
 }
 
 fn ascii_equal(name: &[u32], ascii: &[u8]) -> bool {
-    name.iter().copied().take_while(|&unit| unit != 0).map(|unit| {
-        if (65..=90).contains(&unit) { unit + 32 } else { unit }
-    }).eq(ascii.iter().map(|&byte| u32::from(byte.to_ascii_lowercase())))
+    name.iter()
+        .copied()
+        .take_while(|&unit| unit != 0)
+        .map(|unit| if (65..=90).contains(&unit) { unit + 32 } else { unit })
+        .eq(ascii.iter().map(|&byte| u32::from(byte.to_ascii_lowercase())))
 }
-unsafe extern "C" fn any_config_object(
-    _: *mut c_void,
-    _: *mut c_void,
-    found: *mut i32,
-) -> i32 {
+unsafe extern "C" fn any_config_object(_: *mut c_void, _: *mut c_void, found: *mut i32) -> i32 {
     unsafe { found.write(1) };
     0
 }
@@ -955,7 +1068,9 @@ fn class_is_child_of(
     parent: *mut hp2_abi::engine::generated::UClass,
 ) -> bool {
     while !child.is_null() {
-        if std::ptr::eq(child, parent) { return true; }
+        if std::ptr::eq(child, parent) {
+            return true;
+        }
         child = unsafe { (*child).super_field.cast() };
     }
     false

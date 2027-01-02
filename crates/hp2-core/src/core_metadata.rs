@@ -2,8 +2,7 @@
 
 use crate::class_metadata::{
     self, FunctionParameterInfo, Hp2MetadataArchiveValue as Value, Hp2MetadataCheck as Check,
-    Hp2MetadataInteger as Integer, Hp2MetadataKind as Kind, Hp2MetadataPointer as Pointer,
-    MetadataOps,
+    Hp2MetadataInteger as Integer, Hp2MetadataKind as Kind, Hp2MetadataPointer as Pointer, MetadataOps,
 };
 use crate::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use crate::core_class_specs::NativeRecordKind;
@@ -45,7 +44,6 @@ struct DirectExpressionContext<'access, 'archive, 'data> {
 }
 
 impl DirectExpressionContext<'_, '_, '_> {
-
     fn script_byte(&self, offset: i32, width: usize) -> RuntimeResult<*mut u8> {
         if offset < 0 {
             return Err(RuntimeError::new("Negative script offset"));
@@ -55,7 +53,9 @@ impl DirectExpressionContext<'_, '_, '_> {
             let script = ptr::addr_of!((*structure).script).read_unaligned();
             let limit = if self.debug_lookahead.get() {
                 script.num.saturating_add(DEBUG_LOOKAHEAD_BYTES).min(script.max)
-            } else { script.num };
+            } else {
+                script.num
+            };
             (script.data.cast::<u8>(), limit)
         };
         if data.is_null()
@@ -73,84 +73,145 @@ impl DirectExpressionContext<'_, '_, '_> {
         }
         let object = self.access.object_at(index);
         if object.is_null() {
-            return Err(RuntimeError::new("Invalid script object index")
-                .with_context(&index.to_string()));
+            return Err(RuntimeError::new("Invalid script object index").with_context(&index.to_string()));
         }
         Ok(object)
     }
-
 }
 
 impl crate::expression_archive::ExpressionOps for DirectExpressionContext<'_, '_, '_> {
     type Error = RuntimeError;
 
-    unsafe fn transfer(&self, code: *mut i32, kind: crate::expression_archive::Hp2ExprOperand) -> RuntimeResult<bool> {
+    unsafe fn transfer(
+        &self,
+        code: *mut i32,
+        kind: crate::expression_archive::Hp2ExprOperand,
+    ) -> RuntimeResult<bool> {
         use crate::expression_archive::Hp2ExprOperand::*;
-        if code.is_null() { return Err(RuntimeError::new("Null script expression cursor")); }
+        if code.is_null() {
+            return Err(RuntimeError::new("Null script expression cursor"));
+        }
         let offset = unsafe { code.read() };
         unsafe {
             let (width, name_none) = match kind {
                 ExprByte => {
-                    let mut value = if self.archive.is_loading() { 0 } else { self.script_byte(offset, 1)?.read() };
+                    let mut value =
+                        if self.archive.is_loading() { 0 } else { self.script_byte(offset, 1)?.read() };
                     let original = [value];
                     self.archive.serialize_u8(&mut value)?;
                     let slot = self.script_byte(offset, 1)?;
-                    if self.archive.mode() != ArchiveMode::Reference || !reference_operand_unchanged(&original, &[value], std::slice::from_raw_parts(slot, 1)) {
+                    if self.archive.mode() != ArchiveMode::Reference
+                        || !reference_operand_unchanged(
+                            &original,
+                            &[value],
+                            std::slice::from_raw_parts(slot, 1),
+                        )
+                    {
                         slot.write(value);
                     }
                     (1, false)
                 }
                 ExprWord => {
-                    let mut value = if self.archive.is_loading() { 0 } else { self.script_byte(offset, 2)?.cast::<u16>().read_unaligned() };
+                    let mut value = if self.archive.is_loading() {
+                        0
+                    } else {
+                        self.script_byte(offset, 2)?.cast::<u16>().read_unaligned()
+                    };
                     let original = value.to_ne_bytes();
                     self.archive.serialize_u16(&mut value)?;
                     let slot = self.script_byte(offset, 2)?;
-                    if self.archive.mode() != ArchiveMode::Reference || !reference_operand_unchanged(&original, &value.to_ne_bytes(), std::slice::from_raw_parts(slot, 2)) {
+                    if self.archive.mode() != ArchiveMode::Reference
+                        || !reference_operand_unchanged(
+                            &original,
+                            &value.to_ne_bytes(),
+                            std::slice::from_raw_parts(slot, 2),
+                        )
+                    {
                         slot.cast::<u16>().write_unaligned(value);
                     }
                     (2, false)
                 }
                 ExprInt => {
-                    let mut value = if self.archive.is_loading() { 0 } else { self.script_byte(offset, 4)?.cast::<i32>().read_unaligned() };
+                    let mut value = if self.archive.is_loading() {
+                        0
+                    } else {
+                        self.script_byte(offset, 4)?.cast::<i32>().read_unaligned()
+                    };
                     let original = value.to_ne_bytes();
                     self.archive.serialize_i32(&mut value)?;
                     let slot = self.script_byte(offset, 4)?;
-                    if self.archive.mode() != ArchiveMode::Reference || !reference_operand_unchanged(&original, &value.to_ne_bytes(), std::slice::from_raw_parts(slot, 4)) {
+                    if self.archive.mode() != ArchiveMode::Reference
+                        || !reference_operand_unchanged(
+                            &original,
+                            &value.to_ne_bytes(),
+                            std::slice::from_raw_parts(slot, 4),
+                        )
+                    {
                         slot.cast::<i32>().write_unaligned(value);
                     }
                     (4, false)
                 }
                 ExprFloat => {
-                    let mut value = if self.archive.is_loading() { 0.0 } else { self.script_byte(offset, 4)?.cast::<f32>().read_unaligned() };
+                    let mut value = if self.archive.is_loading() {
+                        0.0
+                    } else {
+                        self.script_byte(offset, 4)?.cast::<f32>().read_unaligned()
+                    };
                     let original = value.to_bits().to_ne_bytes();
                     self.archive.serialize_f32(&mut value)?;
                     let slot = self.script_byte(offset, 4)?;
-                    if self.archive.mode() != ArchiveMode::Reference || !reference_operand_unchanged(&original, &value.to_bits().to_ne_bytes(), std::slice::from_raw_parts(slot, 4)) {
+                    if self.archive.mode() != ArchiveMode::Reference
+                        || !reference_operand_unchanged(
+                            &original,
+                            &value.to_bits().to_ne_bytes(),
+                            std::slice::from_raw_parts(slot, 4),
+                        )
+                    {
                         slot.cast::<f32>().write_unaligned(value);
                     }
                     (4, false)
                 }
                 ExprName => {
-                    let mut value = if self.archive.is_loading() { 0 } else { self.script_byte(offset, 4)?.cast::<i32>().read_unaligned() };
+                    let mut value = if self.archive.is_loading() {
+                        0
+                    } else {
+                        self.script_byte(offset, 4)?.cast::<i32>().read_unaligned()
+                    };
                     let original = value.to_ne_bytes();
                     self.archive.serialize_name_slot(&mut value)?;
                     let slot = self.script_byte(offset, 4)?;
-                    if self.archive.mode() != ArchiveMode::Reference || !reference_operand_unchanged(&original, &value.to_ne_bytes(), std::slice::from_raw_parts(slot, 4)) {
+                    if self.archive.mode() != ArchiveMode::Reference
+                        || !reference_operand_unchanged(
+                            &original,
+                            &value.to_ne_bytes(),
+                            std::slice::from_raw_parts(slot, 4),
+                        )
+                    {
                         slot.cast::<i32>().write_unaligned(value);
                     }
                     (4, value == 0)
                 }
                 ExprProperty | ExprStruct | ExprClass | ExprObject => {
-                    let original = if self.archive.is_loading() { -1 } else {
+                    let original = if self.archive.is_loading() {
+                        -1
+                    } else {
                         self.script_byte(offset, 4)?.cast::<i32>().read_unaligned()
                     };
-                    let mut object = if self.archive.is_loading() { ptr::null_mut() } else {
+                    let mut object = if self.archive.is_loading() {
+                        ptr::null_mut()
+                    } else {
                         self.object_index(original)?
                     };
                     self.archive.serialize_object_slot(&mut object)?;
                     let index = if object.is_null() { -1 } else { (*object).index };
                     let slot = self.script_byte(offset, 4)?;
-                    if self.archive.mode() != ArchiveMode::Reference || !reference_operand_unchanged(&original.to_ne_bytes(), &index.to_ne_bytes(), std::slice::from_raw_parts(slot, 4)) {
+                    if self.archive.mode() != ArchiveMode::Reference
+                        || !reference_operand_unchanged(
+                            &original.to_ne_bytes(),
+                            &index.to_ne_bytes(),
+                            std::slice::from_raw_parts(slot, 4),
+                        )
+                    {
                         slot.cast::<i32>().write_unaligned(index);
                     }
                     (4, false)
@@ -174,39 +235,64 @@ impl crate::expression_archive::ExpressionOps for DirectExpressionContext<'_, '_
         }
     }
 
-    fn version(&self) -> i32 { self.archive.flags().version as i32 }
+    fn version(&self) -> i32 {
+        self.archive.flags().version as i32
+    }
     fn tell(&self) -> RuntimeResult<i32> {
-        if self.archive.mode() == ArchiveMode::MemoryCount { return Ok(-1); }
+        if self.archive.mode() == ArchiveMode::MemoryCount {
+            return Ok(-1);
+        }
         // Taggers walk in-memory expressions without a backing byte stream.
-        if matches!(self.archive.mode(), ArchiveMode::Reference | ArchiveMode::TagExports | ArchiveMode::TagImports) { return Ok(0); }
-        i32::try_from(self.archive.tell()?).map_err(|_| RuntimeError::new("Expression archive position exceeds INT"))
+        if matches!(
+            self.archive.mode(),
+            ArchiveMode::Reference | ArchiveMode::TagExports | ArchiveMode::TagImports
+        ) {
+            return Ok(0);
+        }
+        i32::try_from(self.archive.tell()?)
+            .map_err(|_| RuntimeError::new("Expression archive position exceeds INT"))
     }
     fn seek(&self, position: i32) -> RuntimeResult<()> {
-        if self.archive.mode() == ArchiveMode::MemoryCount { return Ok(()); }
-        if matches!(self.archive.mode(), ArchiveMode::Reference | ArchiveMode::TagExports | ArchiveMode::TagImports) { return Ok(()); }
-        let position = usize::try_from(position).map_err(|_| RuntimeError::new("Negative expression archive position"))?;
+        if self.archive.mode() == ArchiveMode::MemoryCount {
+            return Ok(());
+        }
+        if matches!(
+            self.archive.mode(),
+            ArchiveMode::Reference | ArchiveMode::TagExports | ArchiveMode::TagImports
+        ) {
+            return Ok(());
+        }
+        let position = usize::try_from(position)
+            .map_err(|_| RuntimeError::new("Negative expression archive position"))?;
         self.archive.seek(position)
     }
     fn teleporter(&self) -> RuntimeResult<bool> {
         // Match the two canonical full names without allocating a formatted path.
         let named = |object: *mut UObject, text: &str| -> RuntimeResult<bool> {
-            Ok(!object.is_null() && unsafe { i32::from_ne_bytes((*object).name) }
-                == self.access.intern_str(text, crate::name_owner::FindName::Find)?)
+            Ok(!object.is_null()
+                && unsafe { i32::from_ne_bytes((*object).name) }
+                    == self.access.intern_str(text, crate::name_owner::FindName::Find)?)
         };
         unsafe {
             let object = self.structure.cast::<UObject>();
             let class = (*object).class.cast::<UObject>();
             let outer = (*object).outer.cast::<UObject>();
             let engine = if named(class, "Function")? {
-                if !named(object, "SpecialHandling")? || !named(outer, "Teleporter")? { return Ok(false); }
+                if !named(object, "SpecialHandling")? || !named(outer, "Teleporter")? {
+                    return Ok(false);
+                }
                 (*outer).outer.cast::<UObject>()
             } else if named(class, "Class")? && named(object, "Teleporter")? {
                 outer
-            } else { return Ok(false); };
+            } else {
+                return Ok(false);
+            };
             Ok(named(engine, "Engine")? && (*engine).outer.is_null())
         }
     }
-    fn scope<F: FnMut() -> RuntimeResult<u8>>(&self, mut body: F) -> RuntimeResult<u8> { body() }
+    fn scope<F: FnMut() -> RuntimeResult<u8>>(&self, mut body: F) -> RuntimeResult<u8> {
+        body()
+    }
     fn debug_lookahead<F: FnOnce() -> RuntimeResult<i32>>(&self, body: F) -> RuntimeResult<i32> {
         let previous = self.debug_lookahead.replace(true);
         let result = body();
@@ -214,7 +300,9 @@ impl crate::expression_archive::ExpressionOps for DirectExpressionContext<'_, '_
         result
     }
     fn check_alignment(&self, code: i32) -> RuntimeResult<()> {
-        if code & 3 == 0 { Ok(()) } else {
+        if code & 3 == 0 {
+            Ok(())
+        } else {
             Err(RuntimeError::new("Expression code is not aligned").with_context(&code.to_string()))
         }
     }
@@ -237,7 +325,9 @@ impl CoreAccess<'_> {
     ) -> RuntimeResult<()> {
         let ops = DirectMetadataOps { access: self };
         let loading = archive.is_loading();
-        if loading { self.invalidate_reflection_caches(); }
+        if loading {
+            self.invalidate_reflection_caches();
+        }
         // SAFETY: the archive is only erased for this synchronous generic policy call.
         let result = unsafe {
             (|| {
@@ -255,7 +345,9 @@ impl CoreAccess<'_> {
             })()
         };
         // Reentrant archive callbacks may have cached an incomplete layout.
-        if loading { self.invalidate_reflection_caches(); }
+        if loading {
+            self.invalidate_reflection_caches();
+        }
         result
     }
 
@@ -271,7 +363,8 @@ impl CoreAccess<'_> {
         link_properties: bool,
     ) -> RuntimeResult<()> {
         self.invalidate_reflection_caches();
-        let result = unsafe { crate::property_link::link_struct_owned(self, structure, archive, link_properties) };
+        let result =
+            unsafe { crate::property_link::link_struct_owned(self, structure, archive, link_properties) };
         // Archive callbacks may have populated caches while this layout was incomplete.
         self.invalidate_reflection_caches();
         result
@@ -306,14 +399,11 @@ impl DirectMetadataOps<'_> {
                 };
                 crate::array_storage::empty(slots, 0, 4, EMPTY_ARRAY_TAG.as_ptr().cast(), arrays)
                     .map_err(|_| RuntimeError::new("Name array allocation failed"))?;
-                crate::array_storage::add_zeroed(
-                    slots,
-                    count,
-                    4,
-                    EMPTY_ARRAY_TAG.as_ptr().cast(),
-                    arrays,
-                )
-                .map_err(|_| RuntimeError::new("Name array allocation failed").with_context(&format!("count={count}, archive offset={:?}", archive.tell())))?;
+                crate::array_storage::add_zeroed(slots, count, 4, EMPTY_ARRAY_TAG.as_ptr().cast(), arrays)
+                    .map_err(|_| {
+                        RuntimeError::new("Name array allocation failed")
+                            .with_context(&format!("count={count}, archive offset={:?}", archive.tell()))
+                    })?;
             }
             let data = ptr::addr_of!((*array).data).read_unaligned().cast::<i32>();
             for index in 0..count {
@@ -356,31 +446,21 @@ impl DirectMetadataOps<'_> {
                 .map_err(|_| RuntimeError::new("Class dependency allocation failed"))?;
             }
             for index in 0..count {
-                let dependency = ptr::addr_of!((*array).data)
-                    .read_unaligned()
-                    .cast::<FDependency>()
-                    .add(index as usize);
+                let dependency =
+                    ptr::addr_of!((*array).data).read_unaligned().cast::<FDependency>().add(index as usize);
                 archive.serialize_object_slot(ptr::addr_of_mut!((*dependency).class).cast())?;
-                let dependency = ptr::addr_of!((*array).data)
-                    .read_unaligned()
-                    .cast::<FDependency>()
-                    .add(index as usize);
+                let dependency =
+                    ptr::addr_of!((*array).data).read_unaligned().cast::<FDependency>().add(index as usize);
                 let mut deep = ptr::addr_of!((*dependency).deep).read_unaligned();
                 archive.serialize_i32(&mut deep)?;
-                let dependency = ptr::addr_of!((*array).data)
-                    .read_unaligned()
-                    .cast::<FDependency>()
-                    .add(index as usize);
+                let dependency =
+                    ptr::addr_of!((*array).data).read_unaligned().cast::<FDependency>().add(index as usize);
                 ptr::addr_of_mut!((*dependency).deep).write_unaligned(deep);
-                let mut script_text_crc =
-                    ptr::addr_of!((*dependency).script_text_crc).read_unaligned();
+                let mut script_text_crc = ptr::addr_of!((*dependency).script_text_crc).read_unaligned();
                 archive.serialize_u32(&mut script_text_crc)?;
-                let dependency = ptr::addr_of!((*array).data)
-                    .read_unaligned()
-                    .cast::<FDependency>()
-                    .add(index as usize);
-                ptr::addr_of_mut!((*dependency).script_text_crc)
-                    .write_unaligned(script_text_crc);
+                let dependency =
+                    ptr::addr_of!((*array).data).read_unaligned().cast::<FDependency>().add(index as usize);
+                ptr::addr_of_mut!((*dependency).script_text_crc).write_unaligned(script_text_crc);
             }
         }
         Ok(())
@@ -515,13 +595,10 @@ impl DirectMetadataOps<'_> {
             }
             Check::MetadataNativeFunctionPresent => {
                 let native_index = i32::from(unsafe { (*object.cast::<UFunction>()).i_native });
-                let name = self.access.name_text(unsafe {
-                    i32::from_ne_bytes((*object.cast::<UObject>()).name)
-                })?;
+                let name =
+                    self.access.name_text(unsafe { i32::from_ne_bytes((*object.cast::<UObject>()).name) })?;
                 let name: String = name.into_iter().filter_map(char::from_u32).collect();
-                let owner = unsafe {
-                    ptr::addr_of!((*object.cast::<UObject>()).outer).read_unaligned()
-                };
+                let owner = unsafe { ptr::addr_of!((*object.cast::<UObject>()).outer).read_unaligned() };
                 let mut present = false;
                 for spec in crate::core_native_catalog::iter() {
                     let Some(native_name) = spec.token_name.rsplit("exec").next() else {
@@ -535,16 +612,14 @@ impl DirectMetadataOps<'_> {
                         None if native_index != 0 => continue,
                         _ => {}
                     }
-                    let Some(class_name) = spec.token_name.strip_prefix("int")
-                        .and_then(|value| value.split("exec").next())
+                    let Some(class_name) =
+                        spec.token_name.strip_prefix("int").and_then(|value| value.split("exec").next())
                     else {
                         continue;
                     };
                     let native_class = self.access.native_class(class_name)?;
                     if !owner.is_null()
-                        && unsafe {
-                            crate::object_model::is_child_of(owner.cast(), native_class.cast())
-                        }
+                        && unsafe { crate::object_model::is_child_of(owner.cast(), native_class.cast()) }
                     {
                         present = true;
                         break;
@@ -607,17 +682,12 @@ unsafe impl MetadataOps for DirectMetadataOps<'_> {
         unsafe { self.serialize_value(self.archive(archive), value, field) }
     }
     #[inline(never)]
-    unsafe fn serialize_reference(
-        &self,
-        archive: Object,
-        value: Value,
-        field: Object,
-    ) -> RuntimeResult<()> {
+    unsafe fn serialize_reference(&self, archive: Object, value: Value, field: Object) -> RuntimeResult<()> {
         use Value::*;
         match value {
-            MetadataFieldReference | MetadataTextBufferReference | MetadataClassReference => {
-                unsafe { self.archive(archive).serialize_object_slot(field.cast()) }
-            }
+            MetadataFieldReference | MetadataTextBufferReference | MetadataClassReference => unsafe {
+                self.archive(archive).serialize_object_slot(field.cast())
+            },
             _ => unsafe { self.serialize_value(self.archive(archive), value, field) },
         }
     }
@@ -642,7 +712,9 @@ unsafe impl MetadataOps for DirectMetadataOps<'_> {
     }
 
     unsafe fn reset_script(&self, object: Object, size: i32) -> RuntimeResult<()> {
-        if size < 0 { return Err(RuntimeError::new("Negative script size")); }
+        if size < 0 {
+            return Err(RuntimeError::new("Negative script size"));
+        }
         unsafe {
             let script = ptr::addr_of_mut!((*object.cast::<UStruct>()).script);
             let slots = crate::array_storage::Hp2ArraySlots {
@@ -658,8 +730,13 @@ unsafe impl MetadataOps for DirectMetadataOps<'_> {
             if size != 0 {
                 // Native TArray slack is not bytecode. Initialize only the five
                 // probe bytes and retain the source's logical Script.Num.
-                let padding = crate::array_storage::add_zeroed(slots, DEBUG_LOOKAHEAD_BYTES, 1,
-                    EMPTY_ARRAY_TAG.as_ptr().cast(), arrays);
+                let padding = crate::array_storage::add_zeroed(
+                    slots,
+                    DEBUG_LOOKAHEAD_BYTES,
+                    1,
+                    EMPTY_ARRAY_TAG.as_ptr().cast(),
+                    arrays,
+                );
                 slots.num.write(size);
                 padding.map_err(|_| RuntimeError::new("Script lookahead allocation failed"))?;
             }
@@ -678,13 +755,17 @@ unsafe impl MetadataOps for DirectMetadataOps<'_> {
     }
 
     unsafe fn set_flags(&self, object: Object, flags: u32) -> RuntimeResult<()> {
-        unsafe { (*object.cast::<UObject>()).object_flags |= flags; }
+        unsafe {
+            (*object.cast::<UObject>()).object_flags |= flags;
+        }
         Ok(())
     }
 
     unsafe fn system_config(&self, object: Object) -> RuntimeResult<()> {
         let name = self.access.intern_str("System", crate::name_owner::FindName::Add)?;
-        unsafe { (*object.cast::<UClass>()).class_config_name = name.to_ne_bytes(); }
+        unsafe {
+            (*object.cast::<UClass>()).class_config_name = name.to_ne_bytes();
+        }
         Ok(())
     }
     unsafe fn initialize_default(&self, object: Object) -> RuntimeResult<()> {
@@ -700,15 +781,7 @@ unsafe impl MetadataOps for DirectMetadataOps<'_> {
             unsafe { ((*parent).defaults.data.cast::<u8>().cast_const(), (*parent).properties_size) }
         };
         let data = unsafe { ptr::addr_of!((*class).defaults.data).read_unaligned().cast() };
-        unsafe {
-            self.access.tagged_properties(
-                object.cast(),
-                self.archive(archive),
-                data,
-                defaults,
-                count,
-            )
-        }
+        unsafe { self.access.tagged_properties(object.cast(), self.archive(archive), data, defaults, count) }
     }
 
     unsafe fn load_config(&self, object: Object) -> RuntimeResult<()> {
@@ -727,8 +800,8 @@ unsafe impl MetadataOps for DirectMetadataOps<'_> {
 
     unsafe fn count_defaults(&self, object: Object, archive: Object) -> RuntimeResult<()> {
         let defaults = unsafe { ptr::read_unaligned(ptr::addr_of!((*object.cast::<UClass>()).defaults)) };
-        let count = usize::try_from(defaults.num)
-            .map_err(|_| RuntimeError::new("Invalid class defaults count"))?;
+        let count =
+            usize::try_from(defaults.num).map_err(|_| RuntimeError::new("Invalid class defaults count"))?;
         let capacity = usize::try_from(defaults.max)
             .map_err(|_| RuntimeError::new("Invalid class defaults capacity"))?;
         self.archive(archive).count_bytes(count, capacity)
@@ -737,20 +810,18 @@ unsafe impl MetadataOps for DirectMetadataOps<'_> {
     unsafe fn binary_defaults(&self, object: Object, archive: Object) -> RuntimeResult<()> {
         let class = object.cast::<UClass>();
         let data = unsafe { ptr::addr_of!((*class).defaults.data).read_unaligned().cast() };
-        unsafe {
-            self.access.binary_properties(
-                class.cast(),
-                self.archive(archive),
-                data,
-            )
-        }
+        unsafe { self.access.binary_properties(class.cast(), self.archive(archive), data) }
     }
 
     unsafe fn pointer(&self, object: Object, selector: Pointer) -> RuntimeResult<Object> {
         use Pointer::*;
         Ok(unsafe {
             match selector {
-                MetadataInheritanceSuper if self.access.record_kind(object.cast())? == NativeRecordKind::Function => ptr::null_mut(),
+                MetadataInheritanceSuper
+                    if self.access.record_kind(object.cast())? == NativeRecordKind::Function =>
+                {
+                    ptr::null_mut()
+                }
                 MetadataInheritanceSuper => (*object.cast::<UField>()).super_field,
                 MetadataSuperState => (*object.cast::<UField>()).super_field,
                 MetadataSuperClass => (*object.cast::<UClass>()).super_field,
@@ -764,18 +835,21 @@ unsafe impl MetadataOps for DirectMetadataOps<'_> {
     }
 
     unsafe fn function_parameter(&self, property: Object) -> RuntimeResult<Option<FunctionParameterInfo>> {
-        if property.is_null() { return Ok(None); }
+        if property.is_null() {
+            return Ok(None);
+        }
         let property = property.cast::<UProperty>();
-        Ok(Some(unsafe { FunctionParameterInfo {
-            flags: (*property).property_flags,
-            offset: (*property).offset,
-            array_dim: (*property).array_dim,
-            element_size: (*property).element_size,
-            next: (*property.cast::<UField>()).next,
-        } }))
+        Ok(Some(unsafe {
+            FunctionParameterInfo {
+                flags: (*property).property_flags,
+                offset: (*property).offset,
+                array_dim: (*property).array_dim,
+                element_size: (*property).element_size,
+                next: (*property.cast::<UField>()).next,
+            }
+        }))
     }
 }
-
 
 #[cfg(test)]
 #[path = "core_metadata_reference_tests.rs"]
@@ -791,49 +865,93 @@ mod tests {
 
     struct NoReferences;
     impl ArchiveMapping for NoReferences {
-        fn load_object(&self, _: i32) -> RuntimeResult<*mut UObject> { Err(RuntimeError::new("Unexpected object reference")) }
-        fn save_object(&self, _: *mut UObject) -> RuntimeResult<i32> { Err(RuntimeError::new("Unexpected object reference")) }
-        fn load_name(&self, _: i32) -> RuntimeResult<i32> { Err(RuntimeError::new("Unexpected name reference")) }
-        fn save_name(&self, _: i32) -> RuntimeResult<i32> { Err(RuntimeError::new("Unexpected name reference")) }
-        fn visit_object(&self, _: *mut *mut UObject) -> RuntimeResult<()> { Err(RuntimeError::new("Unexpected reference traversal")) }
-        fn visit_name(&self, _: i32) -> RuntimeResult<()> { Err(RuntimeError::new("Unexpected name traversal")) }
+        fn load_object(&self, _: i32) -> RuntimeResult<*mut UObject> {
+            Err(RuntimeError::new("Unexpected object reference"))
+        }
+        fn save_object(&self, _: *mut UObject) -> RuntimeResult<i32> {
+            Err(RuntimeError::new("Unexpected object reference"))
+        }
+        fn load_name(&self, _: i32) -> RuntimeResult<i32> {
+            Err(RuntimeError::new("Unexpected name reference"))
+        }
+        fn save_name(&self, _: i32) -> RuntimeResult<i32> {
+            Err(RuntimeError::new("Unexpected name reference"))
+        }
+        fn visit_object(&self, _: *mut *mut UObject) -> RuntimeResult<()> {
+            Err(RuntimeError::new("Unexpected reference traversal"))
+        }
+        fn visit_name(&self, _: i32) -> RuntimeResult<()> {
+            Err(RuntimeError::new("Unexpected name traversal"))
+        }
     }
-    fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
+    fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> {
+        Ok(())
+    }
 
     #[test]
     fn native_call_at_script_end_peeks_and_rewinds_without_widening_operand_bounds() {
-        let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
-            .join(format!("script-lookahead-{}", std::process::id()));
+        let root =
+            std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
+                .join(format!("script-lookahead-{}", std::process::id()));
         std::fs::create_dir_all(root.join("System")).unwrap();
         std::fs::write(root.join("System/Default.ini"), "").unwrap();
         std::fs::write(root.join("System/DefUser.ini"), "").unwrap();
         let owner = CoreOwner::new(CoreOptions {
             content_profile: None,
-            data_root: root.clone(), system_ini: root.join("System/Default.ini"),
-            user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None,
-        }).unwrap();
+            data_root: root.clone(),
+            system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"),
+            command_line: Vec::new(),
+            output,
+            log_file: None,
+        })
+        .unwrap();
         let access = owner.access();
         unsafe {
-            let structure = access.construct_object(access.native_class("Core.Struct").unwrap(),
-                access.transient_package(), 0, 0, ptr::null_mut()).unwrap().cast::<UStruct>();
+            let structure = access
+                .construct_object(
+                    access.native_class("Core.Struct").unwrap(),
+                    access.transient_package(),
+                    0,
+                    0,
+                    ptr::null_mut(),
+                )
+                .unwrap()
+                .cast::<UStruct>();
             for tail in [&[0xa5][..], &[DEBUG_INFO, 99, 0, 0, 0][..]] {
                 DirectMetadataOps { access }.reset_script(structure.cast(), 2).unwrap();
                 let script = ptr::addr_of!((*structure).script).read_unaligned();
                 assert!(script.max >= 7);
                 let mut wire = vec![FIRST_NATIVE, END_FUNCTION_PARMS];
                 wire.extend_from_slice(tail);
-                let archive = ObjectArchive::loading(ExportArchive::from_slice(&wire),
-                    ArchiveFlags::new(79, 0, false), &NoReferences);
-                let context = DirectExpressionContext { access, structure, archive: &archive,
-                    debug_lookahead: std::cell::Cell::new(false) };
+                let archive = ObjectArchive::loading(
+                    ExportArchive::from_slice(&wire),
+                    ArchiveFlags::new(79, 0, false),
+                    &NoReferences,
+                );
+                let context = DirectExpressionContext {
+                    access,
+                    structure,
+                    archive: &archive,
+                    debug_lookahead: std::cell::Cell::new(false),
+                };
                 let mut code = 0;
-                assert_eq!(crate::expression_archive::serialize_with(&mut code, &context).unwrap(), FIRST_NATIVE);
+                assert_eq!(
+                    crate::expression_archive::serialize_with(&mut code, &context).unwrap(),
+                    FIRST_NATIVE
+                );
                 assert_eq!(code, 2);
                 assert_eq!(archive.tell().unwrap(), 2);
                 assert_eq!(ptr::addr_of!((*structure).script.num).read_unaligned(), 2);
-                assert_eq!(std::slice::from_raw_parts(script.data.cast::<u8>(), 2), &[FIRST_NATIVE, END_FUNCTION_PARMS]);
+                assert_eq!(
+                    std::slice::from_raw_parts(script.data.cast::<u8>(), 2),
+                    &[FIRST_NATIVE, END_FUNCTION_PARMS]
+                );
                 assert_eq!(std::slice::from_raw_parts(script.data.cast::<u8>().add(2), tail.len()), tail);
-                assert!(context.script_byte(2, 1).is_err(), "ordinary operands must still reject the logical end");
+                assert!(
+                    context.script_byte(2, 1).is_err(),
+                    "ordinary operands must still reject the logical end"
+                );
             }
         }
         owner.shutdown().unwrap();

@@ -25,9 +25,7 @@ impl Default for ObjectCollection {
 
 impl ObjectCollection {
     pub const fn new() -> Self {
-        Self {
-            objects: Vec::new(),
-        }
+        Self { objects: Vec::new() }
     }
     pub fn len(&self) -> i32 {
         self.objects.len() as i32
@@ -53,16 +51,12 @@ impl ObjectCollection {
             self.release();
         }
     }
-    pub(crate) fn replace_if(
-        &mut self,
-        index: i32,
-        previous: *mut c_void,
-        replacement: *mut c_void,
-    ) {
+    pub(crate) fn replace_if(&mut self, index: i32, previous: *mut c_void, replacement: *mut c_void) {
         if let Some(slot) = self.objects.get_mut(index as usize)
-            && *slot == previous {
-                *slot = replacement;
-            }
+            && *slot == previous
+        {
+            *slot = replacement;
+        }
     }
     pub(crate) fn take_if(&mut self, index: i32, expected: *mut c_void) -> bool {
         if self.objects.get(index as usize).copied() != Some(expected) {
@@ -194,10 +188,7 @@ impl Default for PendingLocalized {
 
 impl PendingLocalized {
     pub const fn new() -> Self {
-        Self {
-            slots: Vec::new(),
-            num: 0,
-        }
+        Self { slots: Vec::new(), num: 0 }
     }
     pub fn len(&self) -> i32 {
         self.num

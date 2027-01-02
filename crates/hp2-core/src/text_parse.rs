@@ -50,13 +50,7 @@ pub unsafe fn parse_string(
             unsafe { *end = 0 };
         }
     } else {
-        for delimiter in [
-            b' ' as Tchar,
-            b'\r' as Tchar,
-            b'\n' as Tchar,
-            b'\t' as Tchar,
-            b',' as Tchar,
-        ] {
+        for delimiter in [b' ' as Tchar, b'\r' as Tchar, b'\n' as Tchar, b'\t' as Tchar, b',' as Tchar] {
             let needle = [delimiter, 0];
             // SAFETY: `value` is NUL-terminated by `strncpy`; `needle` is terminated.
             let end = unsafe { ansi::strstr(value, needle.as_ptr()) };
@@ -82,14 +76,8 @@ mod tests {
         let matched = wide(matched);
         let mut value = vec![0; max_len];
         // SAFETY: inputs are terminated and `value` is a positive-sized writable buffer.
-        let parsed = unsafe {
-            parse_string(
-                stream.as_ptr(),
-                matched.as_ptr(),
-                value.as_mut_ptr(),
-                max_len as i32,
-            )
-        };
+        let parsed =
+            unsafe { parse_string(stream.as_ptr(), matched.as_ptr(), value.as_mut_ptr(), max_len as i32) };
         (parsed, value)
     }
 
@@ -125,8 +113,7 @@ mod tests {
         let matched = wide("key=");
         let mut value = wide("keep");
         // SAFETY: inputs are terminated and the output buffer has five elements.
-        let parsed =
-            unsafe { parse_string(stream.as_ptr(), matched.as_ptr(), value.as_mut_ptr(), 5) };
+        let parsed = unsafe { parse_string(stream.as_ptr(), matched.as_ptr(), value.as_mut_ptr(), 5) };
         assert!(!parsed);
         assert_eq!(contents(&value), wide("keep")[..4]);
     }

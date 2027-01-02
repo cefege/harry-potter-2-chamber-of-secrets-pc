@@ -87,12 +87,7 @@ struct OutParm {
 /// its argument expressions with the compiled end-parms token. Metadata, code
 /// and globals may change at callbacks and are read at their native sequence
 /// points. No callback may unwind over Rust.
-unsafe fn frame(
-    context: Object,
-    skip: i32,
-    locals: *mut u8,
-    s: &Hp2VmCallServices,
-) -> Result<(), i32> {
+unsafe fn frame(context: Object, skip: i32, locals: *mut u8, s: &Hp2VmCallServices) -> Result<(), i32> {
     unsafe {
         let mut storage = MaybeUninit::<FFrame>::uninit();
         let node = (s.frame_node)(context);
@@ -110,8 +105,7 @@ unsafe fn frame(
         (s.publish_frame)(context, storage.as_mut_ptr());
         let code = (s.code)(context);
         let prop_addr = (s.prop_addr)(context);
-        let mut outs: [MaybeUninit<OutParm>; MAX_OUT_PARMS] =
-            [MaybeUninit::uninit(); MAX_OUT_PARMS];
+        let mut outs: [MaybeUninit<OutParm>; MAX_OUT_PARMS] = [MaybeUninit::uninit(); MAX_OUT_PARMS];
         let mut count = 0;
         let mut property = (s.first_property)(context);
         while vm_bytecode::peek::<u8>(code) != s.end_parms {
@@ -121,10 +115,7 @@ unsafe fn frame(
                 .offset((s.property_offset)(property) as isize);
             status((s.step)(context, destination))?;
             if (s.property_flags)(property) & s.out_parm != 0 && !prop_addr.read().is_null() {
-                outs.get_unchecked_mut(count).write(OutParm {
-                    property,
-                    address: prop_addr.read(),
-                });
+                outs.get_unchecked_mut(count).write(OutParm { property, address: prop_addr.read() });
                 count += 1;
             }
             property = (s.next_property)(property);

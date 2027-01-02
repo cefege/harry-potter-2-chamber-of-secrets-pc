@@ -2,9 +2,8 @@
 //!
 //! The catalogue owns names and opcode identities; consumers supply handlers.
 
-use hp2_abi::engine::generated;
 use crate::vm_registry::NATIVE_COUNT;
-
+use hp2_abi::engine::generated;
 
 /// Name and numeric dispatch identity of a Core native.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -18,7 +17,9 @@ pub struct NativeSpec {
 }
 
 /// Iterates checked and name-only Core natives in registration order.
-pub fn iter() -> impl Iterator<Item = &'static NativeSpec> { CORE_NATIVES.iter() }
+pub fn iter() -> impl Iterator<Item = &'static NativeSpec> {
+    CORE_NATIVES.iter()
+}
 
 /// Finds a Core native by exact token spelling.
 #[must_use]
@@ -47,7 +48,9 @@ pub fn by_opcode(opcode: i32) -> Option<&'static NativeSpec> {
 }
 
 macro_rules! native_opcode {
-    ($name:ident) => { generated::$name };
+    ($name:ident) => {
+        generated::$name
+    };
 }
 
 macro_rules! define_catalog {
