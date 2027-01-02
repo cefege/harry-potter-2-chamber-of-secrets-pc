@@ -21,11 +21,19 @@ struct LvalueState {
 /// tagged word ([`EngineLvalueStorage::note`]) naming the property it would have evaluated.
 pub struct EngineLvalueStorage(UnsafeCell<LvalueState>);
 
-/// Bit 63 marks a compiled body's note. No user-space `UProperty*` has it set.
+/// Bit 63 marks a compiled body's note.
+///
+/// Bit 63 alone does not tell a note from a pointer: with top-byte-ignore, Android's
+/// heap pointer tagging puts a tag such as `0xb4` in bits 56..64 of every heap
+/// `UProperty*`. Bits 48..56 are zero in every user-space pointer on the supported
+/// 48-bit address spaces, tagged or not, so a note also carries its non-zero name length
+/// there and [`is_note`] requires both.
 const NOTE_TAG: usize = 1 << (usize::BITS - 1);
-/// A note packs the name length into bits 48..63 and the literal's address into bits 0..48.
+/// A note packs the name length (1..=255) into bits 48..56 and the literal's address into
+/// bits 0..48.
 const NOTE_ADDRESS_BITS: u32 = 48;
-const NOTE_LENGTH_LIMIT: usize = 1 << (usize::BITS - 1 - NOTE_ADDRESS_BITS);
+const NOTE_LENGTH_LIMIT: usize = 1 << 8;
+const NOTE_LENGTH_MASK: usize = (NOTE_LENGTH_LIMIT - 1) << NOTE_ADDRESS_BITS;
 
 /// What the property slot currently designates.
 #[derive(Clone, Copy)]
@@ -42,7 +50,8 @@ pub enum RecordedProperty {
 #[inline]
 #[must_use]
 pub fn is_note(property: Object) -> bool {
-    property as usize & NOTE_TAG != 0
+    let word = property as usize;
+    word & NOTE_TAG != 0 && word & NOTE_LENGTH_MASK != 0
 }
 
 #[cold]
@@ -837,5 +846,33 @@ pub unsafe fn scratch(
             &storage,
             &mut |frame, object, output| status((services.step)(frame, object, output)),
         )
+    }
+}
+
+#[cfg(test)]
+mod note_tests {
+    use super::{EngineLvalueStorage, RecordedProperty, is_note};
+
+    #[test]
+    fn top_byte_tagged_pointers_are_not_notes() {
+        // Android heap pointers carry a top-byte tag (0xb4 with Scudo), which sets bit 63.
+        for tagged in [0xb400_0071_754c_73f0_usize, 0xff00_7fff_ffff_fff8, 0x8000_0000_0000_1000] {
+            assert!(!is_note(tagged as *mut std::ffi::c_void), "{tagged:#x}");
+        }
+        assert!(!is_note(std::ptr::null_mut()));
+    }
+
+    #[test]
+    fn notes_round_trip_their_name() {
+        let storage = EngineLvalueStorage::new();
+        storage.note("EventInstigator");
+        // SAFETY: the test owns the slot.
+        assert!(is_note(unsafe { storage.property_slot().read() }));
+        assert!(matches!(storage.recorded(), RecordedProperty::Name("EventInstigator")));
+        let long: &'static str = Box::leak("x".repeat(255).into_boxed_str());
+        storage.note(long);
+        assert!(matches!(storage.recorded(), RecordedProperty::Name(name) if name.len() == 255));
+        storage.note("");
+        assert!(matches!(storage.recorded(), RecordedProperty::Unknown));
     }
 }
