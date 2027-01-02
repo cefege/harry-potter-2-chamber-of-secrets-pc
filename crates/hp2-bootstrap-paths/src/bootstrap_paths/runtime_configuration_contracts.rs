@@ -52,9 +52,7 @@ fn put(path: &Path, contents: &[u8], seconds: u64) {
         .write(true)
         .open(path)
         .unwrap()
-        .set_times(
-            FileTimes::new().set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)),
-        )
+        .set_times(FileTimes::new().set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)))
         .unwrap();
 }
 
@@ -77,10 +75,7 @@ fn fixture_user() -> PathBuf {
 fn checked_child_root(case: &str) -> PathBuf {
     assert!(CASES.contains(&case), "unknown fixture case {case}");
     let supplied = PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").unwrap());
-    assert!(
-        supplied.is_absolute(),
-        "child artifact root must be absolute"
-    );
+    assert!(supplied.is_absolute(), "child artifact root must be absolute");
     let root = canonical(&supplied, "child artifact root must exist");
     assert_eq!(supplied, root, "parent must supply the canonical case root");
     assert_eq!(root.file_name().and_then(|s| s.to_str()), Some(case));
@@ -95,27 +90,13 @@ fn checked_child_root(case: &str) -> PathBuf {
         assert!(path.is_absolute(), "child {key} must be absolute");
         let expected = root.join(sub);
         assert_eq!(canonical(&path, key), expected, "child {key}");
-        assert!(
-            fs::symlink_metadata(&expected)
-                .unwrap()
-                .file_type()
-                .is_dir()
-        );
-        assert!(
-            fs::read_dir(&expected).unwrap().next().is_none(),
-            "child {key} must be empty"
-        );
+        assert!(fs::symlink_metadata(&expected).unwrap().file_type().is_dir());
+        assert!(fs::read_dir(&expected).unwrap().next().is_none(), "child {key} must be empty");
     }
     let cwd = root.join("cwd");
-    assert_eq!(
-        canonical(&std::env::current_dir().unwrap(), "child cwd"),
-        cwd
-    );
+    assert_eq!(canonical(&std::env::current_dir().unwrap(), "child cwd"), cwd);
     assert!(fs::symlink_metadata(&cwd).unwrap().file_type().is_dir());
-    assert!(
-        fs::read_dir(&cwd).unwrap().next().is_none(),
-        "child cwd must be empty"
-    );
+    assert!(fs::read_dir(&cwd).unwrap().next().is_none(), "child cwd must be empty");
     assert_eq!(
         fs::symlink_metadata(root.join("data")).unwrap_err().kind(),
         std::io::ErrorKind::NotFound,
@@ -128,16 +109,8 @@ fn child_case(case: &str) {
     // Validate the complete child environment before writing or consulting HOME.
     let root = checked_child_root(case);
     let data = root.join("data");
-    put(
-        &data.join("System/Default.ini"),
-        DEFAULT_SYSTEM,
-        1_000_000_000,
-    );
-    put(
-        &data.join("System/DefUser.ini"),
-        DEFAULT_USER,
-        1_000_000_000,
-    );
+    put(&data.join("System/Default.ini"), DEFAULT_SYSTEM, 1_000_000_000);
+    put(&data.join("System/DefUser.ini"), DEFAULT_USER, 1_000_000_000);
     let user = fixture_user();
     assert!(user.starts_with(&root), "fixture HOME escaped: {user:?}");
     let system = user.join("HP.ini");
@@ -155,21 +128,11 @@ fn child_case(case: &str) {
             put(&system, ACTIVE_SYSTEM, 2_000_000_000);
             put(&user_ini, ACTIVE_USER, 2_000_000_000);
             let mut published = None;
-            let installed = run(
-                3,
-                &bytes(&data),
-                &bytes(&profile),
-                &[],
-                |base, user| {
-                    published = Some((base.to_vec(), user.to_vec()));
-                    1
-                },
-            );
-            assert!(
-                installed.success,
-                "profile installation: {:?}",
-                installed.text
-            );
+            let installed = run(3, &bytes(&data), &bytes(&profile), &[], |base, user| {
+                published = Some((base.to_vec(), user.to_vec()));
+                1
+            });
+            assert!(installed.success, "profile installation: {:?}", installed.text);
             let (base, selected) = published.expect("installer must run");
             let mut expected_base = bytes(&data.join("System"));
             expected_base.extend_from_slice(b"/\0");
@@ -233,10 +196,7 @@ fn child_case(case: &str) {
             let command = format!("-USERINI={}", missing.display());
             let error = runtime_configuration_paths(&data, command.as_bytes()).unwrap_err();
             assert!(
-                error.starts_with(&format!(
-                    "failed to initialize configuration '{}': ",
-                    missing.display()
-                )),
+                error.starts_with(&format!("failed to initialize configuration '{}': ", missing.display())),
                 "unexpected partial-copy error: {error}"
             );
             assert_eq!(fs::read(&system).unwrap(), DEFAULT_SYSTEM);
@@ -253,11 +213,9 @@ fn child_case(case: &str) {
             let first = cwd.join("first.ini");
             put(&first, ACTIVE_SYSTEM, 2_000_000_000);
             put(&user_ini, ACTIVE_USER, 2_000_000_000);
-            let paths = runtime_configuration_paths(
-                &data,
-                b"anything-INI=first.ini,ignored\0 -INI=later.ini",
-            )
-            .unwrap();
+            let paths =
+                runtime_configuration_paths(&data, b"anything-INI=first.ini,ignored\0 -INI=later.ini")
+                    .unwrap();
             assert_eq!(paths.system_ini, first);
             assert_eq!(paths.user_ini, user_ini);
             assert_eq!(fs::read(&paths.system_ini).unwrap(), ACTIVE_SYSTEM);
@@ -265,11 +223,7 @@ fn child_case(case: &str) {
         }
         _ => unreachable!("case was checked before creating files"),
     }
-    fs::write(
-        root.join("result.txt"),
-        format!("case={case}\nstatus=passed\n"),
-    )
-    .unwrap();
+    fs::write(root.join("result.txt"), format!("case={case}\nstatus=passed\n")).unwrap();
 }
 
 #[test]
@@ -280,8 +234,7 @@ fn isolated_active_ini_cases() {
         return;
     }
     let artifacts = PathBuf::from(
-        std::env::var_os("HP2_ARTIFACT_DIR")
-            .expect("isolated bootstrap test needs HP2_ARTIFACT_DIR"),
+        std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated bootstrap test needs HP2_ARTIFACT_DIR"),
     );
     assert!(artifacts.is_absolute(), "HP2_ARTIFACT_DIR must be absolute");
     let artifacts = canonical(&artifacts, "HP2_ARTIFACT_DIR must exist");
@@ -328,12 +281,8 @@ fn isolated_active_ini_cases() {
         if let Some(system_root) = std::env::var_os("SystemRoot") {
             command.env("SystemRoot", system_root);
         }
-        let output = command
-            .env("LC_ALL", "C")
-            .env("TZ", "UTC")
-            .current_dir(case_root.join("cwd"))
-            .output()
-            .unwrap();
+        let output =
+            command.env("LC_ALL", "C").env("TZ", "UTC").current_dir(case_root.join("cwd")).output().unwrap();
         fs::write(case_root.join("child.stdout"), &output.stdout).unwrap();
         fs::write(case_root.join("child.stderr"), &output.stderr).unwrap();
         assert!(output.status.success(), "case {case}: {output:?}");

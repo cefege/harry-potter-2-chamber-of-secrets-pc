@@ -109,15 +109,7 @@ fn windows_path_bytes(path: &str) -> Bytes {
         .to_vec()
 }
 fn join(a: &[u8], b: &[u8]) -> Bytes {
-    cat(&[
-        a,
-        if !a.is_empty() && a.last() != Some(&b'/') {
-            b"/"
-        } else {
-            b""
-        },
-        b,
-    ])
+    cat(&[a, if !a.is_empty() && a.last() != Some(&b'/') { b"/" } else { b"" }, b])
 }
 fn canonical(s: &[u8]) -> Option<Bytes> {
     canonical_path(s).map(|path| bytes(&path))
@@ -142,7 +134,10 @@ fn canonical_path(s: &[u8]) -> Option<PathBuf> {
                     continue;
                 }
                 Err(e)
-                    if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) =>
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                    ) =>
                 {
                     missing = true
                 }
@@ -151,11 +146,8 @@ fn canonical_path(s: &[u8]) -> Option<PathBuf> {
         }
         suffix.push(component);
     }
-    let mut resolved = if prefix.as_os_str().is_empty() {
-        PathBuf::new()
-    } else {
-        fs::canonicalize(prefix).ok()?
-    };
+    let mut resolved =
+        if prefix.as_os_str().is_empty() { PathBuf::new() } else { fs::canonicalize(prefix).ok()? };
     // The unresolved suffix retains lexical directory terminators; an
     // entirely existing path goes through canonicalize and drops them.
     let raw = p.as_os_str().as_encoded_bytes();
@@ -207,9 +199,7 @@ fn ensure(s: &[u8], mode: u32) -> bool {
     let p = path(s);
     if fs::create_dir(p).is_ok() {
         return fs::metadata(p)
-            .and_then(|m| {
-                fs::set_permissions(p, fs::Permissions::from_mode(m.permissions().mode() & mode))
-            })
+            .and_then(|m| fs::set_permissions(p, fs::Permissions::from_mode(m.permissions().mode() & mode)))
             .is_ok();
     }
     p.is_dir()
@@ -257,11 +247,7 @@ fn home() -> Option<Bytes> {
     }
 }
 fn app_suffix() -> &'static [u8] {
-    if cfg!(target_os = "macos") {
-        b"Library/Application Support/Harry Potter 2"
-    } else {
-        b"harry-potter-2"
-    }
+    if cfg!(target_os = "macos") { b"Library/Application Support/Harry Potter 2" } else { b"harry-potter-2" }
 }
 fn conventional(home: &[u8], leaf: &[u8]) -> Bytes {
     join(&join(home, app_suffix()), leaf)
@@ -291,10 +277,7 @@ impl DataHomes {
         }
         #[cfg(not(windows))]
         {
-            Self {
-                install: join(home, app_suffix()),
-                legacy: None,
-            }
+            Self { install: join(home, app_suffix()), legacy: None }
         }
     }
 
@@ -305,14 +288,8 @@ impl DataHomes {
     fn windows(roaming: &[u8], local: Option<&[u8]>) -> Self {
         let legacy = join(roaming, b"harry-potter-2");
         match local {
-            Some(local) => Self {
-                install: join(local, WINDOWS_DATA_FOLDER),
-                legacy: Some(legacy),
-            },
-            None => Self {
-                install: legacy,
-                legacy: None,
-            },
+            Some(local) => Self { install: join(local, WINDOWS_DATA_FOLDER), legacy: Some(legacy) },
+            None => Self { install: legacy, legacy: None },
         }
     }
 
@@ -321,9 +298,7 @@ impl DataHomes {
     }
 
     fn dirs(&self, leaf: &[u8]) -> impl Iterator<Item = Bytes> {
-        std::iter::once(&self.install)
-            .chain(&self.legacy)
-            .map(move |home| join(home, leaf))
+        std::iter::once(&self.install).chain(&self.legacy).map(move |home| join(home, leaf))
     }
 }
 
@@ -361,16 +336,10 @@ fn descendant(p: &[u8], parent: &[u8]) -> bool {
             && (parent.len() == 1 || matches!(p[parent.len()], b'/' | b'\\')))
 }
 pub fn argument(argument: &[u8]) -> Option<usize> {
-    argument
-        .get(..9)
-        .filter(|p| p.eq_ignore_ascii_case(b"-datadir="))
-        .map(|_| 9)
+    argument.get(..9).filter(|p| p.eq_ignore_ascii_case(b"-datadir=")).map(|_| 9)
 }
 fn report(reason: usize, detail: &[u8]) {
-    let safe: Bytes = detail
-        .iter()
-        .map(|&b| if b < 32 || b == 127 { b' ' } else { b })
-        .collect();
+    let safe: Bytes = detail.iter().map(|&b| if b < 32 || b == 127 { b' ' } else { b }).collect();
     let _ = std::io::stderr().write_all(&cat(&[
         b"HP2_DATA_IDENTITY_REJECT ",
         REASONS[reason],
@@ -394,18 +363,10 @@ enum Json {
 }
 impl Json {
     fn member(&self, key: &[u8]) -> Option<&Json> {
-        if let Self::Object(m) = self {
-            m.iter().find(|(k, _)| k == key).map(|(_, v)| v)
-        } else {
-            None
-        }
+        if let Self::Object(m) = self { m.iter().find(|(k, _)| k == key).map(|(_, v)| v) } else { None }
     }
     fn string(&self) -> Option<&[u8]> {
-        if let Self::String(s) = self {
-            Some(s)
-        } else {
-            None
-        }
+        if let Self::String(s) = self { Some(s) } else { None }
     }
     fn integer(&self) -> Option<i64> {
         if let Self::Number(n) = self { *n } else { None }
@@ -473,10 +434,7 @@ impl Parser {
                             if cp < 0x80 {
                                 out.push(cp as u8);
                             } else if cp < 0x800 {
-                                out.extend_from_slice(&[
-                                    (0xc0 | cp >> 6) as u8,
-                                    (0x80 | cp & 63) as u8,
-                                ]);
+                                out.extend_from_slice(&[(0xc0 | cp >> 6) as u8, (0x80 | cp & 63) as u8]);
                             } else if cp < 0x10000 {
                                 out.extend_from_slice(&[
                                     (0xe0 | cp >> 12) as u8,
@@ -598,11 +556,7 @@ impl Parser {
         while self.peek().is_ascii_digit() {
             let digit = i64::from(self.peek() - b'0');
             integer = integer.saturating_mul(10);
-            integer = if negative {
-                integer.saturating_sub(digit)
-            } else {
-                integer.saturating_add(digit)
-            };
+            integer = if negative { integer.saturating_sub(digit) } else { integer.saturating_add(digit) };
             self.pos += 1;
         }
         let integral = !matches!(self.peek(), b'.' | b'e' | b'E');
@@ -652,28 +606,16 @@ fn reject(reason: usize, detail: &[u8]) -> Reject {
 fn safe(p: &[u8]) -> bool {
     !p.is_empty()
         && !p.contains(&b'\\')
-        && p.split(|b| *b == b'/')
-            .all(|c| !c.is_empty() && c != b"." && c != b"..")
+        && p.split(|b| *b == b'/').all(|c| !c.is_empty() && c != b"." && c != b"..")
 }
 fn hex(s: &[u8]) -> bool {
     s.len() == 64 && s.iter().all(u8::is_ascii_hexdigit)
 }
 fn manifest(contents: &[u8]) -> Result<(i32, Index), Reject> {
-    let root = Parser::parse(contents).map_err(|e| {
-        (
-            3,
-            cat(&[b"overlay-manifest.json is not valid JSON: ", e.as_bytes()]),
-        )
-    })?;
-    if !root
-        .member(b"schema_version")
-        .and_then(Json::integer)
-        .is_some_and(|n| (2..=3).contains(&n))
-    {
-        return Err(reject(
-            3,
-            b"overlay-manifest.json has a missing or unsupported schema_version",
-        ));
+    let root = Parser::parse(contents)
+        .map_err(|e| (3, cat(&[b"overlay-manifest.json is not valid JSON: ", e.as_bytes()])))?;
+    if !root.member(b"schema_version").and_then(Json::integer).is_some_and(|n| (2..=3).contains(&n)) {
+        return Err(reject(3, b"overlay-manifest.json has a missing or unsupported schema_version"));
     }
     let profile = root
         .member(b"profile")
@@ -688,10 +630,7 @@ fn manifest(contents: &[u8]) -> Result<(i32, Index), Reject> {
     let entries = match root.member(b"entries") {
         Some(Json::Array(a)) if !a.is_empty() => a,
         _ => {
-            return Err(reject(
-                3,
-                b"overlay-manifest.json has no non-empty entries array",
-            ));
+            return Err(reject(3, b"overlay-manifest.json has no non-empty entries array"));
         }
     };
     let mut index = Index::new();
@@ -708,32 +647,14 @@ fn manifest(contents: &[u8]) -> Result<(i32, Index), Reject> {
             .member(b"size")
             .and_then(Json::integer)
             .filter(|n| *n >= 0)
-            .ok_or_else(|| {
-                (
-                    3,
-                    cat(&[b"overlay manifest entry ", p, b" has no integer size"]),
-                )
-            })? as u64;
+            .ok_or_else(|| (3, cat(&[b"overlay manifest entry ", p, b" has no integer size"])))?
+            as u64;
         let digest = entry
             .member(b"sha256")
             .and_then(Json::string)
             .filter(|s| hex(s))
-            .ok_or_else(|| {
-                (
-                    3,
-                    cat(&[b"overlay manifest entry ", p, b" has a malformed sha256"]),
-                )
-            })?;
-        if index
-            .insert(
-                p.to_vec(),
-                Identity {
-                    size,
-                    digest: digest.to_ascii_lowercase(),
-                },
-            )
-            .is_some()
-        {
+            .ok_or_else(|| (3, cat(&[b"overlay manifest entry ", p, b" has a malformed sha256"])))?;
+        if index.insert(p.to_vec(), Identity { size, digest: digest.to_ascii_lowercase() }).is_some() {
             return Err((3, cat(&[b"duplicate overlay manifest entry for path: ", p])));
         }
     }
@@ -744,16 +665,10 @@ fn checksums(contents: &[u8]) -> Result<Index, Reject> {
         return Err(reject(2, b"overlay-checksums.txt is empty"));
     }
     if contents.last() != Some(&b'\n') {
-        return Err(reject(
-            2,
-            b"overlay-checksums.txt does not end with a newline",
-        ));
+        return Err(reject(2, b"overlay-checksums.txt does not end with a newline"));
     }
     let mut index = Index::new();
-    for (n, line) in contents[..contents.len() - 1]
-        .split(|b| *b == b'\n')
-        .enumerate()
-    {
+    for (n, line) in contents[..contents.len() - 1].split(|b| *b == b'\n').enumerate() {
         let prefix = format!("checksum line {}", n + 1);
         let fail = |s: &[u8]| (2, cat(&[prefix.as_bytes(), s]));
         if line.contains(&b'\r') {
@@ -776,19 +691,8 @@ fn checksums(contents: &[u8]) -> Result<Index, Reject> {
         if !hex(digest) {
             return Err(fail(b" has a malformed sha256"));
         }
-        let size = size.iter().fold(0u64, |n, b| {
-            n.saturating_mul(10).saturating_add((b - b'0') as u64)
-        });
-        if index
-            .insert(
-                p.to_vec(),
-                Identity {
-                    size,
-                    digest: digest.to_ascii_lowercase(),
-                },
-            )
-            .is_some()
-        {
+        let size = size.iter().fold(0u64, |n, b| n.saturating_mul(10).saturating_add((b - b'0') as u64));
+        if index.insert(p.to_vec(), Identity { size, digest: digest.to_ascii_lowercase() }).is_some() {
             return Err((2, cat(&[b"duplicate checksum line for path: ", p])));
         }
     }
@@ -798,16 +702,10 @@ fn verify(root: &[u8]) -> Result<(i32, Index), Reject> {
     let mp = join(root, MANIFEST);
     let cp = join(root, CHECKSUMS);
     if !readable(&mp) {
-        return Err(reject(
-            1,
-            b"overlay-checksums.txt present without overlay-manifest.json",
-        ));
+        return Err(reject(1, b"overlay-checksums.txt present without overlay-manifest.json"));
     }
     if !readable(&cp) {
-        return Err(reject(
-            2,
-            b"overlay-manifest.json without sibling overlay-checksums.txt",
-        ));
+        return Err(reject(2, b"overlay-manifest.json without sibling overlay-checksums.txt"));
     }
     let m = fs::read(path(&mp));
     let c = fs::read(path(&cp));
@@ -864,35 +762,20 @@ fn matched_index(manifest_contents: &[u8], checksum_contents: &[u8]) -> Result<(
                     cat(&[
                         b"index disagreement for ",
                         p,
-                        format!(": manifest size {} vs checksums size {}", a.size, b.size)
-                            .as_bytes(),
+                        format!(": manifest size {} vs checksums size {}", a.size, b.size).as_bytes(),
                     ]),
                 ));
             }
             if a.digest != b.digest {
                 return Err((
                     6,
-                    cat(&[
-                        b"index disagreement for ",
-                        p,
-                        b": manifest sha256 differs from checksums sha256",
-                    ]),
+                    cat(&[b"index disagreement for ", p, b": manifest sha256 differs from checksums sha256"]),
                 ));
             }
         }
     }
-    let mo: Vec<&[u8]> = m
-        .keys()
-        .filter(|p| !c.contains_key(*p))
-        .take(3)
-        .map(Vec::as_slice)
-        .collect();
-    let co: Vec<&[u8]> = c
-        .keys()
-        .filter(|p| !m.contains_key(*p))
-        .take(3)
-        .map(Vec::as_slice)
-        .collect();
+    let mo: Vec<&[u8]> = m.keys().filter(|p| !c.contains_key(*p)).take(3).map(Vec::as_slice).collect();
+    let co: Vec<&[u8]> = c.keys().filter(|p| !m.contains_key(*p)).take(3).map(Vec::as_slice).collect();
     if !mo.is_empty() || !co.is_empty() {
         return Err((
             4,
@@ -912,24 +795,13 @@ fn verify_identity(p: &[u8], entry: &Identity, size: u64, digest: &str) -> Resul
     if size != entry.size {
         return Err((
             5,
-            cat(&[
-                b"size mismatch for ",
-                p,
-                format!(": expected {}, found {}", entry.size, size).as_bytes(),
-            ]),
+            cat(&[b"size mismatch for ", p, format!(": expected {}, found {}", entry.size, size).as_bytes()]),
         ));
     }
     if digest.as_bytes() != entry.digest {
         return Err((
             6,
-            cat(&[
-                b"sha256 mismatch for ",
-                p,
-                b": expected ",
-                &entry.digest,
-                b", found ",
-                digest.as_bytes(),
-            ]),
+            cat(&[b"sha256 mismatch for ", p, b": expected ", &entry.digest, b", found ", digest.as_bytes()]),
         ));
     }
     Ok(())
@@ -957,22 +829,17 @@ impl RetailByteVerifier {
             return Err("retail overlay does not index System/Default.ini".into());
         }
         for path in index.keys() {
-            let valid = std::str::from_utf8(path)
-                .is_ok_and(|path| !path.chars().any(char::is_control));
+            let valid = std::str::from_utf8(path).is_ok_and(|path| !path.chars().any(char::is_control));
             if !valid {
                 return Err("retail overlay entry path is not safe UTF-8".into());
             }
         }
-        Ok(Self {
-            remaining: index.into_iter().peekable(),
-        })
+        Ok(Self { remaining: index.into_iter().peekable() })
     }
 
     /// Returns the next indexed path, or `None` when every file is verified.
     pub fn next_path(&mut self) -> Option<&str> {
-        self.remaining
-            .peek()
-            .and_then(|(path, _)| std::str::from_utf8(path).ok())
+        self.remaining.peek().and_then(|(path, _)| std::str::from_utf8(path).ok())
     }
 
     /// Verifies the bytes for the current path before advancing the cursor.
@@ -994,11 +861,7 @@ impl RetailByteVerifier {
 }
 
 fn identity_error((reason, detail): Reject) -> String {
-    format!(
-        "{}: {}",
-        String::from_utf8_lossy(REASONS[reason]),
-        String::from_utf8_lossy(&detail),
-    )
+    format!("{}: {}", String::from_utf8_lossy(REASONS[reason]), String::from_utf8_lossy(&detail),)
 }
 
 pub fn validate(candidate: &[u8]) -> Outcome {
@@ -1026,7 +889,8 @@ pub fn validate(candidate: &[u8]) -> Outcome {
                         let path = match path {
                             Ok(path) if !path.chars().any(char::is_control) => path,
                             _ => {
-                                let (reason, detail) = reject(3, b"retail overlay entry path is not safe UTF-8");
+                                let (reason, detail) =
+                                    reject(3, b"retail overlay entry path is not safe UTF-8");
                                 report(reason, &detail);
                                 out.reason = reason;
                                 out.text[1] = detail;
@@ -1063,12 +927,7 @@ pub fn validate(candidate: &[u8]) -> Outcome {
 }
 fn validation_error(out: &Outcome) -> Bytes {
     if out.reason != 0 {
-        cat(&[
-            b"data identity rejected: ",
-            REASONS[out.reason],
-            b": ",
-            &out.text[1],
-        ])
+        cat(&[b"data identity rejected: ", REASONS[out.reason], b": ", &out.text[1]])
     } else {
         out.text[1].clone()
     }
@@ -1208,13 +1067,13 @@ pub fn run<F: FnMut(&[u8], &[u8]) -> i32>(
         }
         7 | 8 => {
             let selected = if operation == 8 {
-                discover(&[b"HarryPotter2/Unreal"])
-                    .or_else(|| external(&home()?, &[b"Data/Prototype"]))
-                    .map(|root| {
+                discover(&[b"HarryPotter2/Unreal"]).or_else(|| external(&home()?, &[b"Data/Prototype"])).map(
+                    |root| {
                         let mut result = Outcome::default();
                         result.text[0] = root;
                         result
-                    })
+                    },
+                )
             } else {
                 home().and_then(|h| default_retail(&h))
             };
@@ -1225,10 +1084,7 @@ pub fn run<F: FnMut(&[u8], &[u8]) -> i32>(
             }
         }
         0 => {
-            let explicit = args
-                .iter()
-                .skip(1)
-                .find_map(|arg| argument(arg).map(|n| &arg[n..]));
+            let explicit = args.iter().skip(1).find_map(|arg| argument(arg).map(|n| &arg[n..]));
             let Some(home) = home() else {
                 stderr(b"hp2: local application data directory is unavailable\n");
                 return out;
@@ -1321,17 +1177,20 @@ fn active_ini(command_line: &[u8], key: &[u8], default: PathBuf) -> Result<PathB
         return Err(format!("empty {} command-line value", String::from_utf8_lossy(key)));
     }
     let path = PathBuf::from(os_path(value).ok_or("invalid INI path encoding")?);
-    if path.is_absolute() { return Ok(path); }
+    if path.is_absolute() {
+        return Ok(path);
+    }
     let base = std::env::current_dir().map_err(|error| format!("appBaseDir is unavailable: {error}"))?;
     Ok(base.join(path))
 }
 fn parse_command_value<'a>(command_line: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
     let end = command_line.iter().position(|byte| *byte == 0).unwrap_or(command_line.len());
     let source = &command_line[..end];
-    let start = source.windows(key.len()).enumerate()
+    let start = source
+        .windows(key.len())
+        .enumerate()
         .find(|(index, window)| {
-            window.eq_ignore_ascii_case(key)
-                && (*index == 0 || !source[*index - 1].is_ascii_alphanumeric())
+            window.eq_ignore_ascii_case(key) && (*index == 0 || !source[*index - 1].is_ascii_alphanumeric())
         })
         .map(|(index, _)| index + key.len())?;
     let mut value = &source[start..];
@@ -1340,7 +1199,9 @@ fn parse_command_value<'a>(command_line: &'a [u8], key: &[u8]) -> Option<&'a [u8
         let end = value.iter().position(|byte| *byte == b'"').unwrap_or(value.len());
         return Some(&value[..end]);
     }
-    let end = value.iter().position(|byte| matches!(*byte, b' ' | b'\r' | b'\n' | b'\t' | b','))
+    let end = value
+        .iter()
+        .position(|byte| matches!(*byte, b' ' | b'\r' | b'\n' | b'\t' | b','))
         .unwrap_or(value.len());
     Some(&value[..end])
 }
@@ -1348,15 +1209,17 @@ fn parse_command_value<'a>(command_line: &'a [u8], key: &[u8]) -> Option<&'a [u8
 fn initialize_active_ini(default: &Path, active: &Path, force: bool) -> Result<bool, String> {
     let default_time = fs::metadata(default).and_then(|metadata| metadata.modified()).ok();
     let active_time = fs::metadata(active).and_then(|metadata| metadata.modified()).ok();
-    let copy = force || active_time.is_none()
+    let copy = force
+        || active_time.is_none()
         || default_time.zip(active_time).is_some_and(|(default, active)| default > active);
-    if !copy { return Ok(false); }
+    if !copy {
+        return Ok(false);
+    }
     let contents = fs::read(default).map_err(|error| {
         format!("required default configuration '{}' is unavailable: {error}", default.display())
     })?;
-    fs::write(active, contents).map_err(|error| {
-        format!("failed to initialize configuration '{}': {error}", active.display())
-    })?;
+    fs::write(active, contents)
+        .map_err(|error| format!("failed to initialize configuration '{}': {error}", active.display()))?;
     Ok(true)
 }
 
@@ -1446,12 +1309,7 @@ mod tests {
         let mut text = Bytes::new();
         for (path, content) in sorted {
             text.extend_from_slice(
-                format!(
-                    "{path}\t{}\t{}\n",
-                    content.len(),
-                    hp2_file_hash::hash_bytes(content)
-                )
-                .as_bytes(),
+                format!("{path}\t{}\t{}\n", content.len(), hp2_file_hash::hash_bytes(content)).as_bytes(),
             );
         }
         text
@@ -1481,10 +1339,7 @@ mod tests {
             "cannot redirect stderr"
         );
         body();
-        assert!(
-            unsafe { libc::dup2(saved, libc::STDERR_FILENO) } >= 0,
-            "cannot restore stderr"
-        );
+        assert!(unsafe { libc::dup2(saved, libc::STDERR_FILENO) } >= 0, "cannot restore stderr");
         unsafe { libc::close(saved) };
         drop(handle);
         let text = fs::read(&file).unwrap();
@@ -1521,10 +1376,7 @@ mod tests {
         );
         body();
         // SAFETY: `saved` is the process's own earlier standard-error handle (or null).
-        assert!(
-            unsafe { SetStdHandle(STD_ERROR_HANDLE, saved) } != 0,
-            "cannot restore stderr"
-        );
+        assert!(unsafe { SetStdHandle(STD_ERROR_HANDLE, saved) } != 0, "cannot restore stderr");
         drop(handle);
         let text = fs::read(&file).unwrap();
         let _ = fs::remove_file(&file);
@@ -1543,10 +1395,7 @@ mod tests {
     impl ProcessEnvironment {
         fn new() -> Self {
             Self {
-                saved: BASE_VARIABLES
-                    .iter()
-                    .map(|name| (*name, std::env::var_os(name)))
-                    .collect(),
+                saved: BASE_VARIABLES.iter().map(|name| (*name, std::env::var_os(name))).collect(),
                 saved_cwd: std::env::current_dir().unwrap(),
             }
         }
@@ -1590,11 +1439,7 @@ mod tests {
             fs::create_dir_all(destination.parent().unwrap()).unwrap();
             fs::write(destination, content).unwrap();
         }
-        fs::write(
-            root.join("overlay-manifest.json"),
-            manifest_json(&files, "retail-only", 3),
-        )
-        .unwrap();
+        fs::write(root.join("overlay-manifest.json"), manifest_json(&files, "retail-only", 3)).unwrap();
         fs::write(root.join("overlay-checksums.txt"), checksums_text(&files)).unwrap();
     }
 
@@ -1639,11 +1484,7 @@ mod tests {
             without_local.install_dir(b"Data/Retail"),
             b"C:/Users/x/AppData/Roaming/harry-potter-2/Data/Retail"
         );
-        assert_eq!(
-            without_local.dirs(b"Data/Retail").count(),
-            1,
-            "no duplicate lookup without LOCALAPPDATA"
-        );
+        assert_eq!(without_local.dirs(b"Data/Retail").count(), 1, "no duplicate lookup without LOCALAPPDATA");
     }
 
     #[test]
@@ -1653,14 +1494,8 @@ mod tests {
                 r"\\?\C:\Users\Zoë Ångström\AppData\Local\Harry Potter 2",
                 "C:/Users/Zoë Ångström/AppData/Local/Harry Potter 2",
             ),
-            (
-                r"\\?\UNC\server\share\Harry Potter 2",
-                "//server/share/Harry Potter 2",
-            ),
-            (
-                r"C:\Program Files\Harry Potter 2\",
-                "C:/Program Files/Harry Potter 2/",
-            ),
+            (r"\\?\UNC\server\share\Harry Potter 2", "//server/share/Harry Potter 2"),
+            (r"C:\Program Files\Harry Potter 2\", "C:/Program Files/Harry Potter 2/"),
             (r"\\server\share\x", "//server/share/x"),
             // A volume GUID path has no drive letter: it keeps its prefix.
             (r"\\?\Volume{0b1c2d3e}\Games", "//?/Volume{0b1c2d3e}/Games"),
@@ -1686,21 +1521,11 @@ mod tests {
         drop(environment);
         assert!(guidance.success);
         assert_eq!(bytes(&install), guidance.text[0]);
-        assert_eq!(
-            failed.text[2], guidance.text[0],
-            "startup guidance names the install directory"
-        );
+        assert_eq!(failed.text[2], guidance.text[0], "startup guidance names the install directory");
         // macOS resolves HOME; Linux and Windows use their base variables as given.
-        let base = if cfg!(target_os = "macos") {
-            fs::canonicalize(&home).unwrap()
-        } else {
-            home.clone()
-        };
+        let base = if cfg!(target_os = "macos") { fs::canonicalize(&home).unwrap() } else { home.clone() };
         let expected = if cfg!(windows) {
-            base.join("Local")
-                .join("Harry Potter 2")
-                .join("Data")
-                .join("Retail")
+            base.join("Local").join("Harry Potter 2").join("Data").join("Retail")
         } else {
             app_folder(&base).join("Data").join("Retail")
         };
@@ -1718,17 +1543,9 @@ mod tests {
         put_retail(&earlier);
         assert_eq!(startup_system(&home), Some(system_of(&earlier)));
         if cfg!(windows) {
-            let local = home
-                .join("Local")
-                .join("Harry Potter 2")
-                .join("Data")
-                .join("Retail");
+            let local = home.join("Local").join("Harry Potter 2").join("Data").join("Retail");
             put_retail(&local);
-            assert_eq!(
-                startup_system(&home),
-                Some(system_of(&local)),
-                "the install location wins"
-            );
+            assert_eq!(startup_system(&home), Some(system_of(&local)), "the install location wins");
             fs::remove_dir_all(&earlier).unwrap();
             assert_eq!(startup_system(&home), Some(system_of(&local)));
         }
@@ -1768,18 +1585,22 @@ mod tests {
             .unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(root.member(b"n").and_then(Json::integer), Some(2));
         assert_eq!(root.member(b"max").and_then(Json::integer), Some(i64::MAX));
-        assert_eq!(
-            root.member(b"raw").and_then(Json::string),
-            Some([0xed, 0xa0, 0x80].as_slice())
-        );
+        assert_eq!(root.member(b"raw").and_then(Json::string), Some([0xed, 0xa0, 0x80].as_slice()));
         assert!(Parser::parse(br#"{"raw":"\ud800\u0041"}"#).is_err());
     }
 
     #[test]
     fn portable_numbers_preserve_retail_integer_and_fraction_rules() {
         for input in [
-            "3", "02", "-1", "999999999999999999999", "-999999999999999999999",
-            "1.25", "1.", "1e+2", "-1.25e-2",
+            "3",
+            "02",
+            "-1",
+            "999999999999999999999",
+            "-999999999999999999999",
+            "1.25",
+            "1.",
+            "1e+2",
+            "-1.25e-2",
         ] {
             let mut parser = Parser { data: input.as_bytes().to_vec(), pos: 0 };
             let portable = parser.portable_number().expect("portable numeric token");
@@ -1790,18 +1611,17 @@ mod tests {
     }
     #[test]
     fn retail_byte_verifier_keeps_the_current_file_on_failure() {
-        let files: [(&str, &[u8]); 2] = [
-            ("System/Default.ini", b"config"),
-            ("Maps/startup.unr", b"map"),
-        ];
+        let files: [(&str, &[u8]); 2] = [("System/Default.ini", b"config"), ("Maps/startup.unr", b"map")];
         let manifest = manifest_json(&files, "retail-only", 3);
         let checksums = checksums_text(&files);
-        let mut verifier = RetailByteVerifier::new(&manifest, &checksums)
-            .expect("matching retail metadata");
+        let mut verifier = RetailByteVerifier::new(&manifest, &checksums).expect("matching retail metadata");
         assert_eq!(verifier.next_path(), Some("Maps/startup.unr"));
         assert!(verifier.verify_next("System/Default.ini", b"config").is_err());
-        assert!(verifier.verify_next("Maps/startup.unr", b"bad")
-            .is_err_and(|error| error.starts_with("data.hash_mismatch:")));
+        assert!(
+            verifier
+                .verify_next("Maps/startup.unr", b"bad")
+                .is_err_and(|error| error.starts_with("data.hash_mismatch:"))
+        );
         assert_eq!(verifier.next_path(), Some("Maps/startup.unr"));
         verifier.verify_next("Maps/startup.unr", b"map").expect("original map");
         verifier.verify_next("System/Default.ini", b"config").expect("original INI");
@@ -1813,10 +1633,7 @@ mod tests {
     fn verified_retail_exposes_only_verified_sorted_entries() {
         let _serial = serial();
         let tree = Tree::new();
-        let files: [(&str, &[u8]); 2] = [
-            ("System/Default.ini", b"abc"),
-            ("Maps/A.utx", b""),
-        ];
+        let files: [(&str, &[u8]); 2] = [("System/Default.ini", b"abc"), ("Maps/A.utx", b"")];
         for (name, content) in files {
             tree.put(name, content);
         }
@@ -1826,15 +1643,19 @@ mod tests {
         let outcome = validate(&root);
         let verified = outcome.verified_retail.expect("retail index must be retained");
         assert_eq!(verified.root(), fs::canonicalize(&tree.0).unwrap());
-        assert_eq!(verified.entries().iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(),
-            ["Maps/A.utx", "System/Default.ini"]);
+        assert_eq!(
+            verified.entries().iter().map(|entry| entry.path.as_str()).collect::<Vec<_>>(),
+            ["Maps/A.utx", "System/Default.ini"]
+        );
         assert_eq!(verified.entries()[1].size, 3);
-        assert_eq!(verified.entries()[1].sha256, [
-            0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea,
-            0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22, 0x23,
-            0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c,
-            0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00, 0x15, 0xad,
-        ]);
+        assert_eq!(
+            verified.entries()[1].sha256,
+            [
+                0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea, 0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22,
+                0x23, 0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00,
+                0x15, 0xad,
+            ]
+        );
         assert!(run(2, &root, b"", &[], |_, _| 0).verified_retail.is_some());
         tree.put("System/Default.ini", b"xyz");
         let corrupt = validate(&root);
@@ -1868,12 +1689,8 @@ mod tests {
         assert_eq!(accepted.profile, 2);
         tree.put(
             "overlay-checksums.txt",
-            format!(
-                "a\t0\t{}\nSystem/Default.ini\t0\t{}\n",
-                hp2_file_hash::hash_bytes(b""),
-                digest
-            )
-            .as_bytes(),
+            format!("a\t0\t{}\nSystem/Default.ini\t0\t{}\n", hp2_file_hash::hash_bytes(b""), digest)
+                .as_bytes(),
         );
         let rejected = validate(&root);
         assert_eq!(rejected.reason, 5); // index size before earlier path-set difference
@@ -1895,24 +1712,15 @@ mod tests {
         let root = bytes(&tree.0);
         let outcome = validate(&root);
         assert!(outcome.success, "legacy root without overlay files is accepted");
-        assert_eq!(
-            outcome.profile, DEVELOPMENT,
-            "legacy root reports the development profile"
-        );
+        assert_eq!(outcome.profile, DEVELOPMENT, "legacy root reports the development profile");
         assert!(outcome.verified_retail.is_none());
-        assert_eq!(
-            outcome.reason, 0,
-            "accepted legacy root has no rejection reason code"
-        );
+        assert_eq!(outcome.reason, 0, "accepted legacy root has no rejection reason code");
         assert_eq!(REASONS[outcome.reason], b"");
         // ValidateHP2DataRoot (operation 2) keeps accepting legacy roots and
         // leaves the error string empty.
         let plain = run(2, &root, b"", &[], |_, _| 0);
         assert!(plain.success, "ValidateHP2DataRoot still accepts legacy roots");
-        assert!(
-            plain.text[1].is_empty(),
-            "ValidateHP2DataRoot sets no error for accepted roots"
-        );
+        assert!(plain.text[1].is_empty(), "ValidateHP2DataRoot sets no error for accepted roots");
     }
 
     #[test]
@@ -1920,14 +1728,8 @@ mod tests {
         let _serial = serial();
         let tree = Tree::new();
         let outcome = validate(&bytes(&tree.0));
-        assert!(
-            !outcome.success,
-            "directory without System/Default.ini is refused"
-        );
-        assert_eq!(
-            outcome.reason, 0,
-            "non-data directory carries no identity reason code"
-        );
+        assert!(!outcome.success, "directory without System/Default.ini is refused");
+        assert_eq!(outcome.reason, 0, "non-data directory carries no identity reason code");
     }
 
     #[test]
@@ -2002,17 +1804,9 @@ mod tests {
             tree.put(p, content);
         }
         tree.put("overlay-checksums.txt", &checksums_text(&files));
-        tree.put(
-            "overlay-manifest.json",
-            &manifest_json(&files, "prototype", 3),
-        );
+        tree.put("overlay-manifest.json", &manifest_json(&files, "prototype", 3));
         let outcome = validate(&bytes(&tree.0));
-        expect_reason(
-            &outcome,
-            7,
-            "data.profile_unknown",
-            "unknown profile reports data.profile_unknown",
-        );
+        expect_reason(&outcome, 7, "data.profile_unknown", "unknown profile reports data.profile_unknown");
     }
 
     #[test]
@@ -2045,12 +1839,7 @@ mod tests {
         tree.put("overlay-checksums.txt", &checksums_text(&files));
         tree.put("overlay-manifest.json", &manifest_json(&files, "safe", 3));
         let outcome = validate(&bytes(&tree.0));
-        expect_reason(
-            &outcome,
-            5,
-            "data.size_mismatch",
-            "size drift reports data.size_mismatch",
-        );
+        expect_reason(&outcome, 5, "data.size_mismatch", "size drift reports data.size_mismatch");
     }
 
     #[test]
@@ -2082,12 +1871,7 @@ mod tests {
         status_tree.put("overlay-checksums.txt", &checksums_text(&files));
         status_tree.put("overlay-manifest.json", &manifest_json(&files, "safe", 3));
         let outcome = validate(&bytes(&status_tree.0));
-        expect_reason(
-            &outcome,
-            6,
-            "data.hash_mismatch",
-            "same-length corruption reports data.hash_mismatch",
-        );
+        expect_reason(&outcome, 6, "data.hash_mismatch", "same-length corruption reports data.hash_mismatch");
     }
 
     #[test]
@@ -2105,10 +1889,7 @@ mod tests {
                 tree.put(p, content);
             }
             tree.put("overlay-checksums.txt", &checksums_text(&files));
-            tree.put(
-                "overlay-manifest.json",
-                &manifest_json(&files, profile, schema_version),
-            );
+            tree.put("overlay-manifest.json", &manifest_json(&files, profile, schema_version));
             let outcome = validate(&bytes(&tree.0));
             assert!(outcome.success, "{message}");
             assert_eq!(outcome.profile, expected_profile, "{message}");
@@ -2133,10 +1914,7 @@ mod tests {
         let args: [&[u8]; 2] = [b"hp2-data-identity-tests", &argument];
         let outcome = run(0, b"", b"", &args, |_, _| 1);
         drop(environment);
-        assert!(
-            outcome.success,
-            "PrepareHP2Paths accepts an explicit legacy data root"
-        );
+        assert!(outcome.success, "PrepareHP2Paths accepts an explicit legacy data root");
     }
 
     #[test]
@@ -2148,20 +1926,14 @@ mod tests {
             tree.put(&format!("out/retail-data/{p}"), content);
         }
         tree.put("out/retail-data/overlay-checksums.txt", &checksums_text(&files));
-        tree.put(
-            "out/retail-data/overlay-manifest.json",
-            &manifest_json(&files, "retail-only", 3),
-        );
+        tree.put("out/retail-data/overlay-manifest.json", &manifest_json(&files, "retail-only", 3));
         tree.put("Home/.keep", b"");
         let environment = ProcessEnvironment::new();
         ProcessEnvironment::set_home(&tree.0.join("Home"));
         ProcessEnvironment::set_cwd(&tree.0);
         let outcome = run(0, b"", b"", &[b"hp2-data-identity-tests"], |_, _| 1);
         drop(environment);
-        assert!(
-            outcome.success,
-            "PrepareHP2Paths discovers out/retail-data from the cwd"
-        );
+        assert!(outcome.success, "PrepareHP2Paths discovers out/retail-data from the cwd");
         assert!(outcome.verified_retail.is_some(), "startup retains the verified index");
     }
 
@@ -2220,7 +1992,8 @@ mod tests {
                 fs::write(destination, content).unwrap();
             }
             if profile != "legacy" {
-                fs::write(installed.join("overlay-manifest.json"), manifest_json(&files, profile, 3)).unwrap();
+                fs::write(installed.join("overlay-manifest.json"), manifest_json(&files, profile, 3))
+                    .unwrap();
                 fs::write(installed.join("overlay-checksums.txt"), checksums_text(&files)).unwrap();
             }
             let mut installed_paths = false;
