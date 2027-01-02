@@ -264,6 +264,15 @@ jobs:
         if: inputs.ctest_regex == ''
         run: cargo clippy --locked -p hp2-render --features freetype --all-targets -- -D warnings
 
+      # OS conditionals (cfg on target_os, windows, unix, ...) only in the seams and
+      # platform code listed in Build/os_cfg_allowlist.toml; legacy counts only go down.
+      # Source text only, so one job checks it.
+      - name: OS conditional seams
+        if: inputs.ctest_regex == ''
+        run: |
+          cargo xtask os-cfg
+          python3 -B Tests/OsCfgInventoryTests.py
+
       # cargo-deny (deny.toml: licenses, bans, advisories, sources) and cargo-machete over
       # the hand-written crates. Tool versions are pinned; raise them in a separate change.
       - name: Dependency hygiene

@@ -15,7 +15,10 @@ file access; `hp2-engine` supplies them through the `host.rs` traits
 - `update.rs`, `playback.rs`, `priority.rs`, `sort.rs`, `radius.rs`: per-tick source work.
 - `listener.rs`, `binaural.rs`, `vec3.rs`: listener and HRTF/positional math.
 - `mixer.rs`: the mixer graph. `output.rs`, `output_route.rs`: device and offline output.
-- `linux_output.rs` (PulseAudio protocol), `mac_output_route.rs`; cpal on macOS and Windows.
+- `linux_output.rs` (PulseAudio protocol), `mac_output_route.rs` (both declared in
+  `output.rs`); cpal on macOS, Windows, iOS and Android. These output files are the crate's
+  only OS seam: other modules ask `hp2_core::sys` (e.g. `HAS_THREADS`); `cargo xtask os-cfg`
+  checks it.
 - `stream.rs`, `file_stream.rs`, `music.rs`, `ambient.rs`, `fade.rs`, `lipsync.rs`.
 - `verification.rs`: tick-driven offline rendering for deterministic runs.
 - `host.rs`: services the engine provides. `console.rs`, `exec.rs`: console commands.

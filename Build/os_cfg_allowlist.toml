@@ -1,0 +1,57 @@
+# Where operating-system conditionals may appear in production Rust code.
+#
+# Checked by `cargo xtask os-cfg` (Build/os_cfg_inventory.py --check) and CI's Linux x64
+# job; the rule is in Docs/RUST_STYLE.md, "OS conditionals". An OS conditional is a
+# cfg/cfg!/cfg_attr predicate on target_os, target_family, target_vendor, target_env,
+# `windows` or `unix`, or a build script reading CARGO_CFG_TARGET_{OS,FAMILY,VENDOR,ENV}.
+# Test-only code is reported by the inventory but not checked. Paths are fnmatch
+# patterns relative to the repository root.
+
+[platform]
+# Crates whose purpose is platform code: any file may test the OS.
+crates = [
+    "hp2-platform",        # window, input, dialogs, crash logs, storage locations
+    "hp2-game",            # process boot, first run, OS entry points
+    "hp2-mobile",          # iOS/Android entry glue
+    "hp2-bootstrap-paths", # pre-appInit data-root and per-OS configuration paths
+    "xtask",               # host tooling
+]
+# Platform files inside otherwise portable crates.
+files = [
+    "crates/hp2-import/src/archive.rs", # libarchive backend
+    "crates/hp2-wgpu/src/lib.rs",       # surface creation and backend selection
+]
+
+[seams]
+# The named OS seams: they expose OS-neutral functions, constants and cfg capabilities.
+files = [
+    # hp2-core: the platform module tree. `sys` holds capabilities and small services;
+    # `build.rs` names cfg capabilities; `lib.rs` declares the platform modules.
+    "crates/hp2-core/build.rs",
+    "crates/hp2-core/src/lib.rs",
+    "crates/hp2-core/src/sys.rs",
+    "crates/hp2-core/src/ansi.rs",
+    "crates/hp2-core/src/ansi_windows.rs",
+    "crates/hp2-core/src/unix_*.rs",
+    "crates/hp2-core/src/windows_*.rs",
+    # hp2-engine: cfg capabilities (text provider, Metal view, browser host, fork) and
+    # runtime OS facts.
+    "crates/hp2-engine/build.rs",
+    "crates/hp2-engine/src/sys.rs",
+    # hp2-audio: OS audio output.
+    "crates/hp2-audio/src/output.rs",
+    "crates/hp2-audio/src/output_route.rs",
+    "crates/hp2-audio/src/linux_output.rs",
+    "crates/hp2-audio/src/mac_output_route.rs",
+    # hp2-render: CoreText/CoreGraphics framework bindings.
+    "crates/hp2-render/src/coretext_sys.rs",
+]
+
+[legacy]
+# Temporary: files that still test the OS outside a seam, with their current counts.
+# A count may only go down; lower it (or remove the entry) when you move checks out.
+"crates/hp2-core/src/runtime_archive.rs" = 15 # C stdio FILE adapter (fopen/fdopen, _errno, handle adoption)
+"crates/hp2-core/src/cache.rs" = 3 # appSprintf status line: host swprintf, Rust format on Windows
+"crates/hp2-wgpu/src/draw.rs" = 3 # WebGL uniform-block draw limit
+"crates/hp2-launcher/src/reporters/fire_texture.rs" = 2 # narrow archive path to OsStr
+"crates/hp2-import/src/util.rs" = 1 # overlay paths use `/` on Windows

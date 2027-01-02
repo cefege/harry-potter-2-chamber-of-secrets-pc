@@ -35,6 +35,12 @@ usage:
   cargo xtask deps [--list]
       cargo deny check (deny.toml) and cargo machete; both tools must be
       installed with `cargo install --locked`.
+  cargo xtask os-cfg [--inventory] [--list]
+      Fails when an operating-system conditional (cfg on target_os, windows,
+      unix, ...) appears outside the seams and platform code listed in
+      Build/os_cfg_allowlist.toml, or when a legacy file's recorded count is
+      wrong (Docs/RUST_STYLE.md, \"OS conditionals\"). --inventory prints the
+      per-crate, per-file table instead.
   cargo xtask miri [--list]
       The curated hp2-core library unit-test modules under Miri, with the dated
       nightly in MIRI_TOOLCHAIN (installed with the miri and rust-src components).";
@@ -53,6 +59,11 @@ const CROSS_SKIPPED_CONFIGS: [&str; 2] =
 const MOBILE_TARGETS: [&str; 3] = ["aarch64-apple-ios", "aarch64-apple-ios-sim", "aarch64-linux-android"];
 const MOBILE_SELECTIONS: [&[&str]; 2] =
     [&["-p", "hp2-game", "-p", "hp2-mobile"], &["-p", "hp2-import", "--lib", "--no-default-features"]];
+
+/// The OS-conditional inventory and ratchet (standard-library Python).
+const OS_CFG_SCRIPT: &str = "Build/os_cfg_inventory.py";
+/// The Python launcher: Windows installs `python`, other hosts `python3`.
+const PYTHON: &str = if cfg!(windows) { "python" } else { "python3" };
 
 /// Miri needs a nightly; this dated one (the same as CI's `web` job) is used only for
 /// `cargo xtask miri` and CI's `miri` job. The pinned toolchain is unchanged.
@@ -247,6 +258,10 @@ fn require_miri(root: &Path, toolchain: &str) -> Result<()> {
         )
         .into()),
     }
+}
+
+fn os_cfg_step(inventory: bool) -> Step {
+    Step::new(PYTHON, &["-B", OS_CFG_SCRIPT, if inventory { "--files" } else { "--check" }])
 }
 
 fn miri(root: &Path, list_only: bool) -> Result<()> {
@@ -464,6 +479,8 @@ fn run(args: &[String]) -> Result<()> {
         (Some("lint-targets"), []) => lint_targets(&root, list_only),
         (Some("deps"), []) => deps(&root, list_only),
         (Some("miri"), []) => miri(&root, list_only),
+        (Some("os-cfg"), []) => run_all(&root, &[os_cfg_step(false)], list_only),
+        (Some("os-cfg"), ["--inventory"]) => run_all(&root, &[os_cfg_step(true)], list_only),
         (Some("check"), [krate]) => check(&root, krate, true, list_only),
         (Some("check"), [krate, "--no-ctest"] | ["--no-ctest", krate]) => {
             check(&root, krate, false, list_only)
@@ -499,6 +516,14 @@ mod tests {
             "rustup run {MIRI_TOOLCHAIN} cargo miri test --locked -p hp2-core --lib -- "
         )));
         assert_eq!(&step.args[step.args.len() - MIRI_FILTERS.len()..], MIRI_FILTERS);
+    }
+
+    #[test]
+    fn os_cfg_runs_the_ratchet_or_the_inventory() {
+        let python = if cfg!(windows) { "python" } else { "python3" };
+        assert_eq!(os_cfg_step(false).display(), format!("{python} -B Build/os_cfg_inventory.py --check"));
+        assert_eq!(os_cfg_step(true).display(), format!("{python} -B Build/os_cfg_inventory.py --files"));
+        assert!(workspace_root().join(OS_CFG_SCRIPT).is_file());
     }
 
     #[test]

@@ -394,6 +394,8 @@ cargo xtask lint --target aarch64-unknown-linux-gnu
 cargo xtask lint-targets              # host, aarch64 Linux, x64 Windows, iOS and Android
 cargo xtask deps                      # cargo deny check + cargo machete
 cargo xtask miri                      # curated hp2-core unit tests under Miri (dated nightly)
+cargo xtask os-cfg                    # OS conditionals only in the allowed seams
+cargo xtask os-cfg --inventory        # per-crate/per-file table of OS conditionals
 ```
 
 - `fmt` runs `cargo fmt -p <crate>` for every hand-written crate (never the generated
@@ -415,6 +417,12 @@ cargo xtask miri                      # curated hp2-core unit tests under Miri (
   example a test that needs game data) fails the check. The mapping follows each
   crate card's "Check your change" list, and `cargo test -p xtask` rejects a name that
   is not registered through `hp2_add_behavior_test`.
+- `os-cfg` runs `Build/os_cfg_inventory.py --check` against
+  [`Build/os_cfg_allowlist.toml`](../Build/os_cfg_allowlist.toml): an OS conditional in a
+  file that is neither a seam, platform code nor a recorded legacy file fails, and so does
+  a legacy count that differs from the recorded one (see "OS conditionals" in
+  [RUST_STYLE.md](RUST_STYLE.md)). CI's Linux x64 job runs it (skipped in focused
+  `ctest_regex` runs).
 - `lint` covers the workspace except the generated `hp2-script-aot*` crates, plus
   `hp2-engine --features renderer-wgpu` and, for Linux, `hp2-render --features
   freetype`.

@@ -987,6 +987,10 @@ set_tests_properties(perf_harness_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(perf_baseline_tool_contracts "${Python3_EXECUTABLE}" -B
     "${PROJECT_SOURCE_DIR}/Tests/PerfBaselineToolTests.py")
 set_tests_properties(perf_baseline_tool_contracts PROPERTIES LABELS "fast;data-none")
+# Build/os_cfg_inventory.py: OS-conditional detection and the allow-list ratchet.
+hp2_add_behavior_test(os_cfg_inventory_contracts "${Python3_EXECUTABLE}" -B
+    "${PROJECT_SOURCE_DIR}/Tests/OsCfgInventoryTests.py")
+set_tests_properties(os_cfg_inventory_contracts PROPERTIES LABELS "fast;data-none")
 hp2_add_behavior_test(stock_render_scale_replay_contracts "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/Tests/RetailStockRenderScaleContracts.py")
 set_tests_properties(stock_render_scale_policy stock_render_scale_control stock_render_scale_launcher_parity stock_render_scale_replay_contracts

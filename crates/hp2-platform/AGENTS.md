@@ -6,7 +6,9 @@ This crate is the home for operating-system specific code. Target platforms are 
 Windows, Linux, the web (wasm) and, planned, iOS and Android. `target_os` checks,
 windowing, input, storage paths, clipboard, crash logs and system message boxes belong
 here; the boot sequence that uses them belongs in `hp2-game`. Other crates should not add
-new `cfg(target_os)` branches: add a platform service here and call it. This crate does
+new `cfg(target_os)` branches: add a platform service here (or, below this crate, a
+capability in `hp2_core::sys`) and call it. `cargo xtask os-cfg` enforces the allowed
+files (`Build/os_cfg_allowlist.toml`, Docs/RUST_STYLE.md "OS conditionals"). This crate does
 not own the game loop or engine input bindings (`hp2-engine`, e.g. `platform_owner.rs`),
 the GPU (`hp2-wgpu`) or audio output (`hp2-audio`).
 

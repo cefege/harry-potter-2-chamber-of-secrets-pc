@@ -22,6 +22,10 @@ on through `hp2-engine/retail-bytecode` (from `hp2-game`'s default `script-inter
 - AOT runtime support: `script_aot.rs`, `script_binding.rs` (used by the comparison backend).
 - Config: `config_ini/`, `core_config.rs`, `object_config.rs`, `localize.rs`.
 - Text and platform: `ansi.rs` (`Tchar`), `unix_*.rs`, `rng_seed.rs`, `unix_rng_bootstrap.rs`.
+- OS seam: `sys.rs` (capabilities such as `HAS_THREADS`, `UNC_PATHS`, and small OS
+  services) and `build.rs` (cfg `hp2_small_stack`). Outside `sys.rs`, `build.rs`, `ansi.rs`,
+  `ansi_windows.rs`, `unix_*.rs`, `windows_*.rs` and `lib.rs`'s module declarations, do not
+  test the OS; `cargo xtask os-cfg` checks it (Docs/RUST_STYLE.md, "OS conditionals").
 
 ## Entry points
 

@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "Developer checks: `cargo xtask fmt`, `cargo xtask lint`, `cargo xtask lint-targets`, `cargo xtask check <crate>`"
+description = "Developer checks: `cargo xtask fmt`, `cargo xtask lint`, `cargo xtask lint-targets`, `cargo xtask check <crate>`, `cargo xtask os-cfg`"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

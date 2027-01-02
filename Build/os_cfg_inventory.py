@@ -220,6 +220,14 @@ def split_top(args: str) -> list[str]:
     return parts
 
 
+def normalize(predicate: str) -> str:
+    """One line, no padding inside parentheses, no trailing commas."""
+    text = " ".join(predicate.split())
+    text = re.sub(r"\(\s+", "(", text)
+    text = re.sub(r",?\s*\)", ")", text)
+    return text.rstrip(", ")
+
+
 def top_level_comma(args: str) -> int:
     depth = 0
     for i, ch in enumerate(args):
@@ -347,8 +355,13 @@ def scan(root: Path = ROOT) -> list[Occurrence]:
             raw = text[open_at + 1 : close - 1]
             pred_code = code[open_at + 1 : close - 1]
             if kind == "cfg_attr":
+                # `cfg_attr(predicate, attrs...)`: the predicate, or a `cfg(...)` it applies.
                 cut = top_level_comma(pred_code)
-                pred_code, raw = pred_code[:cut], raw[:cut]
+                attrs = pred_code[cut:]
+                if not OS_PREDICATE.search(pred_code[:cut]) and re.search(r"\bcfg\s*\(", attrs):
+                    pred_code = attrs
+                else:
+                    pred_code, raw = pred_code[:cut], raw[:cut]
             if not OS_PREDICATE.search(pred_code):
                 continue
             in_test_block = any(lo <= m.start() < hi for lo, hi in test_ranges)
@@ -361,7 +374,7 @@ def scan(root: Path = ROOT) -> list[Occurrence]:
                     path=rel_str,
                     line=line_of(m.start()),
                     kind=kind,
-                    predicate=" ".join(raw.split()),
+                    predicate=normalize(raw),
                     test_only=test_only,
                     category=classify(rel_str, context),
                 )

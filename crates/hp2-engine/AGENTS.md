@@ -29,6 +29,10 @@ are gated on the feature, including the retail fixture `render_test_support::own
 - Rendering glue: `render_owner.rs`, `canvas*.rs`, `texture_owner.rs`, `render_device_owner.rs`.
 - Menus: `retail_frontend*.rs`, `ui_pages.rs`, `ui_mirror.rs`, `ui_host.rs`, `stock_*.rs`.
 - HUD: `ui_hud.rs`, `ui_console_views.rs`; content mods: `content_profile.rs`.
+- OS seam: `build.rs` names cfg capabilities (`hp2_text_coretext`, `hp2_text_freetype`,
+  `hp2_native_text`, `hp2_metal_view`, `hp2_browser_host`, `hp2_has_fork`); `sys.rs` holds
+  runtime OS facts (save modes, path limit, DLL extension, clocks). Other files test these
+  names, never the OS; `cargo xtask os-cfg` checks it (Docs/RUST_STYLE.md).
 
 ## Entry points
 
