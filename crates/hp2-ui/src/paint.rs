@@ -59,12 +59,7 @@ pub struct SliderMetrics {
 
 impl Default for SliderMetrics {
     fn default() -> Self {
-        Self {
-            track_dx: 0.,
-            thumb_start: 0.,
-            travel: 123.,
-            thumb_width: 10.,
-        }
+        Self { track_dx: 0., thumb_start: 0., travel: 123., thumb_width: 10. }
     }
 }
 
@@ -82,13 +77,7 @@ pub struct PopupMetrics {
 
 impl Default for PopupMetrics {
     fn default() -> Self {
-        Self {
-            row_height: 24.,
-            top: 3.,
-            bottom: 3.,
-            inset: 2.,
-            text_dx: 8.,
-        }
+        Self { row_height: 24., top: 3., bottom: 3., inset: 2., text_dx: 8. }
     }
 }
 
@@ -132,14 +121,12 @@ impl Skin {
     }
 
     pub fn with(mut self, part: SkinPart, texture: &str) -> Self {
-        self.parts
-            .insert(part, Brush::Texture(TextureRef(texture.to_owned()), Fit::Stretch));
+        self.parts.insert(part, Brush::Texture(TextureRef(texture.to_owned()), Fit::Stretch));
         self
     }
 
     pub fn with_native(mut self, part: SkinPart, texture: &str) -> Self {
-        self.parts
-            .insert(part, Brush::Texture(TextureRef(texture.to_owned()), Fit::Native));
+        self.parts.insert(part, Brush::Texture(TextureRef(texture.to_owned()), Fit::Native));
         self
     }
 
@@ -159,12 +146,7 @@ impl Skin {
         self
     }
 
-    pub fn with_region(
-        mut self,
-        part: SkinPart,
-        texture: &str,
-        region: (f32, f32, f32, f32),
-    ) -> Self {
+    pub fn with_region(mut self, part: SkinPart, texture: &str, region: (f32, f32, f32, f32)) -> Self {
         self.parts.insert(
             part,
             Brush::Texture(
@@ -258,32 +240,13 @@ fn part(out: &mut Vec<DrawCmd>, skin: &Skin, part: SkinPart, rect: Rect, fallbac
             color: Color::WHITE,
             blend: BlendMode::Inherit,
         }),
-        Some(Brush::Solid(color)) => out.push(DrawCmd::Rect {
-            rect,
-            color: *color,
-        }),
-        None => out.push(DrawCmd::Rect {
-            rect,
-            color: fallback,
-        }),
+        Some(Brush::Solid(color)) => out.push(DrawCmd::Rect { rect, color: *color }),
+        None => out.push(DrawCmd::Rect { rect, color: fallback }),
     }
 }
 
-fn text(
-    out: &mut Vec<DrawCmd>,
-    rect: Rect,
-    text: &str,
-    font: Font,
-    color: Color,
-    align: TextAlign,
-) {
-    out.push(DrawCmd::Text {
-        rect,
-        text: text.to_owned(),
-        font,
-        color,
-        align,
-    });
+fn text(out: &mut Vec<DrawCmd>, rect: Rect, text: &str, font: Font, color: Color, align: TextAlign) {
+    out.push(DrawCmd::Text { rect, text: text.to_owned(), font, color, align });
 }
 
 /// Geometry shared by popup painting and pointer hit testing.
@@ -316,24 +279,9 @@ pub(crate) fn popup_row(popup: Rect, index: usize, skin: &Skin) -> Rect {
 }
 
 /// Where the slider knob's art is for `value`.
-pub(crate) fn slider_thumb(
-    rect: Rect,
-    min: f32,
-    max: f32,
-    value: f32,
-    metrics: &SliderMetrics,
-) -> Rect {
-    let frac = if max > min {
-        ((value - min) / (max - min)).clamp(0., 1.)
-    } else {
-        0.
-    };
-    Rect::new(
-        rect.x + metrics.thumb_start + frac * metrics.travel,
-        rect.y,
-        metrics.thumb_width,
-        rect.h,
-    )
+pub(crate) fn slider_thumb(rect: Rect, min: f32, max: f32, value: f32, metrics: &SliderMetrics) -> Rect {
+    let frac = if max > min { ((value - min) / (max - min)).clamp(0., 1.) } else { 0. };
+    Rect::new(rect.x + metrics.thumb_start + frac * metrics.travel, rect.y, metrics.thumb_width, rect.h)
 }
 
 pub(crate) fn format_number(value: f32, decimals: usize) -> String {
@@ -360,9 +308,7 @@ pub(crate) fn texts(node: &Node, out: &mut Vec<(String, Font)>) {
         Kind::Text(content) | Kind::Button(content) => out.push((content.clone(), node.style.font)),
         Kind::Checkbox { text, .. } => out.push((text.clone(), node.style.font)),
         Kind::ImageButton(b) if !b.text.is_empty() => out.push((b.text.clone(), node.style.font)),
-        Kind::Select { options, .. } => {
-            out.extend(options.iter().map(|o| (o.clone(), node.style.font)))
-        }
+        Kind::Select { options, .. } => out.extend(options.iter().map(|o| (o.clone(), node.style.font))),
         Kind::NumberInput { .. }
         | Kind::Slider { .. }
         | Kind::Box
@@ -416,14 +362,7 @@ fn paint_node(
                 out.push(DrawCmd::Rect { rect, color });
             }
         }
-        Kind::Text(content) => text(
-            out,
-            rect,
-            content,
-            style.font,
-            style.color,
-            style.text_align,
-        ),
+        Kind::Text(content) => text(out, rect, content, style.font, style.color, style.text_align),
         Kind::ImageButton(b) => {
             let art = if node.disabled {
                 b.disabled.as_ref()
@@ -449,18 +388,11 @@ fn paint_node(
                     let (tw, th) = metrics.text_size(&b.text, style.font);
                     Rect::new(rect.x + tx, rect.y + ty, tw, th)
                 }
-                None => Rect::new(
-                    rect.x + b.text_inset,
-                    rect.y,
-                    (rect.w - 2. * b.text_inset).max(0.),
-                    rect.h,
-                ),
+                None => {
+                    Rect::new(rect.x + b.text_inset, rect.y, (rect.w - 2. * b.text_inset).max(0.), rect.h)
+                }
             };
-            let text_align = if b.text_pos.is_some() {
-                TextAlign::Left
-            } else {
-                b.text_align
-            };
+            let text_align = if b.text_pos.is_some() { TextAlign::Left } else { b.text_align };
             if !b.text.is_empty() {
                 if b.shadow {
                     text(
@@ -472,11 +404,8 @@ fn paint_node(
                         text_align,
                     );
                 }
-                let color = if hover && !node.disabled {
-                    b.over_color.unwrap_or(style.color)
-                } else {
-                    style.color
-                };
+                let color =
+                    if hover && !node.disabled { b.over_color.unwrap_or(style.color) } else { style.color };
                 text(out, text_rect, &b.text, style.font, color, text_align);
             }
         }
@@ -488,13 +417,7 @@ fn paint_node(
             } else {
                 SkinPart::ButtonIdle
             };
-            part(
-                out,
-                skin,
-                which,
-                rect,
-                if hover { FALLBACK_HOVER } else { FALLBACK_BOX },
-            );
+            part(out, skin, which, rect, if hover { FALLBACK_HOVER } else { FALLBACK_BOX });
             text(
                 out,
                 Rect::new(
@@ -509,11 +432,7 @@ fn paint_node(
                 style.text_align,
             );
         }
-        Kind::Checkbox {
-            text: content,
-            checked,
-            ..
-        } => {
+        Kind::Checkbox { text: content, checked, .. } => {
             let size = skin.check_size;
             let box_rect = Rect::new(rect.x, rect.y + (rect.h - size) / 2., size, size);
             let which = match (*checked, hover) {
@@ -522,17 +441,7 @@ fn paint_node(
                 (true, false) => SkinPart::CheckOn,
                 (true, true) => SkinPart::CheckOnHover,
             };
-            part(
-                out,
-                skin,
-                which,
-                box_rect,
-                if *checked {
-                    FALLBACK_HOVER
-                } else {
-                    FALLBACK_BOX
-                },
-            );
+            part(out, skin, which, box_rect, if *checked { FALLBACK_HOVER } else { FALLBACK_BOX });
             if *checked && matches!(skin.entry(which), Some(Brush::Solid(_))) {
                 let mark = match skin.entry(SkinPart::BoxIdle) {
                     Some(Brush::Solid(color)) => *color,
@@ -541,11 +450,21 @@ fn paint_node(
                 // A tick distinguishes checked from the outlined empty box even
                 // without color; texture skins already supply their own glyph.
                 for (x, y) in [
-                    (0.18, 0.46), (0.28, 0.56), (0.38, 0.64),
-                    (0.48, 0.54), (0.58, 0.44), (0.68, 0.34), (0.78, 0.24),
+                    (0.18, 0.46),
+                    (0.28, 0.56),
+                    (0.38, 0.64),
+                    (0.48, 0.54),
+                    (0.58, 0.44),
+                    (0.68, 0.34),
+                    (0.78, 0.24),
                 ] {
                     out.push(DrawCmd::Rect {
-                        rect: Rect::new(box_rect.x + size * x, box_rect.y + size * y, size * 0.16, size * 0.16),
+                        rect: Rect::new(
+                            box_rect.x + size * x,
+                            box_rect.y + size * y,
+                            size * 0.16,
+                            size * 0.16,
+                        ),
                         color: mark,
                     });
                 }
@@ -557,24 +476,11 @@ fn paint_node(
                 };
                 out.push(DrawCmd::Outline { rect: box_rect, color: border });
             }
-            let label_rect = Rect::new(
-                rect.x + size + CHECK_GAP,
-                rect.y,
-                (rect.w - size - CHECK_GAP).max(0.),
-                rect.h,
-            );
-            text(
-                out,
-                label_rect,
-                content,
-                style.font,
-                style.color,
-                TextAlign::Left,
-            );
+            let label_rect =
+                Rect::new(rect.x + size + CHECK_GAP, rect.y, (rect.w - size - CHECK_GAP).max(0.), rect.h);
+            text(out, label_rect, content, style.font, style.color, TextAlign::Left);
         }
-        Kind::Slider {
-            min, max, value, ..
-        } => {
+        Kind::Slider { min, max, value, .. } => {
             let mut track = Rect::new(rect.x + skin.slider.track_dx, rect.y, rect.w, rect.h);
             if matches!(skin.entry(SkinPart::SliderTrack), Some(Brush::Solid(_))) {
                 track.h = rect.h.min(4.);
@@ -591,19 +497,11 @@ fn paint_node(
             }
             part(out, skin, SkinPart::SliderThumb, thumb, FALLBACK_THUMB);
         }
-        Kind::Select {
-            options, selected, ..
-        } => {
+        Kind::Select { options, selected, .. } => {
             let art = Rect::new(rect.x, rect.y + skin.box_dy, rect.w, rect.h);
             let box_part = if hover { SkinPart::BoxHover } else { SkinPart::BoxIdle };
             let solid = matches!(skin.entry(box_part), Some(Brush::Solid(_)));
-            part(
-                out,
-                skin,
-                box_part,
-                art,
-                if hover { FALLBACK_HOVER } else { FALLBACK_BOX },
-            );
+            part(out, skin, box_part, art, if hover { FALLBACK_HOVER } else { FALLBACK_BOX });
             if solid {
                 let center_x = rect.x + rect.w - 13.;
                 let center_y = rect.y + rect.h / 2.;
@@ -631,13 +529,7 @@ fn paint_node(
             if let Some((_, highlight, scroll)) = state.open.filter(|(k, _, _)| *k == key) {
                 let (popup, visible) = popup_rect(rect, options.len(), skin, state.viewport_height);
                 let scroll = scroll.min(options.len().saturating_sub(visible));
-                part(
-                    popups,
-                    skin,
-                    SkinPart::ListBackground,
-                    popup,
-                    FALLBACK_LIST,
-                );
+                part(popups, skin, SkinPart::ListBackground, popup, FALLBACK_LIST);
                 for (index, option) in options.iter().enumerate().skip(scroll).take(visible) {
                     let row = popup_row(popup, index - scroll, skin);
                     if index == highlight {
@@ -645,12 +537,7 @@ fn paint_node(
                     }
                     text(
                         popups,
-                        Rect::new(
-                            row.x + skin.popup.text_dx,
-                            row.y,
-                            row.w - skin.popup.text_dx - 4.,
-                            row.h,
-                        ),
+                        Rect::new(row.x + skin.popup.text_dx, row.y, row.w - skin.popup.text_dx - 4., row.h),
                         option,
                         Font::Normal,
                         if solid {
@@ -665,41 +552,20 @@ fn paint_node(
                 }
             }
         }
-        Kind::NumberInput {
-            value, decimals, ..
-        } => {
+        Kind::NumberInput { value, decimals, .. } => {
             let art = Rect::new(rect.x, rect.y + skin.box_dy, rect.w, rect.h);
             part(
                 out,
                 skin,
-                if hover || focused {
-                    SkinPart::BoxHover
-                } else {
-                    SkinPart::BoxIdle
-                },
+                if hover || focused { SkinPart::BoxHover } else { SkinPart::BoxIdle },
                 art,
-                if hover || focused {
-                    FALLBACK_HOVER
-                } else {
-                    FALLBACK_BOX
-                },
+                if hover || focused { FALLBACK_HOVER } else { FALLBACK_BOX },
             );
             let editing = state.edit.filter(|(k, _)| *k == key).map(|(_, t)| t);
             let shown = editing.map_or_else(|| format_number(*value, *decimals), str::to_owned);
-            let value_rect = Rect::new(
-                rect.x + skin.box_text_dx,
-                rect.y,
-                rect.w - skin.box_text_dx - 8.,
-                rect.h,
-            );
-            text(
-                out,
-                value_rect,
-                &shown,
-                style.font,
-                style.color,
-                TextAlign::Left,
-            );
+            let value_rect =
+                Rect::new(rect.x + skin.box_text_dx, rect.y, rect.w - skin.box_text_dx - 8., rect.h);
+            text(out, value_rect, &shown, style.font, style.color, TextAlign::Left);
             if editing.is_some() {
                 let (tw, th) = metrics.text_size(&shown, style.font);
                 out.push(DrawCmd::Rect {

@@ -26,10 +26,7 @@ impl Store {
     }
 
     pub fn signal<T: PartialEq + Clone>(&self, value: T) -> Signal<T> {
-        Signal {
-            value: Rc::new(RefCell::new(value)),
-            revision: self.revision.clone(),
-        }
+        Signal { value: Rc::new(RefCell::new(value)), revision: self.revision.clone() }
     }
 }
 
@@ -41,10 +38,7 @@ pub struct Signal<T> {
 
 impl<T> Clone for Signal<T> {
     fn clone(&self) -> Self {
-        Self {
-            value: self.value.clone(),
-            revision: self.revision.clone(),
-        }
+        Self { value: self.value.clone(), revision: self.revision.clone() }
     }
 }
 

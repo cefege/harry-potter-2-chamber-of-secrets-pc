@@ -23,8 +23,8 @@ mod ui;
 
 pub use layout::{FixedMetrics, TextMetrics};
 pub use node::{
-    ButtonArt, ImageButton, Node, button, checkbox, col, image, image_button, label, number_input,
-    row, select, slider, spacer,
+    ButtonArt, ImageButton, Node, button, checkbox, col, image, image_button, label, number_input, row,
+    select, slider, spacer,
 };
 pub use paint::{DrawCmd, Fit, PopupMetrics, Skin, SkinPart, SliderMetrics, TextureRef};
 pub use signal::{Signal, Store};

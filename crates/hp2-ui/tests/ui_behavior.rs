@@ -2,9 +2,8 @@
 use std::{cell::Cell, rc::Rc};
 
 use hp2_ui::{
-    Align, Color, DrawCmd, FixedMetrics, Justify, Key, PointerButton, Rect, Size, Skin, SkinPart,
-    Store, Style, Stylesheet, Ui, button, checkbox, col, label, number_input, row, select, slider,
-    spacer,
+    Align, Color, DrawCmd, FixedMetrics, Justify, Key, PointerButton, Rect, Size, Skin, SkinPart, Store,
+    Style, Stylesheet, Ui, button, checkbox, col, label, number_input, row, select, slider, spacer,
 };
 
 const LEFT: PointerButton = PointerButton::Left;
@@ -49,40 +48,48 @@ fn image_paint_tracks_resolved_style_changes_without_tinting_widget_art() {
         store,
         move || {
             let (color, blend) = observed.get();
-            col().child(
-                image(TextureRef("meter".into()), Fit::Region(2., 3., 11., 13.))
-                    .class("image")
-                    .color(color)
-                    .blend(blend)
-                    .at(-7., 9.)
-                    .width(Size::Px(22.))
-                    .height(Size::Px(26.)),
-            ).child(button("label").color(color))
+            col()
+                .child(
+                    image(TextureRef("meter".into()), Fit::Region(2., 3., 11., 13.))
+                        .class("image")
+                        .color(color)
+                        .blend(blend)
+                        .at(-7., 9.)
+                        .width(Size::Px(22.))
+                        .height(Size::Px(26.)),
+                )
+                .child(button("label").color(color))
         },
         FixedMetrics::default(),
-    ).with_stylesheet(Stylesheet::new().with("image", Style {
-        color: Color(1, 2, 3, 4),
-        blend: BlendMode::Masked,
-        ..Style::default()
-    })).with_skin(Skin::new().with(SkinPart::ButtonIdle, "button"));
+    )
+    .with_stylesheet(
+        Stylesheet::new()
+            .with("image", Style { color: Color(1, 2, 3, 4), blend: BlendMode::Masked, ..Style::default() }),
+    )
+    .with_skin(Skin::new().with(SkinPart::ButtonIdle, "button"));
     ui.resize(640., 480.);
-    for (color, blend) in [
-        (Color(12, 34, 56, 78), BlendMode::Translucent),
-        (Color(91, 82, 73, 64), BlendMode::Modulated),
-    ] {
+    for (color, blend) in
+        [(Color(12, 34, 56, 78), BlendMode::Translucent), (Color(91, 82, 73, 64), BlendMode::Modulated)]
+    {
         paint.set((color, blend));
         let commands = ui.draw();
-        assert_eq!(commands[0], DrawCmd::Image {
-            texture: TextureRef("meter".into()),
-            rect: Rect::new(-7., 9., 22., 26.),
-            fit: Fit::Region(2., 3., 11., 13.),
-            color,
-            blend,
-        });
-        assert!(commands.iter().any(|command| matches!(command,
-            DrawCmd::Image { texture, color: Color::WHITE, blend: BlendMode::Inherit, .. }
-                if texture.0 == "button"
-        )), "text color must not change existing menu artwork");
+        assert_eq!(
+            commands[0],
+            DrawCmd::Image {
+                texture: TextureRef("meter".into()),
+                rect: Rect::new(-7., 9., 22., 26.),
+                fit: Fit::Region(2., 3., 11., 13.),
+                color,
+                blend,
+            }
+        );
+        assert!(
+            commands.iter().any(|command| matches!(command,
+                DrawCmd::Image { texture, color: Color::WHITE, blend: BlendMode::Inherit, .. }
+                    if texture.0 == "button"
+            )),
+            "text color must not change existing menu artwork"
+        );
     }
 }
 
@@ -101,21 +108,16 @@ fn center(ui: &Ui, key: &str) -> (f32, f32) {
 fn row_and_column_layout_with_gap_padding_grow_and_alignment() {
     let store = Store::new();
     let view = || {
-        col()
-            .key("page")
-            .gap(10.)
-            .padding(hp2_ui::Edges::all(8.))
-            .child(label("Title").key("title"))
-            .child(
-                row()
-                    .key("bar")
-                    .gap(4.)
-                    .align(Align::Center)
-                    .height(Size::Px(30.))
-                    .child(label("ab").key("a"))
-                    .child(spacer().key("fill"))
-                    .child(label("cd").key("b")),
-            )
+        col().key("page").gap(10.).padding(hp2_ui::Edges::all(8.)).child(label("Title").key("title")).child(
+            row()
+                .key("bar")
+                .gap(4.)
+                .align(Align::Center)
+                .height(Size::Px(30.))
+                .child(label("ab").key("a"))
+                .child(spacer().key("fill"))
+                .child(label("cd").key("b")),
+        )
     };
     let mut ui = Ui::new(store, view, FixedMetrics::default());
     ui.resize(200., 100.);
@@ -145,10 +147,7 @@ fn justify_space_between_distributes_the_leftover() {
     };
     let mut ui = Ui::new(store, view, FixedMetrics::default());
     ui.resize(100., 20.);
-    let xs: Vec<f32> = ["a", "b", "c"]
-        .iter()
-        .map(|k| ui.rect_of(k).unwrap().x)
-        .collect();
+    let xs: Vec<f32> = ["a", "b", "c"].iter().map(|k| ui.rect_of(k).unwrap().x).collect();
     assert_eq!(xs, vec![0., 46.5, 93.]);
 }
 
@@ -163,11 +162,7 @@ fn views_rebuild_only_when_a_signal_changed() {
         let c = c.clone();
         col()
             .child(label(&format!("clicked {}", c.get())).key("text"))
-            .child(
-                button("Add")
-                    .key("add")
-                    .on_click(move || c.update(|n| *n += 1)),
-            )
+            .child(button("Add").key("add").on_click(move || c.update(|n| *n += 1)))
     };
     let mut ui = Ui::new(store, view, FixedMetrics::default());
     assert_eq!(builds.get(), 1);
@@ -176,21 +171,11 @@ fn views_rebuild_only_when_a_signal_changed() {
     click(&mut ui, x, y);
     click(&mut ui, x, y);
     assert_eq!(count.get(), 2);
-    assert_eq!(
-        builds.get(),
-        3,
-        "one rebuild per change, none for idle updates"
-    );
+    assert_eq!(builds.get(), 3, "one rebuild per change, none for idle updates");
     let texts: Vec<String> = ui
         .draw()
         .into_iter()
-        .filter_map(|c| {
-            if let DrawCmd::Text { text, .. } = c {
-                Some(text)
-            } else {
-                None
-            }
-        })
+        .filter_map(|c| if let DrawCmd::Text { text, .. } = c { Some(text) } else { None })
         .collect();
     assert!(texts.contains(&"clicked 2".to_owned()), "{texts:?}");
 }
@@ -204,11 +189,7 @@ fn a_button_fires_only_when_released_over_the_pressed_button() {
         let h = h.clone();
         row()
             .gap(20.)
-            .child(
-                button("One")
-                    .key("one")
-                    .on_click(move || h.update(|n| *n += 1)),
-            )
+            .child(button("One").key("one").on_click(move || h.update(|n| *n += 1)))
             .child(button("Two").key("two"))
     };
     let mut ui = Ui::new(store, view, FixedMetrics::default());
@@ -235,10 +216,7 @@ fn checkbox_toggles_by_click_and_by_space() {
     click(&mut ui, x, y);
     assert!(on.get());
     ui.key(Key::Space);
-    assert!(
-        !on.get(),
-        "the clicked checkbox keeps focus, so Space toggles it again"
-    );
+    assert!(!on.get(), "the clicked checkbox keeps focus, so Space toggles it again");
 }
 
 #[test]
@@ -278,12 +256,7 @@ fn select_opens_picks_a_row_cycles_by_key_and_closes_on_escape() {
         let current = c.get();
         col()
             .child(
-                select(
-                    &["Unlimited", "30 FPS", "60 FPS", "144 FPS"],
-                    current,
-                    move |i| c.set(i),
-                )
-                .key("fps"),
+                select(&["Unlimited", "30 FPS", "60 FPS", "144 FPS"], current, move |i| c.set(i)).key("fps"),
             )
             .child(button("Below").key("below"))
     };
@@ -334,10 +307,14 @@ fn long_dropdown_scrolls_to_offscreen_item_and_picks_it_by_pointer() {
     for _ in 0..29 {
         ui.key(Key::Down);
     }
-    let row = ui.draw().into_iter().find_map(|cmd| match cmd {
-        DrawCmd::Text { rect, text, .. } if text == "Resolution 29" => Some(rect),
-        _ => None,
-    }).expect("last option is visible after scrolling");
+    let row = ui
+        .draw()
+        .into_iter()
+        .find_map(|cmd| match cmd {
+            DrawCmd::Text { rect, text, .. } if text == "Resolution 29" => Some(rect),
+            _ => None,
+        })
+        .expect("last option is visible after scrolling");
     assert!(row.y >= 0. && row.bottom() <= 480., "option stays in viewport");
     ui.pointer_move(row.x + 1., row.y + 1.);
     click(&mut ui, row.x + 1., row.y + 1.);
@@ -367,29 +344,17 @@ fn number_input_applies_each_valid_keystroke_clamps_on_commit_and_reverts_junk()
     ui.text(".5");
     assert_eq!(speed.get(), 7.5);
     ui.text("x1");
-    assert_eq!(
-        speed.get(),
-        7.5,
-        "letters are ignored and a second decimal is refused (one decimal place)"
-    );
+    assert_eq!(speed.get(), 7.5, "letters are ignored and a second decimal is refused (one decimal place)");
     ui.key(Key::Backspace);
     ui.key(Key::Backspace);
-    assert_eq!(
-        speed.get(),
-        7.,
-        "text '7' parses again after deleting the fraction"
-    );
+    assert_eq!(speed.get(), 7., "text '7' parses again after deleting the fraction");
     ui.text("5");
     ui.text("0");
     // 750 is out of range, so the live value stays and the commit clamps it.
     assert_eq!(speed.get(), 7.);
     ui.key(Key::Enter);
     assert!(!ui.is_editing());
-    assert_eq!(
-        speed.get(),
-        10.,
-        "Enter applies the clamped number (750 -> 10)"
-    );
+    assert_eq!(speed.get(), 10., "Enter applies the clamped number (750 -> 10)");
 }
 
 #[test]
@@ -448,64 +413,34 @@ fn classes_style_nodes_and_builder_calls_override_them() {
     let sheet = Stylesheet::new()
         .with(
             "heading",
-            Style {
-                color: Color(255, 255, 255, 255),
-                padding: hp2_ui::Edges::all(4.),
-                ..Style::default()
-            },
+            Style { color: Color(255, 255, 255, 255), padding: hp2_ui::Edges::all(4.), ..Style::default() },
         )
-        .with(
-            "green",
-            Style {
-                color: Color(0, 200, 0, 255),
-                ..Style::default()
-            },
-        );
+        .with("green", Style { color: Color(0, 200, 0, 255), ..Style::default() });
     let view = || {
-        col().child(label("Video").class("heading").key("h")).child(
-            label("Audio")
-                .class("green")
-                .color(Color(1, 2, 3, 255))
-                .key("g"),
-        )
+        col()
+            .child(label("Video").class("heading").key("h"))
+            .child(label("Audio").class("green").color(Color(1, 2, 3, 255)).key("g"))
     };
     let mut ui = Ui::new(store, view, FixedMetrics::default()).with_stylesheet(sheet);
     let colors: Vec<Color> = ui
         .draw()
         .into_iter()
-        .filter_map(|c| {
-            if let DrawCmd::Text { color, .. } = c {
-                Some(color)
-            } else {
-                None
-            }
-        })
+        .filter_map(|c| if let DrawCmd::Text { color, .. } = c { Some(color) } else { None })
         .collect();
     assert_eq!(colors, vec![Color(255, 255, 255, 255), Color(1, 2, 3, 255)]);
-    assert_eq!(
-        ui.rect_of("h").unwrap().h,
-        14. + 8.,
-        "padding from the class counts in the box"
-    );
+    assert_eq!(ui.rect_of("h").unwrap().h, 14. + 8., "padding from the class counts in the box");
 }
 
 #[test]
 fn a_skin_replaces_fallback_rectangles_and_popups_paint_last() {
     let store = Store::new();
-    let view = || {
-        col()
-            .child(select(&["a", "b"], 0, |_| {}).key("s"))
-            .child(button("below").key("b"))
-    };
+    let view = || col().child(select(&["a", "b"], 0, |_| {}).key("s")).child(button("below").key("b"));
     let skin = Skin::new()
         .with(SkinPart::BoxIdle, "HGame.FEComboIdleTexture")
         .with(SkinPart::ListBackground, "HGame.FEComboListSmall");
     let mut ui = Ui::new(store, view, FixedMetrics::default()).with_skin(skin);
     let before = ui.draw();
-    assert!(
-        matches!(before.first(), Some(DrawCmd::PushClip(_))),
-        "widget art is clipped to the widget"
-    );
+    assert!(matches!(before.first(), Some(DrawCmd::PushClip(_))), "widget art is clipped to the widget");
     let first_image = before.iter().find(|c| matches!(c, DrawCmd::Image { .. }));
     assert!(
         matches!(first_image, Some(DrawCmd::Image { texture, .. }) if texture.0 == "HGame.FEComboIdleTexture")
@@ -513,15 +448,15 @@ fn a_skin_replaces_fallback_rectangles_and_popups_paint_last() {
     let (x, y) = center(&ui, "s");
     click(&mut ui, x, y);
     let open = ui.draw();
-    let popup = open.iter().position(|c| matches!(c, DrawCmd::Image { texture, .. } if texture.0 == "HGame.FEComboListSmall")).expect("popup background");
+    let popup = open
+        .iter()
+        .position(|c| matches!(c, DrawCmd::Image { texture, .. } if texture.0 == "HGame.FEComboListSmall"))
+        .expect("popup background");
     let below_button = open
         .iter()
         .rposition(|c| matches!(c, DrawCmd::Text { text, .. } if text == "below"))
         .expect("button text");
-    assert!(
-        popup > below_button,
-        "the popup must draw over later siblings"
-    );
+    assert!(popup > below_button, "the popup must draw over later siblings");
 }
 
 #[test]
@@ -549,40 +484,33 @@ fn state_for_removed_widgets_is_dropped_on_rebuild() {
 #[test]
 fn the_focus_ring_shows_only_after_keyboard_navigation() {
     let store = Store::new();
-    let view = || {
-        col()
-            .child(button("a").key("a"))
-            .child(button("b").key("b"))
-    };
+    let view = || col().child(button("a").key("a")).child(button("b").key("b"));
     let mut ui = Ui::new(store, view, FixedMetrics::default());
     let (x, y) = center(&ui, "a");
     click(&mut ui, x, y);
     assert_eq!(ui.focused(), Some("a"));
     assert!(
-        !ui.draw()
-            .iter()
-            .any(|c| matches!(c, DrawCmd::Outline { .. })),
+        !ui.draw().iter().any(|c| matches!(c, DrawCmd::Outline { .. })),
         "a click focuses without a ring"
     );
     ui.key(Key::Tab);
-    assert!(
-        ui.draw()
-            .iter()
-            .any(|c| matches!(c, DrawCmd::Outline { .. })),
-        "Tab shows the ring"
-    );
+    assert!(ui.draw().iter().any(|c| matches!(c, DrawCmd::Outline { .. })), "Tab shows the ring");
 }
 
 #[test]
 fn vertical_arrows_activate_the_selected_action_and_wrap() {
     let calls = Rc::new(std::cell::RefCell::new(Vec::new()));
     let seen = calls.clone();
-    let mut ui = Ui::new(Store::new(), move || {
-        col().children(["New game", "Options", "Quit"].map(|caption| {
-            let seen = seen.clone();
-            button(caption).key(caption).on_click(move || seen.borrow_mut().push(caption))
-        }))
-    }, FixedMetrics::default());
+    let mut ui = Ui::new(
+        Store::new(),
+        move || {
+            col().children(["New game", "Options", "Quit"].map(|caption| {
+                let seen = seen.clone();
+                button(caption).key(caption).on_click(move || seen.borrow_mut().push(caption))
+            }))
+        },
+        FixedMetrics::default(),
+    );
     ui.key(Key::Down);
     ui.key(Key::Down);
     ui.key(Key::Enter);

@@ -100,21 +100,11 @@ pub struct Edges {
 
 impl Edges {
     pub fn all(v: f32) -> Self {
-        Self {
-            top: v,
-            right: v,
-            bottom: v,
-            left: v,
-        }
+        Self { top: v, right: v, bottom: v, left: v }
     }
 
     pub fn xy(x: f32, y: f32) -> Self {
-        Self {
-            top: y,
-            right: x,
-            bottom: y,
-            left: x,
-        }
+        Self { top: y, right: x, bottom: y, left: x }
     }
 
     pub fn horizontal(&self) -> f32 {

@@ -19,19 +19,13 @@ pub struct FixedMetrics {
 
 impl Default for FixedMetrics {
     fn default() -> Self {
-        Self {
-            char_width: 7.,
-            line_height: 14.,
-        }
+        Self { char_width: 7., line_height: 14. }
     }
 }
 
 impl TextMetrics for FixedMetrics {
     fn text_size(&self, text: &str, _font: Font) -> (f32, f32) {
-        (
-            text.chars().count() as f32 * self.char_width,
-            self.line_height,
-        )
+        (text.chars().count() as f32 * self.char_width, self.line_height)
     }
 }
 
@@ -60,12 +54,8 @@ fn intrinsic(node: &Node, m: &dyn TextMetrics) -> (f32, f32) {
         Kind::ImageButton(b) => (m.text_size(&b.text, node.style.font).0, WIDGET_HEIGHT),
         Kind::Select { .. } | Kind::NumberInput { .. } => (BOX_WIDTH, WIDGET_HEIGHT),
         Kind::Box => {
-            let flow: Vec<(f32, f32)> = node
-                .children
-                .iter()
-                .filter(|c| c.style.absolute.is_none())
-                .map(|c| outer(c, m))
-                .collect();
+            let flow: Vec<(f32, f32)> =
+                node.children.iter().filter(|c| c.style.absolute.is_none()).map(|c| outer(c, m)).collect();
             let gaps = node.style.gap * flow.len().saturating_sub(1) as f32;
             match node.style.direction {
                 Direction::Row => (
@@ -111,29 +101,20 @@ pub(crate) fn layout(node: &mut Node, bounds: Rect, m: &dyn TextMetrics) {
         (bounds.h - pad.vertical()).max(0.),
     );
     let row = node.style.direction == Direction::Row;
-    let (main_total, cross_total) = if row {
-        (content.w, content.h)
-    } else {
-        (content.h, content.w)
-    };
+    let (main_total, cross_total) = if row { (content.w, content.h) } else { (content.h, content.w) };
     let gap = node.style.gap;
     let align = node.style.align;
     let justify = node.style.justify;
 
     // Absolute children sit at their own offset and never take part in the flow.
-    for child in node
-        .children
-        .iter_mut()
-        .filter(|c| c.style.absolute.is_some())
-    {
+    for child in node.children.iter_mut().filter(|c| c.style.absolute.is_some()) {
         let (ax, ay) = child.style.absolute.unwrap_or_default();
         let (w, h) = outer(child, m);
         layout(child, Rect::new(content.x + ax, content.y + ay, w, h), m);
     }
 
-    let flow: Vec<usize> = (0..node.children.len())
-        .filter(|&i| node.children[i].style.absolute.is_none())
-        .collect();
+    let flow: Vec<usize> =
+        (0..node.children.len()).filter(|&i| node.children[i].style.absolute.is_none()).collect();
     let sizes: Vec<(f32, f32)> = flow.iter().map(|&i| outer(&node.children[i], m)).collect();
     let main_of = |size: (f32, f32)| if row { size.0 } else { size.1 };
     let main_style = |c: &Node| if row { c.style.width } else { c.style.height };
@@ -146,16 +127,8 @@ pub(crate) fn layout(node: &mut Node, bounds: Rect, m: &dyn TextMetrics) {
         .filter(|(i, _)| !matches!(main_style(&node.children[**i]), Size::Grow(_)))
         .map(|(_, s)| main_of(*s))
         .sum();
-    let weight: f32 = flow
-        .iter()
-        .map(|&i| {
-            if let Size::Grow(w) = main_style(&node.children[i]) {
-                w
-            } else {
-                0.
-            }
-        })
-        .sum();
+    let weight: f32 =
+        flow.iter().map(|&i| if let Size::Grow(w) = main_style(&node.children[i]) { w } else { 0. }).sum();
     let free = (main_total - fixed - gaps).max(0.);
 
     let mains: Vec<f32> = flow
@@ -175,9 +148,7 @@ pub(crate) fn layout(node: &mut Node, bounds: Rect, m: &dyn TextMetrics) {
             Justify::Start => (0., gap),
             Justify::Center => (leftover / 2., gap),
             Justify::End => (leftover, gap),
-            Justify::SpaceBetween if flow.len() > 1 => {
-                (0., gap + leftover / (flow.len() - 1) as f32)
-            }
+            Justify::SpaceBetween if flow.len() > 1 => (0., gap + leftover / (flow.len() - 1) as f32),
             Justify::SpaceBetween => (0., gap),
         }
     };

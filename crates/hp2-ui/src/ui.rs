@@ -71,12 +71,7 @@ pub struct Ui {
 }
 
 fn resolve(node: &mut Node, sheet: &Stylesheet) {
-    let mut style = node
-        .class
-        .as_deref()
-        .and_then(|c| sheet.get(c))
-        .cloned()
-        .unwrap_or_else(Style::default);
+    let mut style = node.class.as_deref().and_then(|c| sheet.get(c)).cloned().unwrap_or_else(Style::default);
     for modify in &node.mods {
         modify(&mut style);
     }
@@ -104,11 +99,7 @@ fn collect(node: &Node, out: &mut Vec<Target>) {
         Kind::Box | Kind::Text(_) | Kind::Image(..) => None,
     };
     if let (Some(tag), false, Some(key)) = (tag, node.disabled, &node.key) {
-        out.push(Target {
-            key: key.clone(),
-            tag,
-            rect: node.rect,
-        });
+        out.push(Target { key: key.clone(), tag, rect: node.rect });
     }
     for child in &node.children {
         collect(child, out);
@@ -123,11 +114,7 @@ fn find<'a>(node: &'a Node, key: &str) -> Option<&'a Node> {
 }
 
 impl Ui {
-    pub fn new(
-        store: Store,
-        view: impl Fn() -> Node + 'static,
-        metrics: impl TextMetrics + 'static,
-    ) -> Self {
+    pub fn new(store: Store, view: impl Fn() -> Node + 'static, metrics: impl TextMetrics + 'static) -> Self {
         let mut ui = Self {
             store,
             sheet: Stylesheet::new(),
@@ -184,9 +171,8 @@ impl Ui {
         self.root = root;
         self.built_at = Some(self.store.revision());
         // Interaction state must not outlive the nodes it refers to.
-        let live = |key: &Option<String>, root: &Node| {
-            key.as_deref().is_some_and(|k| find(root, k).is_some())
-        };
+        let live =
+            |key: &Option<String>, root: &Node| key.as_deref().is_some_and(|k| find(root, k).is_some());
         if !live(&self.hover, &self.root) {
             self.hover = None;
         }
@@ -196,18 +182,10 @@ impl Ui {
         if !live(&self.focus, &self.root) {
             self.focus = None;
         }
-        if self
-            .open
-            .as_ref()
-            .is_some_and(|(k, _, _)| find(&self.root, k).is_none())
-        {
+        if self.open.as_ref().is_some_and(|(k, _, _)| find(&self.root, k).is_none()) {
             self.open = None;
         }
-        if self
-            .edit
-            .as_ref()
-            .is_some_and(|e| find(&self.root, &e.key).is_none())
-        {
+        if self.edit.as_ref().is_some_and(|e| find(&self.root, &e.key).is_none()) {
             self.edit = None;
         }
     }
@@ -238,12 +216,7 @@ impl Ui {
 
     /// Lays the current tree out again (after the host learned new text measurements).
     pub fn relayout(&mut self) {
-        layout_root(
-            &mut self.root,
-            self.size.0,
-            self.size.1,
-            self.metrics.as_ref(),
-        );
+        layout_root(&mut self.root, self.size.0, self.size.1, self.metrics.as_ref());
     }
 
     /// Whether a number box is being typed in (the host should then route text input here).
@@ -260,10 +233,7 @@ impl Ui {
             focus: self.focus.as_deref().filter(|_| self.focus_visible),
             open: self.open.as_ref().map(|(k, i, scroll)| (k.as_str(), *i, *scroll)),
             viewport_height: self.size.1,
-            edit: self
-                .edit
-                .as_ref()
-                .map(|e| (e.key.as_str(), e.text.as_str())),
+            edit: self.edit.as_ref().map(|e| (e.key.as_str(), e.text.as_str())),
         };
         paint(&self.root, &state, &self.skin, self.metrics.as_ref())
     }
@@ -275,10 +245,7 @@ impl Ui {
     }
 
     fn hit(&self, x: f32, y: f32) -> Option<Target> {
-        self.targets()
-            .into_iter()
-            .rev()
-            .find(|t| t.rect.contains(x, y))
+        self.targets().into_iter().rev().find(|t| t.rect.contains(x, y))
     }
 
     // ---- pointer ---------------------------------------------------------------------------
@@ -287,9 +254,7 @@ impl Ui {
         let next = self.hit(x, y).map(|t| t.key);
         if next != self.hover {
             let handler = |key: &Option<String>| {
-                key.as_deref()
-                    .and_then(|k| find(&self.root, k))
-                    .and_then(|n| n.on_hover.clone())
+                key.as_deref().and_then(|k| find(&self.root, k)).and_then(|n| n.on_hover.clone())
             };
             let (leave, enter) = (handler(&self.hover), handler(&next));
             self.hover = next;
@@ -302,17 +267,11 @@ impl Ui {
         }
         if let Some((key, _, scroll)) = self.open.clone()
             && let Some((anchor, count)) = find(&self.root, &key).and_then(|n| {
-                if let Kind::Select { options, .. } = &n.kind {
-                    Some((n.rect, options.len()))
-                } else {
-                    None
-                }
+                if let Kind::Select { options, .. } = &n.kind { Some((n.rect, options.len())) } else { None }
             })
         {
             let (popup, visible) = popup_rect(anchor, count, &self.skin, self.size.1);
-            if let Some(index) =
-                (0..visible).find(|&i| popup_row(popup, i, &self.skin).contains(x, y))
-            {
+            if let Some(index) = (0..visible).find(|&i| popup_row(popup, i, &self.skin).contains(x, y)) {
                 self.open = Some((key, scroll.min(count.saturating_sub(visible)) + index, scroll));
             }
         }
@@ -330,12 +289,7 @@ impl Ui {
         // An open drop-down owns the next click: it picks a row or closes.
         if let Some((key, _, scroll)) = self.open.clone() {
             let anchor = find(&self.root, &key).and_then(|n| {
-                if let Kind::Select {
-                    options,
-                    selected,
-                    on_select,
-                } = &n.kind
-                {
+                if let Kind::Select { options, selected, on_select } = &n.kind {
                     Some((n.rect, options.len(), *selected, on_select.clone()))
                 } else {
                     None
@@ -396,20 +350,12 @@ impl Ui {
         let Some(node) = find(&self.root, key) else {
             return;
         };
-        let Kind::Slider {
-            min,
-            max,
-            step,
-            value,
-            on_change,
-        } = &node.kind
-        else {
+        let Kind::Slider { min, max, step, value, on_change } = &node.kind else {
             return;
         };
         let rect = node.rect;
         let m = self.skin.slider;
-        let frac =
-            ((x - rect.x - m.thumb_start - m.thumb_width / 2.) / m.travel.max(1.)).clamp(0., 1.);
+        let frac = ((x - rect.x - m.thumb_start - m.thumb_width / 2.) / m.travel.max(1.)).clamp(0., 1.);
         let mut next = min + frac * (max - min);
         if *step > 0. {
             next = (min + ((next - min) / step).round() * step).clamp(*min, *max);
@@ -431,9 +377,7 @@ impl Ui {
                     handler();
                 }
             }
-            Kind::Checkbox {
-                checked, on_toggle, ..
-            } => {
+            Kind::Checkbox { checked, on_toggle, .. } => {
                 let (on_toggle, next) = (on_toggle.clone(), !*checked);
                 on_toggle(next);
             }
@@ -446,11 +390,7 @@ impl Ui {
                     Some((key.to_owned(), selected, (selected + 1).saturating_sub(visible)))
                 };
             }
-            Kind::Slider { .. }
-            | Kind::NumberInput { .. }
-            | Kind::Box
-            | Kind::Text(_)
-            | Kind::Image(..) => {}
+            Kind::Slider { .. } | Kind::NumberInput { .. } | Kind::Box | Kind::Text(_) | Kind::Image(..) => {}
         }
     }
 
@@ -464,9 +404,13 @@ impl Ui {
     pub fn key(&mut self, key: Key) {
         match key {
             Key::Tab | Key::BackTab => self.move_focus(key == Key::Tab),
-            Key::Up | Key::Down if self.open.is_none() && self.edit.is_none()
-                && self.focus.as_ref().and_then(|focus| find(&self.root, focus))
-                    .is_none_or(|node| matches!(node.kind, Kind::Button(_) | Kind::ImageButton(_) | Kind::Checkbox { .. })) => {
+            Key::Up | Key::Down
+                if self.open.is_none()
+                    && self.edit.is_none()
+                    && self.focus.as_ref().and_then(|focus| find(&self.root, focus)).is_none_or(|node| {
+                        matches!(node.kind, Kind::Button(_) | Kind::ImageButton(_) | Kind::Checkbox { .. })
+                    }) =>
+            {
                 self.move_focus(key == Key::Down);
             }
             Key::Escape => {
@@ -487,10 +431,7 @@ impl Ui {
         if keys.is_empty() {
             return;
         }
-        let current = self
-            .focus
-            .as_ref()
-            .and_then(|f| keys.iter().position(|k| k == f));
+        let current = self.focus.as_ref().and_then(|f| keys.iter().position(|k| k == f));
         let next = match (current, forward) {
             (None, true) => 0,
             (None, false) => keys.len() - 1,
@@ -498,8 +439,7 @@ impl Ui {
             (Some(i), false) => (i + keys.len() - 1) % keys.len(),
         };
         self.focus = Some(keys[next].clone());
-        if find(&self.root, &keys[next]).is_some_and(|n| matches!(n.kind, Kind::NumberInput { .. }))
-        {
+        if find(&self.root, &keys[next]).is_some_and(|n| matches!(n.kind, Kind::NumberInput { .. })) {
             self.begin_edit(&keys[next].clone());
         }
     }
@@ -520,51 +460,30 @@ impl Ui {
             return;
         };
         match (&node.kind, key) {
+            (Kind::Button(_) | Kind::ImageButton(_) | Kind::Checkbox { .. }, Key::Enter | Key::Space) => {
+                self.activate(&focus)
+            }
             (
-                Kind::Button(_) | Kind::ImageButton(_) | Kind::Checkbox { .. },
-                Key::Enter | Key::Space,
-            ) => self.activate(&focus),
-            (
-                Kind::Slider {
-                    min,
-                    max,
-                    step,
-                    value,
-                    on_change,
-                },
+                Kind::Slider { min, max, step, value, on_change },
                 Key::Left | Key::Right | Key::Down | Key::Up,
             ) => {
                 let delta = if *step > 0. { *step } else { (max - min) / 20. };
-                let sign = if matches!(key, Key::Left | Key::Down) {
-                    -1.
-                } else {
-                    1.
-                };
+                let sign = if matches!(key, Key::Left | Key::Down) { -1. } else { 1. };
                 let next = (value + sign * delta).clamp(*min, *max);
                 if (next - value).abs() > f32::EPSILON {
                     let on_change = on_change.clone();
                     on_change(next);
                 }
             }
-            (
-                Kind::Select {
-                    options,
-                    selected,
-                    on_select,
-                },
-                Key::Up | Key::Down | Key::Left | Key::Right,
-            ) => {
+            (Kind::Select { options, selected, on_select }, Key::Up | Key::Down | Key::Left | Key::Right) => {
                 let count = options.len();
                 if count == 0 {
                     return;
                 }
                 let backwards = matches!(key, Key::Up | Key::Left);
                 if let Some((_, highlight, scroll)) = self.open.clone() {
-                    let next = if backwards {
-                        highlight.saturating_sub(1)
-                    } else {
-                        (highlight + 1).min(count - 1)
-                    };
+                    let next =
+                        if backwards { highlight.saturating_sub(1) } else { (highlight + 1).min(count - 1) };
                     let (_, visible) = popup_rect(node.rect, count, &self.skin, self.size.1);
                     let scroll = if next < scroll {
                         next
@@ -575,11 +494,8 @@ impl Ui {
                     };
                     self.open = Some((focus, next, scroll));
                 } else {
-                    let next = if backwards {
-                        (selected + count - 1) % count
-                    } else {
-                        (selected + 1) % count
-                    };
+                    let next =
+                        if backwards { (selected + count - 1) % count } else { (selected + 1) % count };
                     let on_select = on_select.clone();
                     on_select(next);
                 }
@@ -605,11 +521,7 @@ impl Ui {
             return;
         };
         let Some((min, decimals)) = find(&self.root, &edit_key).and_then(|n| {
-            if let Kind::NumberInput { min, decimals, .. } = &n.kind {
-                Some((*min, *decimals))
-            } else {
-                None
-            }
+            if let Kind::NumberInput { min, decimals, .. } = &n.kind { Some((*min, *decimals)) } else { None }
         }) else {
             return;
         };
@@ -649,10 +561,7 @@ impl Ui {
             return;
         }
         let Some(text) = find(&self.root, key).and_then(|n| {
-            if let Kind::NumberInput {
-                value, decimals, ..
-            } = &n.kind
-            {
+            if let Kind::NumberInput { value, decimals, .. } = &n.kind {
                 Some(format_number(*value, *decimals))
             } else {
                 None
@@ -660,11 +569,7 @@ impl Ui {
         }) else {
             return;
         };
-        self.edit = Some(Edit {
-            key: key.to_owned(),
-            text,
-            fresh: true,
-        });
+        self.edit = Some(Edit { key: key.to_owned(), text, fresh: true });
     }
 
     fn edit_backspace(&mut self) {
@@ -686,13 +591,7 @@ impl Ui {
         let Some(node) = find(&self.root, &edit.key) else {
             return;
         };
-        let Kind::NumberInput {
-            min,
-            max,
-            on_change,
-            ..
-        } = &node.kind
-        else {
+        let Kind::NumberInput { min, max, on_change, .. } = &node.kind else {
             return;
         };
         let Ok(mut value) = edit.text.parse::<f32>() else {

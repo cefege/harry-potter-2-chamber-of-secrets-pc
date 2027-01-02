@@ -16,30 +16,10 @@ pub(crate) enum Kind {
     Text(String),
     Image(crate::paint::TextureRef, crate::paint::Fit),
     Button(String),
-    Checkbox {
-        text: String,
-        checked: bool,
-        on_toggle: Toggle,
-    },
-    Slider {
-        min: f32,
-        max: f32,
-        step: f32,
-        value: f32,
-        on_change: Change,
-    },
-    Select {
-        options: Vec<String>,
-        selected: usize,
-        on_select: Pick,
-    },
-    NumberInput {
-        value: f32,
-        min: f32,
-        max: f32,
-        decimals: usize,
-        on_change: Change,
-    },
+    Checkbox { text: String, checked: bool, on_toggle: Toggle },
+    Slider { min: f32, max: f32, step: f32, value: f32, on_change: Change },
+    Select { options: Vec<String>, selected: usize, on_select: Pick },
+    NumberInput { value: f32, min: f32, max: f32, decimals: usize, on_change: Change },
     ImageButton(Box<ImageButton>),
 }
 
@@ -191,9 +171,7 @@ pub fn row() -> Node {
 
 /// Empty space that grows to fill the free space of its parent.
 pub fn spacer() -> Node {
-    Node::new(Kind::Box)
-        .width(Size::Grow(1.))
-        .height(Size::Grow(1.))
+    Node::new(Kind::Box).width(Size::Grow(1.)).height(Size::Grow(1.))
 }
 
 pub fn label(text: &str) -> Node {
@@ -210,42 +188,18 @@ pub fn button(text: &str) -> Node {
 }
 
 pub fn checkbox(text: &str, checked: bool, on_toggle: impl Fn(bool) + 'static) -> Node {
-    Node::new(Kind::Checkbox {
-        text: text.to_owned(),
-        checked,
-        on_toggle: Rc::new(on_toggle),
-    })
+    Node::new(Kind::Checkbox { text: text.to_owned(), checked, on_toggle: Rc::new(on_toggle) })
 }
 
 /// A horizontal slider over `min..=max`, snapped to `step` (0 for continuous).
-pub fn slider(
-    min: f32,
-    max: f32,
-    step: f32,
-    value: f32,
-    on_change: impl Fn(f32) + 'static,
-) -> Node {
-    Node::new(Kind::Slider {
-        min,
-        max,
-        step,
-        value,
-        on_change: Rc::new(on_change),
-    })
+pub fn slider(min: f32, max: f32, step: f32, value: f32, on_change: impl Fn(f32) + 'static) -> Node {
+    Node::new(Kind::Slider { min, max, step, value, on_change: Rc::new(on_change) })
 }
 
 /// A drop-down list.
-pub fn select<S: AsRef<str>>(
-    options: &[S],
-    selected: usize,
-    on_select: impl Fn(usize) + 'static,
-) -> Node {
+pub fn select<S: AsRef<str>>(options: &[S], selected: usize, on_select: impl Fn(usize) + 'static) -> Node {
     let options = options.iter().map(|s| s.as_ref().to_owned()).collect();
-    Node::new(Kind::Select {
-        options,
-        selected,
-        on_select: Rc::new(on_select),
-    })
+    Node::new(Kind::Select { options, selected, on_select: Rc::new(on_select) })
 }
 
 /// An editable number box. `on_change` fires on every keystroke whose text is a number in
@@ -257,13 +211,7 @@ pub fn number_input(
     decimals: usize,
     on_change: impl Fn(f32) + 'static,
 ) -> Node {
-    Node::new(Kind::NumberInput {
-        value,
-        min,
-        max,
-        decimals,
-        on_change: Rc::new(on_change),
-    })
+    Node::new(Kind::NumberInput { value, min, max, decimals, on_change: Rc::new(on_change) })
 }
 
 impl Kind {
