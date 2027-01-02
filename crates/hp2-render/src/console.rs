@@ -1,10 +1,9 @@
 //! Rust dispatch policy for `URender::Exec`.
 //!
-//! Native callbacks retain the renderer fields, `FOutputDevice`, and the UE1
-//! scalar parsers. Rust owns the ordered command grammar and every branch
+//! The host closure passed to [`exec_with`] retains the renderer fields, `FOutputDevice`,
+//! and the UE1 scalar parsers. Rust owns the ordered command grammar and every branch
 //! selection, preserving the legacy `ParseCommand` cursor semantics.
 
-use std::ffi::c_void;
 use std::ptr::null;
 
 use hp2_core::ansi::Tchar as TChar;
@@ -48,25 +47,6 @@ pub enum Hp2RenderConsoleLeaf {
     Mlod = 31,
     Mlmode = 32,
     Mlfix = 33,
-}
-
-#[repr(C)]
-pub struct Hp2RenderConsoleServices {
-    pub opaque: *mut c_void,
-    /// Return zero on success, otherwise the captured native failure status.
-    /// `text` is the command tail for scalar commands and null for toggles.
-    pub invoke: unsafe extern "C" fn(*mut c_void, u32, *const c_void) -> i32,
-}
-
-impl Hp2RenderConsoleServices {
-    unsafe fn call(&self, leaf: Hp2RenderConsoleLeaf, text: *const TChar) -> Result<(), i32> {
-        // SAFETY: callers supply a live callback/context and `text` is either
-        // null or a cursor into the live terminated command buffer.
-        match unsafe { (self.invoke)(self.opaque, leaf as u32, text.cast()) } {
-            0 => Ok(()),
-            status => Err(status),
-        }
-    }
 }
 
 const fn wide<const N: usize>(bytes: &[u8; N]) -> [TChar; N] {
@@ -139,14 +119,6 @@ const STAT_TOGGLES: [(&[TChar], Hp2RenderConsoleLeaf); 22] = [
     (&STAT_EARI_DETAIL, Hp2RenderConsoleLeaf::StatEariDetail),
     (&STAT_ANIM, Hp2RenderConsoleLeaf::StatAnim),
 ];
-
-/// Runs the legacy command chain through the Native adapter.
-///
-/// # Safety
-/// The command buffer remains live and NUL-terminated throughout the synchronous dispatch.
-pub unsafe fn exec(services: &Hp2RenderConsoleServices, command: *const TChar) -> Result<bool, i32> {
-    unsafe { exec_with(command, |leaf, text| services.call(leaf, text)) }
-}
 
 /// Runs the shared command grammar with a typed host for every renderer operation.
 ///
@@ -221,29 +193,34 @@ mod tests {
         calls: Vec<(Hp2RenderConsoleLeaf, Option<Vec<TChar>>)>,
     }
 
-    unsafe extern "C" fn invoke(opaque: *mut c_void, op: u32, text: *const c_void) -> i32 {
-        let recording = unsafe { &mut *opaque.cast::<Recording>() };
-        let tail = text.cast::<TChar>();
-        let tail = if tail.is_null() {
-            None
-        } else {
-            let mut length = 0;
-            while unsafe { *tail.add(length) } != 0 {
-                length += 1;
-            }
-            Some(unsafe { std::slice::from_raw_parts(tail, length) }.to_vec())
-        };
-        let leaf = unsafe { std::mem::transmute::<u32, Hp2RenderConsoleLeaf>(op) };
-        recording.calls.push((leaf, tail));
-        0
+    impl Recording {
+        /// Records the leaf and a copy of its command tail, then succeeds.
+        ///
+        /// # Safety
+        /// `tail` is null or a live NUL-terminated cursor into the command buffer.
+        unsafe fn invoke(&mut self, leaf: Hp2RenderConsoleLeaf, tail: *const TChar) -> Result<(), i32> {
+            let tail = if tail.is_null() {
+                None
+            } else {
+                let mut length = 0;
+                while unsafe { *tail.add(length) } != 0 {
+                    length += 1;
+                }
+                Some(unsafe { std::slice::from_raw_parts(tail, length) }.to_vec())
+            };
+            self.calls.push((leaf, tail));
+            Ok(())
+        }
     }
 
     fn run(command: &str) -> (bool, Recording) {
         let mut command: Vec<TChar> = command.bytes().map(TChar::from).collect();
         command.push(0);
         let mut recording = Recording::default();
-        let services = Hp2RenderConsoleServices { opaque: (&mut recording as *mut Recording).cast(), invoke };
-        let handled = unsafe { exec(&services, command.as_ptr()) }.unwrap();
+        // SAFETY: `command` is NUL-terminated and outlives the synchronous dispatch;
+        // every tail the grammar passes is null or a cursor into it.
+        let handled =
+            unsafe { exec_with(command.as_ptr(), |leaf, text| recording.invoke(leaf, text)) }.unwrap();
         (handled, recording)
     }
 
