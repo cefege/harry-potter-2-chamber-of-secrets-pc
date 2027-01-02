@@ -219,9 +219,7 @@ impl Decoder {
             if state.residue_offset < state.residue.len() {
                 let available = state.residue.len() - state.residue_offset;
                 let n = available.min(dest.len());
-                dest[..n].copy_from_slice(
-                    &state.residue[state.residue_offset..state.residue_offset + n],
-                );
+                dest[..n].copy_from_slice(&state.residue[state.residue_offset..state.residue_offset + n]);
                 state.residue_offset += n;
                 return n as i64;
             }
@@ -355,10 +353,7 @@ mod tests {
         // lives in Tests/AudioTests.cpp (PcmMatchesWithinOneLsb), which has
         // the independent oracle this crate does not link.
         let path = stock_fixture_path();
-        assert!(
-            std::path::Path::new(&path).is_file(),
-            "stock fixture must exist to run this ignored test"
-        );
+        assert!(std::path::Path::new(&path).is_file(), "stock fixture must exist to run this ignored test");
         let mut decoder = Decoder::new();
         assert!(decoder.open(&path), "stock fixture opens");
         assert_eq!(decoder.channels(), 2);
@@ -376,11 +371,7 @@ mod tests {
         // libvorbisfile on this exact fixture produces 1_765_376 bytes
         // (measured directly against the pinned libvorbisfile source this
         // workspace builds; see this module's doc comment).
-        assert_eq!(
-            all.len(),
-            1_765_376,
-            "decoded byte count must match libvorbisfile"
-        );
+        assert_eq!(all.len(), 1_765_376, "decoded byte count must match libvorbisfile");
 
         // Looping: seek_to_start then a second pass must read-produce data
         // again from the beginning.
@@ -388,10 +379,6 @@ mod tests {
         let mut second = [0u8; 4096];
         let n = decoder.read(&mut second);
         assert!(n > 0, "post-seek read must produce data");
-        assert_eq!(
-            &second[..n as usize],
-            &all[..n as usize],
-            "seek_to_start restarts from the beginning"
-        );
+        assert_eq!(&second[..n as usize], &all[..n as usize], "seek_to_start restarts from the beginning");
     }
 }

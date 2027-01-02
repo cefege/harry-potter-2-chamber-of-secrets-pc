@@ -486,12 +486,7 @@ impl RangeFit {
         let start_fit = grid.mul(start).add(half).truncate().mul(gridrcp);
         let end_fit = grid.mul(end).add(half).truncate().mul(gridrcp);
 
-        RangeFit {
-            start: start_fit,
-            end: end_fit,
-            metric,
-            besterror: FLT_MAX,
-        }
+        RangeFit { start: start_fit, end: end_fit, metric, besterror: FLT_MAX }
     }
 
     fn compress3(&mut self, colours: &ColourSet, block: &mut [u8; 8]) {
@@ -538,11 +533,8 @@ impl ClusterFit {
             Some(m) => Vec4::new(m[0], m[1], m[2], 1.0),
             None => Vec4::splat(1.0),
         };
-        let covariance = compute_weighted_covariance(
-            colours.count,
-            colours.points_slice(),
-            colours.weights_slice(),
-        );
+        let covariance =
+            compute_weighted_covariance(colours.count, colours.points_slice(), colours.weights_slice());
         let principle = compute_principle_component(&covariance);
         ClusterFit {
             snapshot: *colours,
@@ -637,24 +629,15 @@ impl ClusterFit {
 
                     let alphabeta_sum = part1.mul(half_half2).splat_w();
 
-                    let factor = negative_multiply_subtract(
-                        alphabeta_sum,
-                        alphabeta_sum,
-                        alpha2_sum.mul(beta2_sum),
-                    )
-                    .reciprocal();
-                    let mut a = negative_multiply_subtract(
-                        betax_sum,
-                        alphabeta_sum,
-                        alphax_sum.mul(beta2_sum),
-                    )
-                    .mul(factor);
-                    let mut b = negative_multiply_subtract(
-                        alphax_sum,
-                        alphabeta_sum,
-                        betax_sum.mul(alpha2_sum),
-                    )
-                    .mul(factor);
+                    let factor =
+                        negative_multiply_subtract(alphabeta_sum, alphabeta_sum, alpha2_sum.mul(beta2_sum))
+                            .reciprocal();
+                    let mut a =
+                        negative_multiply_subtract(betax_sum, alphabeta_sum, alphax_sum.mul(beta2_sum))
+                            .mul(factor);
+                    let mut b =
+                        negative_multiply_subtract(alphax_sum, alphabeta_sum, betax_sum.mul(alpha2_sum))
+                            .mul(factor);
 
                     a = one.min(zero.max(a));
                     b = one.min(zero.max(b));
@@ -776,18 +759,12 @@ impl ClusterFit {
                             alpha2_sum.mul(beta2_sum),
                         )
                         .reciprocal();
-                        let mut a = negative_multiply_subtract(
-                            betax_sum,
-                            alphabeta_sum,
-                            alphax_sum.mul(beta2_sum),
-                        )
-                        .mul(factor);
-                        let mut b = negative_multiply_subtract(
-                            alphax_sum,
-                            alphabeta_sum,
-                            betax_sum.mul(alpha2_sum),
-                        )
-                        .mul(factor);
+                        let mut a =
+                            negative_multiply_subtract(betax_sum, alphabeta_sum, alphax_sum.mul(beta2_sum))
+                                .mul(factor);
+                        let mut b =
+                            negative_multiply_subtract(alphax_sum, alphabeta_sum, betax_sum.mul(alpha2_sum))
+                                .mul(factor);
 
                         a = one.min(zero.max(a));
                         b = one.min(zero.max(b));

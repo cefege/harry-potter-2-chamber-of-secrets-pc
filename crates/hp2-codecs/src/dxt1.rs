@@ -16,11 +16,7 @@ fn expand565(value: u16) -> [u8; 3] {
     let r5 = ((value >> 11) & 0x1f) as u32;
     let g6 = ((value >> 5) & 0x3f) as u32;
     let b5 = (value & 0x1f) as u32;
-    [
-        ((r5 << 3) | (r5 >> 2)) as u8,
-        ((g6 << 2) | (g6 >> 4)) as u8,
-        ((b5 << 3) | (b5 >> 2)) as u8,
-    ]
+    [((r5 << 3) | (r5 >> 2)) as u8, ((g6 << 2) | (g6 >> 4)) as u8, ((b5 << 3) | (b5 >> 2)) as u8]
 }
 
 /// Decodes one 8-byte DXT1 block into 16 RGBA pixels (64 bytes, row-major,
@@ -33,25 +29,13 @@ pub fn decode_block(block: &[u8; 8]) -> [u8; 64] {
     let (c2, c3, index3_transparent) = if color0 > color1 {
         let mix = |a: u8, b: u8, wa: u32, wb: u32| ((a as u32 * wa + b as u32 * wb) / 3) as u8;
         (
-            [
-                mix(c0[0], c1[0], 2, 1),
-                mix(c0[1], c1[1], 2, 1),
-                mix(c0[2], c1[2], 2, 1),
-            ],
-            [
-                mix(c0[0], c1[0], 1, 2),
-                mix(c0[1], c1[1], 1, 2),
-                mix(c0[2], c1[2], 1, 2),
-            ],
+            [mix(c0[0], c1[0], 2, 1), mix(c0[1], c1[1], 2, 1), mix(c0[2], c1[2], 2, 1)],
+            [mix(c0[0], c1[0], 1, 2), mix(c0[1], c1[1], 1, 2), mix(c0[2], c1[2], 1, 2)],
             false,
         )
     } else {
         let avg = |a: u8, b: u8| (((a as u32) + (b as u32)) / 2) as u8;
-        (
-            [avg(c0[0], c1[0]), avg(c0[1], c1[1]), avg(c0[2], c1[2])],
-            [0u8, 0, 0],
-            true,
-        )
+        ([avg(c0[0], c1[0]), avg(c0[1], c1[1]), avg(c0[2], c1[2])], [0u8, 0, 0], true)
     };
     let colors = [c0, c1, c2, c3];
     let alphas: [u8; 4] = [255, 255, 255, if index3_transparent { 0 } else { 255 }];
@@ -80,12 +64,7 @@ mod tests {
         // (S3tcCompat.cpp swaps R/B itself when writing BGRA).
         let block = [0x00, 0xf8, 0xe0, 0x07, 0xe4, 0xe4, 0xe4, 0xe4];
         let pixels = decode_block(&block);
-        let expected_row = [
-            [255u8, 0, 0, 255],
-            [0, 255, 0, 255],
-            [170, 85, 0, 255],
-            [85, 170, 0, 255],
-        ];
+        let expected_row = [[255u8, 0, 0, 255], [0, 255, 0, 255], [170, 85, 0, 255], [85, 170, 0, 255]];
         for row in 0..4 {
             for (col, exp) in expected_row.iter().enumerate() {
                 let p = (row * 4 + col) * 4;
@@ -99,12 +78,7 @@ mod tests {
         // Tests/Dxt1Tests.cpp TestKnownTransparentBlock.
         let block = [0x00, 0x00, 0xff, 0xff, 0xe4, 0xe4, 0xe4, 0xe4];
         let pixels = decode_block(&block);
-        let expected = [
-            [0u8, 0, 0, 255],
-            [255, 255, 255, 255],
-            [127, 127, 127, 255],
-            [0, 0, 0, 0],
-        ];
+        let expected = [[0u8, 0, 0, 255], [255, 255, 255, 255], [127, 127, 127, 255], [0, 0, 0, 0]];
         for (col, exp) in expected.iter().enumerate() {
             let p = col * 4;
             assert_eq!(&pixels[p..p + 4], &exp[..], "col {col}");

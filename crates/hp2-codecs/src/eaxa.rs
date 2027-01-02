@@ -39,11 +39,7 @@ fn floor_divide(value: i32, divisor: i32) -> i32 {
 }
 
 fn scale_nibble(nibble: i32, range: i32) -> i32 {
-    if range <= 12 {
-        nibble * (1 << (12 - range))
-    } else {
-        floor_divide(nibble, 1 << (range - 12))
-    }
+    if range <= 12 { nibble * (1 << (12 - range)) } else { floor_divide(nibble, 1 << (range - 12)) }
 }
 
 fn clamp_sample(sample: i32) -> i16 {
@@ -153,10 +149,7 @@ impl Decoder {
             // for `bytes` reads; the loop guard above keeps encoded_offset
             // within [0, encoded_bytes - 15], so this block is in bounds.
             let block = unsafe {
-                std::slice::from_raw_parts(
-                    self.encoded_data.offset(self.encoded_offset as isize),
-                    15,
-                )
+                std::slice::from_raw_parts(self.encoded_data.offset(self.encoded_offset as isize), 15)
             };
             let predictor = (block[0] >> 4) as usize;
             let range = (block[0] & 15) as i32;
@@ -164,16 +157,8 @@ impl Decoder {
             let block_samples = self.samples_remaining.min(28);
             for index in 0..block_samples {
                 let packed = block[1 + (index / 2) as usize];
-                let unsigned_nibble = (if index & 1 != 0 {
-                    packed & 15
-                } else {
-                    packed >> 4
-                }) as i32;
-                let signed_nibble = if unsigned_nibble >= 8 {
-                    unsigned_nibble - 16
-                } else {
-                    unsigned_nibble
-                };
+                let unsigned_nibble = (if index & 1 != 0 { packed & 15 } else { packed >> 4 }) as i32;
+                let signed_nibble = if unsigned_nibble >= 8 { unsigned_nibble - 16 } else { unsigned_nibble };
                 let sample = scale_nibble(signed_nibble, range);
                 let accumulator = sample as i64 * 256
                     + coefficients.c0 as i64 * self.history1 as i64
@@ -293,10 +278,13 @@ mod tests {
             assert_eq!(split.decode(actual.as_mut_ptr().add(28), 2), 0);
         }
         assert_eq!(&actual[..28], &expected);
-        assert_eq!(expected, [
-            3, 5, 7, 9, 11, 13, 15, 17, 18, 19, 20, 21, 22, 23,
-            24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 33, 33, 33, 33,
-        ]);
+        assert_eq!(
+            expected,
+            [
+                3, 5, 7, 9, 11, 13, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+                33, 33, 33, 33,
+            ]
+        );
         assert_eq!(&actual[28..], &[0, 0]);
     }
 
