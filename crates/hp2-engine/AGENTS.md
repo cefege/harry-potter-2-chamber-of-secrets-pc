@@ -24,7 +24,7 @@ are gated on the feature, including the retail fixture `render_test_support::own
 - World and actors: `level*.rs`, `actor*.rs`, `pawn*.rs`, `physic.rs`, `mover*.rs`, `route*.rs`.
 - Script natives: `engine_vm_native.rs`, `*_vm_native.rs`, `latent_poll.rs`, `compiled_script/`.
 - Gameplay: `gameplay/` (Flipendo policy; `gameplay/retail/` holds frozen-layout adapters).
-- Network/demo: `net_*.rs`, `demo_owner.rs`, `replay_owner.rs`.
+- Network/demo: `net_*.rs` (channels: `net_chan/`), `demo_owner.rs`, `replay_owner.rs`.
 - Input: `input*.rs`, `binding_*.rs`, `platform_owner.rs`.
 - Rendering glue: `render_owner.rs`, `canvas*.rs`, `texture_owner.rs`, `render_device_owner.rs`
   (state and class table; `render_device_owner/`: lifecycle, draw, live graphics, `CorePolicy`).
