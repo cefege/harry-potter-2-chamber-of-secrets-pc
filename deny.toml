@@ -30,12 +30,6 @@ all-features = false
 yanked = "deny"
 unmaintained = "all"
 ignore = [
-    # rtrb 0.3.2 (pinned `=0.3.2` by hp2-audio): double free when an element's Drop
-    # panics inside `ReadChunk::commit`/`commit_all`. hp2-audio's mixer queues use only
-    # `Producer::push` and `Consumer::pop`, never the chunk API, and the queued
-    # `Command`/`Completion` values have no panicking Drop. Fixed upstream in 0.3.5;
-    # remove this entry when the pin is raised in a separate dependency task.
-    { id = "RUSTSEC-2026-0274", reason = "chunk API unused by hp2-audio; pin bump is a separate task" },
     # ttf-parser 0.25.1 is unmaintained (no safe upgrade exists). Reached only through
     # winit's Linux Wayland client-side decorations (winit -> sctk-adwaita -> ab_glyph
     # -> owned_ttf_parser); the game's own text does not use it.
