@@ -1,0 +1,53 @@
+# Whole-crate rustfmt commits (formatting only, plus the minimal fixes each commit message
+# names). Skip them in blame: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format hp2-ffi-support with rustfmt
+ffa05b8e199fb3d106bcf66db4f7f87efdf0eee4
+
+# Format hp2-file-hash with rustfmt
+9330ebf5b3d69349dcdd3284baf239c4f0975987
+
+# Format hp2-abi with rustfmt
+affc6002e883e6876c74c8e0021103cba145cf07
+
+# Format hp2-codecs with rustfmt
+56512e74c5440af14c252a1d372028501dd78ba9
+
+# Format hp2-ini with rustfmt
+9abad9830c36884186718a11857889219c64f988
+
+# Format hp2-bootstrap-paths with rustfmt
+f2d55138347ab2b09207bf8d97d527a2550011bf
+
+# Format hp2-fire with rustfmt
+564c11477514f3b8b2af08a71095eab8ee043e38
+
+# Format hp2-ui with rustfmt
+93c98e27c3b2fd49e4b8803456348e6d557a5986
+
+# Format hp2-launcher with rustfmt
+5ccb1ad47fa4710119b00f76227e0c22439ef298
+
+# Format hp2-import with rustfmt
+066a7fff386bfbd86eab3d71fd9681c6cd18c9ff
+
+# Format hp2-audio with rustfmt
+09f3aa8a614507d7cbb3a19b070351d355986fe7
+
+# Format hp2-game with rustfmt
+0ccf3380744b74d75cbb14fe675702d7b9d84260
+
+# Format hp2-platform with rustfmt
+195dd95efef3a303090e26359057a55028343e9a
+
+# Format hp2-wgpu with rustfmt
+6a87ce665c8217160e0ade29de2fa3dd5c24a773
+
+# Format hp2-render with rustfmt
+c13be3d92f576b7d45ecd350a1167782dd82b6ef
+
+# Format hp2-core with rustfmt
+765c74077a901e800a75f8c00fabca899635a713
+
+# Format hp2-engine with rustfmt
+c131791ed0afe573e01debda6c63fd572706c98f
