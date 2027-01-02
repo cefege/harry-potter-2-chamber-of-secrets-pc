@@ -238,7 +238,15 @@ fn home() -> Option<Bytes> {
     {
         env("APPDATA").filter(|directory| path(directory).is_absolute())
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    // iOS sets HOME to the app's sandbox container (`NSHomeDirectory()`); its
+    // `Library/Application Support` is private to the app and kept across updates.
+    // MOBILE: imported data there is included in device backups; a shipping build
+    // should mark `Data` with NSURLIsExcludedFromBackupKey.
+    #[cfg(target_os = "ios")]
+    {
+        canonical(&env("HOME")?)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "ios", windows)))]
     {
         if let Some(xdg) = env("XDG_DATA_HOME").filter(|s| s.first() == Some(&b'/')) {
             return Some(xdg);
@@ -247,7 +255,11 @@ fn home() -> Option<Bytes> {
     }
 }
 fn app_suffix() -> &'static [u8] {
-    if cfg!(target_os = "macos") { b"Library/Application Support/Harry Potter 2" } else { b"harry-potter-2" }
+    if cfg!(any(target_os = "macos", target_os = "ios")) {
+        b"Library/Application Support/Harry Potter 2"
+    } else {
+        b"harry-potter-2"
+    }
 }
 fn conventional(home: &[u8], leaf: &[u8]) -> Bytes {
     join(&join(home, app_suffix()), leaf)

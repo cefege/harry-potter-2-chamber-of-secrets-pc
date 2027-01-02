@@ -92,7 +92,8 @@ fn default_logs_dir() -> Option<PathBuf> {
     {
         let home = PathBuf::from(std::env::var_os("HOME").filter(|home| !home.is_empty())?);
         let xdg = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from);
-        Some(app_root(&home, xdg.as_deref(), cfg!(target_os = "macos")).join("Logs"))
+        // iOS keeps the macOS layout inside its sandbox container (`hp2-bootstrap-paths`).
+        Some(app_root(&home, xdg.as_deref(), cfg!(any(target_os = "macos", target_os = "ios"))).join("Logs"))
     }
 }
 

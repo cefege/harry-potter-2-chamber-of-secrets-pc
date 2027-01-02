@@ -426,6 +426,14 @@ cargo xtask miri                      # curated hp2-core unit tests under Miri (
   no SDK, NDK or Xcode project needed) for exactly `-p hp2-game` and `-p hp2-import --lib
   --no-default-features`, without `--all-targets`; CI's `mobile` job (push, or
   `platform` `all`/`mobile`) runs the same six commands.
+- iOS Simulator (development only, no Xcode project): with Xcode and a simulator runtime
+  installed, `Build/ios/sim.sh all` builds the `hp2-mobile` staticlib for
+  `aarch64-apple-ios-sim`, links a generated `main.c` into an unsigned `HP2.app` under
+  `out/ios-sim/`, boots a simulator headless with `simctl`, installs the app, copies the
+  prepared retail overlay into its container (`Library/Application Support/Harry Potter
+  2/Data/Retail`) and launches it, saving the log and screenshots. The Command Line Tools
+  alone are not enough (no iOS SDK, no `simctl`). See
+  [`Build/ios/README.md`](../Build/ios/README.md).
 - `miri` runs the hp2-core library unit-test modules listed in `MIRI_FILTERS`
   (`crates/xtask/src/main.rs`) under Miri with the default Stacked Borrows model and no
   Miri flags, using the dated nightly `MIRI_TOOLCHAIN` only for this check (install it with

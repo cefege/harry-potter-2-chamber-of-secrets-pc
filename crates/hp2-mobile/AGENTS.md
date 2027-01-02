@@ -11,8 +11,9 @@ iOS/Android only. On desktop and web this crate is empty. It exists separately b
 Cargo cannot scope `crate-type` by target and Corrosion would import a `cdylib`/
 `staticlib` from `hp2-game` on desktop.
 
-Status: compile-only. There is no Gradle or Xcode project, nothing is launched, and no
-phone result is evidence for any other platform.
+Status: compile-only. There is no Gradle or Xcode project and no phone result is
+evidence for any other platform. `Build/ios/sim.sh` (see its README) packages and runs
+the staticlib in the iOS Simulator where Xcode is installed; it has not been run yet.
 
 ## Entry points
 
