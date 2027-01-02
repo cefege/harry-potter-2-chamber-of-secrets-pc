@@ -21,7 +21,7 @@ are gated on the feature, including the retail fixture `render_test_support::own
 - Owner and script catalog: `core_owner.rs` (`EngineOwner`, `production_script_bindings`).
 - Game loop: `game_engine_owner.rs`, `game_init*.rs`, `game_tick*.rs`, `game_load_map*.rs`, `game_travel*.rs`.
 - Saves: `game_save.rs`, `game_save_owner.rs`, `save_notification.rs`, `save_slot_recovery.rs`.
-- World and actors: `level*.rs`, `actor*.rs`, `pawn*.rs`, `physic.rs`, `mover*.rs`, `route*.rs`.
+- World and actors: `level*.rs`, `actor*.rs` (`actor/`), `pawn*.rs`, `physic.rs`, `mover*.rs`, `route*.rs`.
 - Script natives: `engine_vm_native.rs`, `*_vm_native.rs`, `latent_poll.rs`, `compiled_script/`.
 - Gameplay: `gameplay/` (Flipendo policy; `gameplay/retail/` holds frozen-layout adapters).
 - Network/demo: `net_*.rs` (channels: `net_chan/`), `demo_owner.rs`, `replay_owner.rs`.
