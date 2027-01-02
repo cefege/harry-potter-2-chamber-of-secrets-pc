@@ -45,17 +45,24 @@ pub struct FireLineSeg {
     pub ylen: u8,
 }
 
-/// Checked native trace callbacks. A missing callback or nonzero status stops
-/// the current Rust operation. Native implementations catch with `Hp2FfiCall`;
-/// they must never unwind through this ordinary C ABI.
+/// Checked trace callbacks (Rust ABI). A missing callback or nonzero status stops
+/// the current Rust operation. `context` stays a raw pointer: a callback may
+/// reenter the fire kernels or relocate the arenas it describes.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct FireTraceHooks {
     pub context: *mut c_void,
-    pub init_tables: Option<extern "C" fn(*mut c_void, u64, u64, u64) -> i32>,
-    pub speed_rand: Option<extern "C" fn(*mut c_void, u32, u8) -> i32>,
-    pub burn_write: Option<extern "C" fn(*mut c_void, *mut c_void, i32, u32, u8, u8) -> i32>,
+    pub init_tables: Option<FireInitTablesHook>,
+    pub speed_rand: Option<FireSpeedRandHook>,
+    pub burn_write: Option<FireBurnWriteHook>,
 }
+
+/// `(context, before, after, fingerprint)` after `InitTables`; zero succeeds.
+pub type FireInitTablesHook = fn(*mut c_void, u64, u64, u64) -> i32;
+/// `(context, index, value)` after each `SpeedRand` draw; zero succeeds.
+pub type FireSpeedRandHook = fn(*mut c_void, u32, u8) -> i32;
+/// `(context, texture, spark, offset, before, value)` for each burn write; zero succeeds.
+pub type FireBurnWriteHook = fn(*mut c_void, *mut c_void, i32, u32, u8, u8) -> i32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FireCallbackError;
@@ -79,12 +86,12 @@ pub struct FireArena<T> {
 pub struct FireInitServices {
     pub context: *mut c_void,
     pub trace: FireTraceHooks,
-    pub ordinal: Option<extern "C" fn(*mut c_void, *mut u64) -> i32>,
-    pub scoped: Option<extern "C" fn(*mut c_void, u64) -> i32>,
-    pub sine: Option<extern "C" fn(*mut c_void, f32, *mut f64) -> i32>,
-    pub random: Option<extern "C" fn(*mut c_void, *mut i32) -> i32>,
+    pub ordinal: Option<fn(*mut c_void, *mut u64) -> i32>,
+    pub scoped: Option<fn(*mut c_void, u64) -> i32>,
+    pub sine: Option<fn(*mut c_void, f32, *mut f64) -> i32>,
+    pub random: Option<fn(*mut c_void, *mut i32) -> i32>,
     /// Optional copy into host-owned mirror tables; Rust consumers use globals directly.
-    pub publish: Option<extern "C" fn(*mut c_void) -> i32>,
+    pub publish: Option<fn(*mut c_void) -> i32>,
 }
 
 impl FireTraceHooks {
@@ -126,13 +133,13 @@ pub(crate) fn checked(status: i32) -> Result<(), FireCallbackError> {
     if status == 0 { Ok(()) } else { Err(FireCallbackError) }
 }
 
-extern "C" fn noop_init_tables(_: *mut c_void, _: u64, _: u64, _: u64) -> i32 {
+fn noop_init_tables(_: *mut c_void, _: u64, _: u64, _: u64) -> i32 {
     0
 }
-extern "C" fn noop_speed_rand(_: *mut c_void, _: u32, _: u8) -> i32 {
+fn noop_speed_rand(_: *mut c_void, _: u32, _: u8) -> i32 {
     0
 }
-extern "C" fn noop_burn_write(_: *mut c_void, _: *mut c_void, _: i32, _: u32, _: u8, _: u8) -> i32 {
+fn noop_burn_write(_: *mut c_void, _: *mut c_void, _: i32, _: u32, _: u8, _: u8) -> i32 {
     0
 }
 
@@ -140,7 +147,7 @@ extern "C" fn noop_burn_write(_: *mut c_void, _: *mut c_void, _: i32, _: u32, _:
 mod tests {
     use super::*;
 
-    extern "C" fn fail(_: *mut c_void, _: u32, _: u8) -> i32 {
+    fn fail(_: *mut c_void, _: u32, _: u8) -> i32 {
         17
     }
 
@@ -154,7 +161,7 @@ mod tests {
         assert_eq!(FireTraceHooks::NOOP.speed_rand(1, 2), Ok(()));
     }
 
-    extern "C" fn reenter(context: *mut c_void, _: u32, _: u8) -> i32 {
+    fn reenter(context: *mut c_void, _: u32, _: u8) -> i32 {
         // A distinct session must not deadlock on an outer global guard, and
         // its no-op hook must not replace the outer invocation's hook.
         if crate::globals::FireSession::new(FireTraceHooks::NOOP).speed_rand().is_err() {
@@ -187,7 +194,7 @@ mod tests {
         first: u8,
     }
 
-    extern "C" fn relocate_then_fail(context: *mut c_void, _: u32, value: u8) -> i32 {
+    fn relocate_then_fail(context: *mut c_void, _: u32, value: u8) -> i32 {
         unsafe {
             let context = &mut *context.cast::<Relocation>();
             context.calls += 1;

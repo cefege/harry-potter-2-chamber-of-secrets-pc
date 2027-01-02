@@ -127,10 +127,12 @@ is argued separately.
 
 One observable difference is inherent and must be checked per conversion: the workspace
 unwinds on panic, and a panic cannot leave an `extern "C" fn`, so today it aborts the process
-there. Through a Rust-ABI call it unwinds instead, up to the nearest `catch_unwind` (the boot
-host's main-loop guard in `hp2-game`). Convert only callbacks whose bodies cannot panic on the
-paths they run (no indexing, `unwrap` or `expect` that the original guards did not already
-make unreachable), or record why unwinding there is acceptable.
+there. Through a Rust-ABI call it unwinds instead: into the Rust caller, running its drops,
+until the next remaining `extern "C"` frame aborts or the nearest `catch_unwind` (the boot
+host's guard in `hp2-game`, which reports the panic and exits with status 1) stops it.
+Convert only callbacks whose bodies cannot panic on the paths they run (no indexing, `unwrap`
+or `expect` that the original guards did not already make unreachable), or record why the
+unwinding path is acceptable (for example, it drops no lock or guard whose state matters).
 
 `cargo xtask extern-c` (CI's Linux x64 job) fails when a crate's count of Rust-to-Rust
 `extern "C" fn` occurrences (families a, b and g of `Build/extern_c_inventory.py`) differs

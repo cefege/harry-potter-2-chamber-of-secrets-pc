@@ -137,7 +137,7 @@ fn refresh_water(raw: *mut c_void, push_state: bool) -> bool {
     }
     true
 }
-extern "C" fn water_init_tables(raw: *mut c_void, before: u64, after: u64, fingerprint: u64) -> i32 {
+fn water_init_tables(raw: *mut c_void, before: u64, after: u64, fingerprint: u64) -> i32 {
     if !refresh_water(raw, true) {
         return 1;
     }
@@ -151,7 +151,7 @@ extern "C" fn water_init_tables(raw: *mut c_void, before: u64, after: u64, finge
     }
     status
 }
-extern "C" fn water_speed_rand(raw: *mut c_void, index: u32, value: u8) -> i32 {
+fn water_speed_rand(raw: *mut c_void, index: u32, value: u8) -> i32 {
     if !refresh_water(raw, true) {
         return 1;
     }
@@ -165,7 +165,7 @@ extern "C" fn water_speed_rand(raw: *mut c_void, index: u32, value: u8) -> i32 {
     }
     status
 }
-extern "C" fn water_burn_write(
+fn water_burn_write(
     raw: *mut c_void,
     texture: *mut c_void,
     spark: i32,

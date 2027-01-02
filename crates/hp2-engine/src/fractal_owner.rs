@@ -347,13 +347,13 @@ impl<'a> TraceContext<'a> {
     }
 }
 
-extern "C" fn trace_init_tables(raw: *mut c_void, before: u64, after: u64, fingerprint: u64) -> i32 {
+fn trace_init_tables(raw: *mut c_void, before: u64, after: u64, fingerprint: u64) -> i32 {
     trace_event(raw, crate::core_owner::FireTraceEvent::InitTables { before, after, fingerprint })
 }
-extern "C" fn trace_speed_rand(raw: *mut c_void, index: u32, value: u8) -> i32 {
+fn trace_speed_rand(raw: *mut c_void, index: u32, value: u8) -> i32 {
     trace_event(raw, crate::core_owner::FireTraceEvent::SpeedRand { index, value })
 }
-extern "C" fn trace_burn_write(
+fn trace_burn_write(
     raw: *mut c_void,
     texture: *mut c_void,
     spark: i32,
@@ -416,14 +416,7 @@ unsafe fn refresh_fire_arenas(state: *mut FireTraceState<'_>) -> RuntimeResult<(
     Ok(())
 }
 
-unsafe extern "C" fn fractal_leaf(
-    raw: *mut c_void,
-    leaf: FractalLeaf,
-    a: i64,
-    b: i64,
-    c: i64,
-    result: *mut i64,
-) -> i32 {
+unsafe fn fractal_leaf(raw: *mut c_void, leaf: FractalLeaf, a: i64, b: i64, c: i64, result: *mut i64) -> i32 {
     if raw.is_null() || result.is_null() {
         return 1;
     }
@@ -677,7 +670,7 @@ struct InitContext<'a> {
     access: CoreAccess<'a>,
     trace: TraceContext<'a>,
 }
-extern "C" fn init_ordinal(raw: *mut c_void, out: *mut u64) -> i32 {
+fn init_ordinal(raw: *mut c_void, out: *mut u64) -> i32 {
     if raw.is_null() || out.is_null() {
         return 1;
     }
@@ -685,14 +678,14 @@ extern "C" fn init_ordinal(raw: *mut c_void, out: *mut u64) -> i32 {
     unsafe { out.write_unaligned(ordinal) };
     0
 }
-extern "C" fn init_sine(_: *mut c_void, angle: f32, out: *mut f64) -> i32 {
+fn init_sine(_: *mut c_void, angle: f32, out: *mut f64) -> i32 {
     if out.is_null() {
         return 1;
     }
     unsafe { out.write_unaligned(hp2_core::ansi_math::sin(angle as f64)) };
     0
 }
-extern "C" fn init_random(raw: *mut c_void, out: *mut i32) -> i32 {
+fn init_random(raw: *mut c_void, out: *mut i32) -> i32 {
     if raw.is_null() || out.is_null() {
         return 1;
     }
@@ -702,7 +695,7 @@ extern "C" fn init_random(raw: *mut c_void, out: *mut i32) -> i32 {
 }
 // Rust consumers read the canonical hp2-fire tables directly; there is no
 // separate C++ table copy to publish in the Rust-owned graph.
-extern "C" fn init_scoped(raw: *mut c_void, before: u64) -> i32 {
+fn init_scoped(raw: *mut c_void, before: u64) -> i32 {
     if raw.is_null() {
         return 1;
     }

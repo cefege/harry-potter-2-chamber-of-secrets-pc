@@ -8,9 +8,8 @@
 [crates]
 "hp2-audio" = 12
 "hp2-core" = 792
-"hp2-engine" = 2521
+"hp2-engine" = 2510
 "hp2-ffi-support" = 1
-"hp2-fire" = 12
 "hp2-game" = 84
 "hp2-launcher" = 93
 "hp2-platform" = 13

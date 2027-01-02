@@ -249,7 +249,7 @@ pub enum FractalEntry {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct FractalServices {
-    pub call: unsafe extern "C" fn(*mut c_void, FractalLeaf, i64, i64, i64, *mut i64) -> i32,
+    pub call: unsafe fn(*mut c_void, FractalLeaf, i64, i64, i64, *mut i64) -> i32,
 }
 
 type Result<T = ()> = std::result::Result<T, ()>;
@@ -1152,14 +1152,7 @@ mod field_tests {
     use super::*;
     use hp2_abi::engine::generated::{TArrayRaw, UFireTexture};
 
-    unsafe extern "C" fn unreachable_call(
-        _: *mut c_void,
-        _: FractalLeaf,
-        _: i64,
-        _: i64,
-        _: i64,
-        _: *mut i64,
-    ) -> i32 {
+    unsafe fn unreachable_call(_: *mut c_void, _: FractalLeaf, _: i64, _: i64, _: i64, _: *mut i64) -> i32 {
         panic!("direct field mirror access must not reach the native leaf callback");
     }
 
