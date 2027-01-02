@@ -213,7 +213,7 @@ jobs:
       - name: Install the pinned Rust toolchain
         run: |
           channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
-          rustup toolchain install "$channel" --profile minimal --component clippy --component llvm-tools
+          rustup toolchain install "$channel" --profile minimal --component clippy --component rustfmt --component llvm-tools
 
       - name: Install build dependencies
         run: |
@@ -244,6 +244,13 @@ jobs:
           # CTest runs its contracts according to the configured data profile.
           cargo test --locked --workspace --lib --bins --exclude hp2-engine
           cargo test --locked --workspace --doc
+
+      # rustfmt for the hand-written crates only; generated crates and the generated
+      # modules inside hand-written crates (#[rustfmt::skip]) are left as generated.
+      # Formatting is platform-independent, so one job checks it.
+      - name: Rust format check
+        if: inputs.ctest_regex == ''
+        run: cargo xtask fmt --check
 
       - name: Rust clippy
         if: inputs.ctest_regex == ''

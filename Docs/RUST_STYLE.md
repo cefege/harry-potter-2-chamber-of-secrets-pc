@@ -19,7 +19,31 @@ Use `Result` for expected failure where the boundary permits it; do not silently
 
 ## Verification
 
-Choose tests by the touched domain and production feature set, not by style alone. Use `cargo fmt --check` rather than a workspace-wide formatting rewrite when checking a bounded task. A generic `--all-features` Cargo invocation may require platform SDKs or incompatible linkage; select supported combinations and report what was not checked. CTest registration, data profiles, artifacts and required behavioral evidence are described in [WORKER_CONTRACTS.md](WORKER_CONTRACTS.md). A compile, clippy run or component test alone is not runtime or retail verification.
+Choose tests by the touched domain and production feature set, not by style alone. Check formatting with `cargo xtask fmt` (see Formatting below). A generic `--all-features` Cargo invocation may require platform SDKs or incompatible linkage; select supported combinations and report what was not checked. CTest registration, data profiles, artifacts and required behavioral evidence are described in [WORKER_CONTRACTS.md](WORKER_CONTRACTS.md). A compile, clippy run or component test alone is not runtime or retail verification.
+
+## Formatting
+
+Every hand-written crate is rustfmt-clean with the root [`rustfmt.toml`](../rustfmt.toml)
+(edition 2024, `max_width = 110`, `use_small_heuristics = "Max"`) and the pinned stable
+rustfmt. `cargo xtask fmt` checks it (it prints the diff and fails; CI's Linux x64 job runs
+it) and `cargo xtask fmt --write` applies it. Format the code you touch in the same change.
+
+Generated code is never formatted: the `hp2-script-aot*` crates are not selected, and a
+generated module inside a hand-written crate (first line `// @generated ...`, such as
+`hp2-abi`'s `engine/generated.rs` and the `compiled_script/generated_*.rs` files) is
+declared with `#[rustfmt::skip]` on its `mod` line. rustfmt's `ignore` option would be
+simpler but is nightly-only, and the stable rustfmt ignores it. `cargo xtask fmt` refuses
+to run if a generated module lacks the attribute. A bare `cargo fmt --all` also reformats
+the generated crates, so do not use it.
+
+Keep a `// SAFETY:` comment directly above the `unsafe` block it justifies: when
+formatting moves the block onto its own line (a wrapped argument, a match arm gaining
+braces), move the comment with it. Prefer changing a test that reads Rust source as text
+to be layout-insensitive over `#[rustfmt::skip]`; use a skip only where the formatted code
+is genuinely worse, narrowly placed and with a comment saying why.
+
+The formatting commits are listed in [`.git-blame-ignore-revs`](../.git-blame-ignore-revs);
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip them.
 
 ## Lints
 

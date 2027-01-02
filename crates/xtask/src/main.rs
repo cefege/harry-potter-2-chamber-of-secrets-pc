@@ -1,8 +1,9 @@
-//! `cargo xtask`: the repository's local lint and per-crate check commands.
+//! `cargo xtask`: the repository's local format, lint and per-crate check commands.
 //!
 //! Every command is printed before it runs, and the first failure stops the run
 //! with a non-zero exit status. `--list` prints the commands without running them.
 
+mod fmt;
 mod mapping;
 
 use std::path::{Path, PathBuf};
@@ -14,6 +15,11 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const USAGE: &str = "\
 usage:
+  cargo xtask fmt [--check | --write] [--list]
+      rustfmt for the hand-written crates. --check (the default) prints what
+      would change and fails if anything would; --write applies it. Generated
+      crates are not selected, and generated modules inside hand-written crates
+      must carry #[rustfmt::skip] on their mod declarations (checked first).
   cargo xtask lint [--target <triple>] [--list]
       Clippy (-D warnings) for the hand-written workspace and the feature
       configurations that must stay clean.
@@ -384,6 +390,21 @@ fn check(root: &Path, krate: &str, run_ctest: bool, list_only: bool) -> Result<(
     Ok(())
 }
 
+fn format(root: &Path, mode: fmt::Mode, list_only: bool) -> Result<()> {
+    let dirs = hand_written_crate_dirs(root)?;
+    let problems = fmt::unskipped_generated_modules(root, &dirs)?;
+    if !problems.is_empty() {
+        return Err(format!(
+            "generated modules would be formatted; declare them with #[rustfmt::skip]:\n  {}",
+            problems.join("\n  ")
+        )
+        .into());
+    }
+    let packages: Vec<String> =
+        dirs.iter().map(|dir| dir.strip_prefix("crates/").unwrap_or(dir).to_owned()).collect();
+    run_all(root, &[fmt::step(&packages, mode)], list_only)
+}
+
 fn run_all(root: &Path, steps: &[Step], list_only: bool) -> Result<()> {
     for step in steps {
         if list_only {
@@ -436,6 +457,8 @@ fn run(args: &[String]) -> Result<()> {
     let list_only = args.iter().any(|arg| arg == "--list");
     let rest: Vec<&str> = args.iter().skip(1).map(String::as_str).filter(|arg| *arg != "--list").collect();
     match (args.first().map(String::as_str), rest.as_slice()) {
+        (Some("fmt"), [] | ["--check"]) => format(&root, fmt::Mode::Check, list_only),
+        (Some("fmt"), ["--write"]) => format(&root, fmt::Mode::Write, list_only),
         (Some("lint"), []) => run_all(&root, &lint_steps(None, false), list_only),
         (Some("lint"), ["--target", target]) => run_all(&root, &lint_steps(Some(target), false), list_only),
         (Some("lint-targets"), []) => lint_targets(&root, list_only),

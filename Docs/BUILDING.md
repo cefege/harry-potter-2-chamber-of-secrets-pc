@@ -385,6 +385,8 @@ command prints what it runs and stops at the first failure; add `--list` to prin
 the commands without running them.
 
 ```sh
+cargo xtask fmt                       # rustfmt --check for the hand-written crates
+cargo xtask fmt --write               # apply rustfmt to the hand-written crates
 cargo xtask check hp2-ini             # Clippy, library unit tests, then the crate's CTests
 cargo xtask check hp2-ini --no-ctest  # without CTest (no configured CMake build needed)
 cargo xtask lint                      # Clippy -D warnings for the hand-written workspace
@@ -394,6 +396,17 @@ cargo xtask deps                      # cargo deny check + cargo machete
 cargo xtask miri                      # curated hp2-core unit tests under Miri (dated nightly)
 ```
 
+- `fmt` runs `cargo fmt -p <crate>` for every hand-written crate (never the generated
+  `hp2-script-aot*` crates). `--check`, the default, prints the diff rustfmt would apply and
+  fails if there is one; `--write` applies it. Generated modules inside hand-written crates
+  (first line `// @generated ...`) stay out through `#[rustfmt::skip]` on their `mod`
+  declaration, because the pinned stable rustfmt does not support the nightly-only
+  `ignore` option; `fmt` first fails if any such module is declared without it. A bare
+  `cargo fmt --all` would also reformat the generated crates: use `cargo xtask fmt`. CI's
+  Linux x64 job runs `cargo xtask fmt --check` (skipped in focused `ctest_regex` runs).
+  The crates were formatted one commit per crate; to keep `git blame` on the authored
+  change rather than the formatting commit, run once per clone:
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 - `check <crate>` runs Clippy for the crate (and its extra feature sets), `cargo test
   --lib`, then the CTests [`Build/crate_tests.toml`](../Build/crate_tests.toml) maps
   to it with the host preset (`macos-arm64`, `linux-arm64`, `linux-x64`,

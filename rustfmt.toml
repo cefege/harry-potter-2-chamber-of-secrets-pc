@@ -1,4 +1,6 @@
-# Formatting is applied one crate at a time; see Docs/RUST_STYLE.md.
+# Check with `cargo xtask fmt`, apply with `cargo xtask fmt --write`; see Docs/RUST_STYLE.md.
+# Generated modules are excluded with #[rustfmt::skip] on their `mod` declarations: the
+# `ignore` option is nightly-only and the pinned stable rustfmt does not apply it.
 edition = "2024"
 max_width = 110
 use_small_heuristics = "Max"
