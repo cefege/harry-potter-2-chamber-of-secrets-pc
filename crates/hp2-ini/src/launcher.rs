@@ -77,11 +77,7 @@ impl Document {
     /// Port of `Document document;` (default member initializers:
     /// `encoding = Utf8`, `newline = "\n"`, empty `lines`).
     pub fn new() -> Self {
-        Document {
-            encoding: Encoding::Utf8,
-            newline: "\n".to_string(),
-            lines: Vec::new(),
-        }
+        Document { encoding: Encoding::Utf8, newline: "\n".to_string(), lines: Vec::new() }
     }
 
     /// Port of `Decode`.
@@ -110,40 +106,30 @@ impl Document {
                 continue;
             }
             if text.starts_with('[') {
-                let name = parse_section(&line.text)
-                    .ok_or_else(|| format!("line {number}: malformed section"))?;
+                let name =
+                    parse_section(&line.text).ok_or_else(|| format!("line {number}: malformed section"))?;
                 if !name.is_ascii() || name.chars().any(char::is_control) {
                     return Err(format!("line {number}: invalid section name {name:?}"));
                 }
                 if sections.iter().any(|section| same(&section.name, &name)) {
                     return Err(format!("line {number}: duplicate section {name:?}"));
                 }
-                sections.push(StrictSection {
-                    name,
-                    line: number,
-                    entries: Vec::new(),
-                });
+                sections.push(StrictSection { name, line: number, entries: Vec::new() });
                 continue;
             }
-            let parsed = parse_key(&line.text)
-                .ok_or_else(|| format!("line {number}: malformed entry"))?;
+            let parsed = parse_key(&line.text).ok_or_else(|| format!("line {number}: malformed entry"))?;
             if !parsed.key.is_ascii() || parsed.key.chars().any(char::is_control) {
                 return Err(format!("line {number}: invalid key name {:?}", parsed.key));
             }
             if parsed.value.chars().any(char::is_control) {
                 return Err(format!("line {number}: control character in value"));
             }
-            let section = sections
-                .last_mut()
-                .ok_or_else(|| format!("line {number}: entry before section"))?;
+            let section =
+                sections.last_mut().ok_or_else(|| format!("line {number}: entry before section"))?;
             if section.entries.iter().any(|entry| same(&entry.key, &parsed.key)) {
                 return Err(format!("line {number}: duplicate key {:?}", parsed.key));
             }
-            section.entries.push(StrictEntry {
-                key: parsed.key,
-                value: parsed.value,
-                line: number,
-            });
+            section.entries.push(StrictEntry { key: parsed.key, value: parsed.value, line: number });
         }
         Ok(sections)
     }
@@ -213,11 +199,7 @@ fn get_utf8(text: &[u8], i: &mut usize) -> Option<u32> {
         }
         cp = (cp << 6) | (next & 0x3f);
     }
-    if cp >= minimum && cp <= 0x10ffff && !(0xd800..=0xdfff).contains(&cp) {
-        Some(cp)
-    } else {
-        None
-    }
+    if cp >= minimum && cp <= 0x10ffff && !(0xd800..=0xdfff).contains(&cp) { Some(cp) } else { None }
 }
 
 fn decode16(bytes: &[u8], little: bool) -> Result<String, String> {
@@ -255,10 +237,7 @@ fn decode16(bytes: &[u8], little: bool) -> Result<String, String> {
 }
 
 fn encode16(text: &[u8], little: bool) -> Result<Vec<u8>, String> {
-    let mut bytes = vec![
-        if little { 0xff } else { 0xfe },
-        if little { 0xfe } else { 0xff },
-    ];
+    let mut bytes = vec![if little { 0xff } else { 0xfe }, if little { 0xfe } else { 0xff }];
     let put = |bytes: &mut Vec<u8>, unit: u16| {
         if little {
             bytes.push((unit & 0xff) as u8);
@@ -317,25 +296,16 @@ fn decode(bytes: &[u8]) -> Result<Document, String> {
     while begin < text.len() {
         match text[begin..].find('\n') {
             None => {
-                lines.push(Line {
-                    text: text[begin..].to_string(),
-                    ending: String::new(),
-                });
+                lines.push(Line { text: text[begin..].to_string(), ending: String::new() });
                 break;
             }
             Some(rel) => {
                 let end = begin + rel;
                 if end > begin && raw[end - 1] == b'\r' {
-                    lines.push(Line {
-                        text: text[begin..end - 1].to_string(),
-                        ending: "\r\n".to_string(),
-                    });
+                    lines.push(Line { text: text[begin..end - 1].to_string(), ending: "\r\n".to_string() });
                     crlf += 1;
                 } else {
-                    lines.push(Line {
-                        text: text[begin..end].to_string(),
-                        ending: "\n".to_string(),
-                    });
+                    lines.push(Line { text: text[begin..end].to_string(), ending: "\n".to_string() });
                     lf += 1;
                 }
                 begin = end + 1;
@@ -343,11 +313,7 @@ fn decode(bytes: &[u8]) -> Result<Document, String> {
         }
     }
     let newline = if crlf > lf { "\r\n" } else { "\n" }.to_string();
-    Ok(Document {
-        encoding,
-        newline,
-        lines,
-    })
+    Ok(Document { encoding, newline, lines })
 }
 
 fn encode(document: &Document) -> Result<Vec<u8>, String> {
@@ -413,12 +379,7 @@ fn parse_key(line: &str) -> Option<ParsedKey> {
     while value_end > value_begin && space(bytes[value_end - 1]) {
         value_end -= 1;
     }
-    Some(ParsedKey {
-        key: key_text,
-        value: line[value_begin..value_end].to_string(),
-        value_begin,
-        value_end,
-    })
+    Some(ParsedKey { key: key_text, value: line[value_begin..value_end].to_string(), value_begin, value_end })
 }
 
 fn get(document: &Document, wanted_section: &str, wanted_key: &str) -> Option<String> {
@@ -457,9 +418,7 @@ fn set(document: &mut Document, wanted_section: &str, wanted_key: &str, value: &
     }
     if final_idx != document.lines.len() {
         let parsed = parse_key(&document.lines[final_idx].text).expect("matched by the scan above");
-        document.lines[final_idx]
-            .text
-            .replace_range(parsed.value_begin..parsed.value_end, value);
+        document.lines[final_idx].text.replace_range(parsed.value_begin..parsed.value_end, value);
         return;
     }
     let mut header = document.lines.len();
@@ -483,13 +442,7 @@ fn set(document: &mut Document, wanted_section: &str, wanted_key: &str, value: &
         if insertion > 0 && document.lines[insertion - 1].ending.is_empty() {
             document.lines[insertion - 1].ending = newline.clone();
         }
-        document.lines.insert(
-            insertion,
-            Line {
-                text: format!("{wanted_key}={value}"),
-                ending: newline,
-            },
-        );
+        document.lines.insert(insertion, Line { text: format!("{wanted_key}={value}"), ending: newline });
         return;
     }
     if !document.lines.is_empty() {
@@ -499,20 +452,11 @@ fn set(document: &mut Document, wanted_section: &str, wanted_key: &str, value: &
             last.ending = newline.clone();
         }
         if needs_blank {
-            document.lines.push(Line {
-                text: String::new(),
-                ending: newline.clone(),
-            });
+            document.lines.push(Line { text: String::new(), ending: newline.clone() });
         }
     }
-    document.lines.push(Line {
-        text: format!("[{wanted_section}]"),
-        ending: newline.clone(),
-    });
-    document.lines.push(Line {
-        text: format!("{wanted_key}={value}"),
-        ending: newline,
-    });
+    document.lines.push(Line { text: format!("[{wanted_section}]"), ending: newline.clone() });
+    document.lines.push(Line { text: format!("{wanted_key}={value}"), ending: newline });
 }
 
 fn erase(document: &mut Document, wanted_section: &str, wanted_key: &str) {

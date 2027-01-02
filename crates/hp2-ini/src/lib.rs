@@ -45,22 +45,13 @@ impl Profile {
 }
 
 /// Builds `System/Default.ini`. Port of `BuildDefaultIni`.
-pub fn build_default_ini(
-    template_path: &str,
-    retail_path: &str,
-    profile: Profile,
-) -> Result<String, String> {
+pub fn build_default_ini(template_path: &str, retail_path: &str, profile: Profile) -> Result<String, String> {
     let mut lines = decode_ini(template_path)?;
     let retail = decode_ini(retail_path)?;
     if profile != Profile::Safe {
         remove(&mut lines, "Engine.Engine", "EASplashWaitTime", false)?;
         remove(&mut lines, "Engine.Engine", "WBSplashWaitTime", false)?;
-        for key in [
-            "EASplashWaitTime",
-            "WBSplashWaitTime",
-            "LaunchCode",
-            "UseSaveSlot",
-        ] {
+        for key in ["EASplashWaitTime", "WBSplashWaitTime", "LaunchCode", "UseSaveSlot"] {
             let value = retail_value(&retail, "FrontEnd", key)?;
             set(&mut lines, "FrontEnd", key, &value)?;
         }
@@ -75,24 +66,12 @@ pub fn build_default_ini(
         ("WindowedRenderDevice", "WgpuDrv.WgpuRenderDevice"),
         ("RenderDevice", "WgpuDrv.WgpuRenderDevice"),
         ("ViewportManager", "SDLDrv.SDLClient"),
-        (
-            "Language",
-            if profile == Profile::Safe {
-                "int"
-            } else {
-                "usa"
-            },
-        ),
+        ("Language", if profile == Profile::Safe { "int" } else { "usa" }),
     ];
     for (key, value) in engine {
         set(&mut lines, "Engine.Engine", key, value)?;
     }
-    set(
-        &mut lines,
-        "Engine.GameEngine",
-        "FrameRateLimit",
-        "144.000000",
-    )?;
+    set(&mut lines, "Engine.GameEngine", "FrameRateLimit", "144.000000")?;
     remove(&mut lines, "Engine.GameEngine", "ServerActors", true)?;
     set(&mut lines, "Core.System", "SavePath", "../Save")?;
     set(&mut lines, "Core.System", "CachePath", "../Cache")?;
@@ -157,12 +136,7 @@ pub fn build_default_ini(
     }
     if profile != Profile::Safe {
         let music_volume = retail_value(&retail, "ALAudio.ALAudioSubsystem", "MusicVolume")?;
-        set(
-            &mut lines,
-            "ALAudio.ALAudioSubsystem",
-            "MusicVolume",
-            &music_volume,
-        )?;
+        set(&mut lines, "ALAudio.ALAudioSubsystem", "MusicVolume", &music_volume)?;
         set(&mut lines, "HGame.baseConsole", "bDebugMode", "False")?;
         set(&mut lines, "HGame.HPConsole", "bDebugMode", "False")?;
     }
@@ -177,43 +151,19 @@ pub fn build_def_user_ini(
     profile: Profile,
 ) -> Result<String, String> {
     let mut lines = decode_ini(template_path)?;
-    set(
-        &mut lines,
-        "Engine.PlayerPawn",
-        "bModernThirdPersonControls",
-        "False",
-    )?;
-    set(
-        &mut lines,
-        "Engine.PlayerPawn",
-        "ObjectDetail",
-        "ObjectDetailVeryHigh",
-    )?;
+    set(&mut lines, "Engine.PlayerPawn", "bModernThirdPersonControls", "False")?;
+    set(&mut lines, "Engine.PlayerPawn", "ObjectDetail", "ObjectDetailVeryHigh")?;
     if profile == Profile::Safe {
         return Ok(encode(lines));
     }
     let retail = decode_ini(retail_path)?;
-    for key in [
-        "Aliases[8]",
-        "RightMouse",
-        "LeftMouse",
-        "Tab",
-        "Enter",
-        "Ctrl",
-        "Alt",
-        "Space",
-        "Z",
-        "Slash",
-        "A",
-    ] {
+    for key in
+        ["Aliases[8]", "RightMouse", "LeftMouse", "Tab", "Enter", "Ctrl", "Alt", "Space", "Z", "Slash", "A"]
+    {
         let value = retail_value(&retail, "Engine.Input", key)?;
         set(&mut lines, "Engine.Input", key, &value)?;
     }
-    for key in [
-        "fDamageMultiplier_Easy",
-        "fDamageMultiplier_Medium",
-        "fDamageMultiplier_Hard",
-    ] {
+    for key in ["fDamageMultiplier_Easy", "fDamageMultiplier_Medium", "fDamageMultiplier_Hard"] {
         let value = retail_value(&retail, "HGame.Harry", key)?;
         set(&mut lines, "HGame.Harry", key, &value)?;
     }
@@ -222,12 +172,9 @@ pub fn build_def_user_ini(
             // Re-decodes the template each iteration, matching the C++ (a
             // pure re-read of an unwritten file; six redundant parses).
             let fallback_template = decode_ini(template_path)?;
-            if ini_value(&lines, "Engine.Input", key)?
-                != ini_value(&fallback_template, "Engine.Input", key)?
+            if ini_value(&lines, "Engine.Input", key)? != ini_value(&fallback_template, "Engine.Input", key)?
             {
-                return Err(format!(
-                    "controller fallback was not preserved: [Engine.Input] {key}"
-                ));
+                return Err(format!("controller fallback was not preserved: [Engine.Input] {key}"));
             }
         }
     }
@@ -247,9 +194,7 @@ fn read(path: &str) -> Result<Vec<u8>, String> {
         Err(err) => {
             let code = err.raw_os_error().unwrap_or(0);
             let message = hp2_ffi_support::strerror(code);
-            Err(format!(
-                "cannot read config {path}: [Errno {code}] {message}: '{path}'"
-            ))
+            Err(format!("cannot read config {path}: [Errno {code}] {message}: '{path}'"))
         }
     }
 }
@@ -320,12 +265,8 @@ fn validate_utf8(data: &[u8], path: &str) -> Result<(), String> {
 
 fn decode_ini(path: &str) -> Result<Lines, String> {
     let mut data = read(path)?;
-    if data.len() >= 2
-        && ((data[0] == 0xff && data[1] == 0xfe) || (data[0] == 0xfe && data[1] == 0xff))
-    {
-        return Err(format!(
-            "UTF-16 config is unsupported for deterministic merge: {path}"
-        ));
+    if data.len() >= 2 && ((data[0] == 0xff && data[1] == 0xfe) || (data[0] == 0xfe && data[1] == 0xff)) {
+        return Err(format!("UTF-16 config is unsupported for deterministic merge: {path}"));
     }
     if data.len() >= 3 && data[0] == 0xef && data[1] == 0xbb && data[2] == 0xbf {
         data.drain(0..3);
@@ -336,15 +277,10 @@ fn decode_ini(path: &str) -> Result<Lines, String> {
     let mut i = 0usize;
     while i < data.len() {
         let c = data[i];
-        let delimiter: usize = if c == b'\n' || c == 0x0b || c == 0x0c || (0x1c..=0x1e).contains(&c)
-        {
+        let delimiter: usize = if c == b'\n' || c == 0x0b || c == 0x0c || (0x1c..=0x1e).contains(&c) {
             1
         } else if c == b'\r' {
-            if i + 1 < data.len() && data[i + 1] == b'\n' {
-                2
-            } else {
-                1
-            }
+            if i + 1 < data.len() && data[i + 1] == b'\n' { 2 } else { 1 }
         } else if i + 1 < data.len() && c == 0xc2 && data[i + 1] == 0x85 {
             2
         } else if i + 2 < data.len()
@@ -381,19 +317,11 @@ fn trim(s: &str) -> &str {
 /// non-ASCII falls back to `str::to_lowercase` rather than `utf8proc`
 /// casefolding, a gap never exercised by this repo's ASCII-only ini keys.
 fn lower(s: &str) -> String {
-    if s.is_ascii() {
-        s.to_ascii_lowercase()
-    } else {
-        s.to_lowercase()
-    }
+    if s.is_ascii() { s.to_ascii_lowercase() } else { s.to_lowercase() }
 }
 
 fn ascii_lower_eq(bytes: &[u8], target: &[u8]) -> bool {
-    bytes.len() == target.len()
-        && bytes
-            .iter()
-            .zip(target.iter())
-            .all(|(&b, &t)| b.to_ascii_lowercase() == t)
+    bytes.len() == target.len() && bytes.iter().zip(target.iter()).all(|(&b, &t)| b.to_ascii_lowercase() == t)
 }
 
 fn span(lines: &Lines, section: &str) -> (usize, usize) {
@@ -472,10 +400,7 @@ fn ini_value(lines: &Lines, section: &str, key: &str) -> Result<String, String> 
         values.push(trim(&lines[i][equal + 1..]).to_string());
     }
     if values.len() != 1 {
-        return Err(format!(
-            "expected one [{section}] {key}, found {}",
-            values.len()
-        ));
+        return Err(format!("expected one [{section}] {key}, found {}", values.len()));
     }
     Ok(values.into_iter().next().unwrap())
 }
@@ -529,33 +454,19 @@ fn encode(mut lines: Lines) -> String {
 fn validate_default(lines: &Lines, profile: Profile) -> Result<(), String> {
     let retail = profile != Profile::Safe;
     let expected: [(&str, &str, &str); 8] = [
-        (
-            "Engine.Engine",
-            "GameRenderDevice",
-            "WgpuDrv.WgpuRenderDevice",
-        ),
-        (
-            "Engine.Engine",
-            "WindowedRenderDevice",
-            "WgpuDrv.WgpuRenderDevice",
-        ),
+        ("Engine.Engine", "GameRenderDevice", "WgpuDrv.WgpuRenderDevice"),
+        ("Engine.Engine", "WindowedRenderDevice", "WgpuDrv.WgpuRenderDevice"),
         ("Engine.Engine", "RenderDevice", "WgpuDrv.WgpuRenderDevice"),
         ("Engine.Engine", "ViewportManager", "SDLDrv.SDLClient"),
         ("Engine.Engine", "AudioDevice", "ALAudio.ALAudioSubsystem"),
-        (
-            "Engine.Engine",
-            "Language",
-            if retail { "usa" } else { "int" },
-        ),
+        ("Engine.Engine", "Language", if retail { "usa" } else { "int" }),
         ("Engine.GameEngine", "FrameRateLimit", "144.000000"),
         ("SDLDrv.SDLClient", "NativeText", "True"),
     ];
     for (section, key, value) in expected {
         let actual = ini_value(lines, section, key)?;
         if lower(&actual) != lower(value) {
-            return Err(format!(
-                "non-portable Default.ini [{section}] {key}={actual}"
-            ));
+            return Err(format!("non-portable Default.ini [{section}] {key}={actual}"));
         }
     }
     let mut text = String::new();
@@ -572,9 +483,7 @@ fn validate_default(lines: &Lines, profile: Profile) -> Result<(), String> {
         if let Some(equal) = stripped.find('=') {
             let key = lower(trim(&stripped[..equal]));
             if TUPLE_KEYS.contains(&key.as_str()) {
-                return Err(format!(
-                    "malformed retail tuple fragment leaked into Default.ini: {raw}"
-                ));
+                return Err(format!("malformed retail tuple fragment leaked into Default.ini: {raw}"));
             }
         }
     }
@@ -589,9 +498,7 @@ fn validate_default(lines: &Lines, profile: Profile) -> Result<(), String> {
             || stripped.starts_with("cachepath="))
             && stripped.contains('\\')
         {
-            return Err(format!(
-                "Windows path separator in generated Default.ini: {raw}"
-            ));
+            return Err(format!("Windows path separator in generated Default.ini: {raw}"));
         }
     }
     let (game_start, game_end) = span(lines, "Engine.GameEngine");
@@ -601,9 +508,7 @@ fn validate_default(lines: &Lines, profile: Profile) -> Result<(), String> {
                 let bytes = raw.as_bytes();
                 let cut = (first + 13).min(bytes.len());
                 if ascii_lower_eq(&bytes[first..cut], b"serveractors=") {
-                    return Err(
-                        "unavailable ServerActors leaked into generated Default.ini".to_string()
-                    );
+                    return Err("unavailable ServerActors leaked into generated Default.ini".to_string());
                 }
             }
         }
@@ -612,24 +517,11 @@ fn validate_default(lines: &Lines, profile: Profile) -> Result<(), String> {
 }
 
 fn validate_defuser(lines: &Lines, retail: &Lines) -> Result<(), String> {
-    const INPUT_KEYS: [&str; 11] = [
-        "Aliases[8]",
-        "RightMouse",
-        "LeftMouse",
-        "Tab",
-        "Enter",
-        "Ctrl",
-        "Alt",
-        "Space",
-        "Z",
-        "Slash",
-        "A",
-    ];
+    const INPUT_KEYS: [&str; 11] =
+        ["Aliases[8]", "RightMouse", "LeftMouse", "Tab", "Enter", "Ctrl", "Alt", "Space", "Z", "Slash", "A"];
     for key in INPUT_KEYS {
         if ini_value(lines, "Engine.Input", key)? != ini_value(retail, "Engine.Input", key)? {
-            return Err(format!(
-                "retail final binding was not merged: [Engine.Input] {key}"
-            ));
+            return Err(format!("retail final binding was not merged: [Engine.Input] {key}"));
         }
     }
     if ini_value(lines, "Engine.PlayerPawn", "bModernThirdPersonControls")? != "False" {
@@ -675,10 +567,7 @@ mod tests {
     fn decode_rejects_utf16_bom() {
         let path = write_temp("utf16", &[0xff, 0xfe, b'a', 0]);
         let err = decode_ini(path.to_str().unwrap()).unwrap_err();
-        assert!(
-            err.starts_with("UTF-16 config is unsupported for deterministic merge:"),
-            "{err}"
-        );
+        assert!(err.starts_with("UTF-16 config is unsupported for deterministic merge:"), "{err}");
         std::fs::remove_file(path).ok();
     }
 
@@ -702,24 +591,15 @@ mod tests {
     #[test]
     fn read_missing_file_reports_errno_format() {
         let err = read("/nonexistent/hp2-ini-test-path.ini").unwrap_err();
-        assert!(
-            err.starts_with("cannot read config /nonexistent/hp2-ini-test-path.ini: [Errno "),
-            "{err}"
-        );
-        assert!(
-            err.ends_with(": '/nonexistent/hp2-ini-test-path.ini'"),
-            "{err}"
-        );
+        assert!(err.starts_with("cannot read config /nonexistent/hp2-ini-test-path.ini: [Errno "), "{err}");
+        assert!(err.ends_with(": '/nonexistent/hp2-ini-test-path.ini'"), "{err}");
     }
 
     #[test]
     fn set_matches_key_case_insensitively_but_writes_the_callers_casing() {
         // C++ `Set` builds the replacement line as `key + "=" + value` using
         // the caller's key argument, not the original line's casing.
-        let mut lines: Lines = vec![
-            "[Engine.Engine]".to_string(),
-            "GameRenderDevice=Old".to_string(),
-        ];
+        let mut lines: Lines = vec!["[Engine.Engine]".to_string(), "GameRenderDevice=Old".to_string()];
         set(&mut lines, "engine.engine", "gamerenderdevice", "New").unwrap();
         assert_eq!(lines, vec!["[Engine.Engine]", "gamerenderdevice=New"]);
     }
@@ -751,12 +631,7 @@ mod tests {
 
     #[test]
     fn encode_joins_with_crlf_and_drops_trailing_blank_lines() {
-        let lines: Lines = vec![
-            "[S]".to_string(),
-            "K=1".to_string(),
-            "".to_string(),
-            "".to_string(),
-        ];
+        let lines: Lines = vec!["[S]".to_string(), "K=1".to_string(), "".to_string(), "".to_string()];
         assert_eq!(encode(lines), "[S]\r\nK=1");
     }
 }
