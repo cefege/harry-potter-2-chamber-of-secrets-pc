@@ -8,11 +8,6 @@ use hp2_core::math::{self, FRotator, plane_scale as scale_color};
 /// Opaque SDK object pointer used by actor sprite operations.
 pub type Object = *mut c_void;
 type Result<T, E = RenderError> = core::result::Result<T, E>;
-#[repr(C)]
-pub struct ActorSpriteServices {
-    pub context: Object,
-    pub call: unsafe extern "C" fn(Object, u32, Object, Object) -> i32,
-}
 /// Parameters passed to the SDK icon drawing leaf.
 #[repr(C)]
 pub struct Icon {
@@ -24,12 +19,6 @@ pub struct Icon {
     pub height: f32,
     pub color: FPlane,
     pub flags: u32,
-}
-#[repr(C)]
-struct Mesh {
-    actor: Object,
-    coords: *const FCoords,
-    flags: u32,
 }
 /// Parameters passed to the SDK circular bounds leaf.
 #[repr(C)]
@@ -58,7 +47,6 @@ pub struct Lighting {
     pub color: FPlane,
 }
 const NIL: Object = core::ptr::null_mut();
-const SET: u32 = 0x1000;
 
 // Internal field selectors are translated to typed accessors before host dispatch.
 /// Typed source-field access and SDK leaves for actor sprite rendering.
@@ -270,9 +258,6 @@ macro_rules! actor_fields {
         #[non_exhaustive]
         pub enum $name { $($variant),* }
         impl $name {
-            const fn id(self) -> u32 {
-                match self { $(Self::$variant => $id),* }
-            }
             fn from_id(id: u32) -> Self {
                 match id { $($id => Self::$variant,)* _ => panic!("unknown actor sprite field id {id}") }
             }
@@ -368,82 +353,6 @@ impl ActorSpriteFieldAccess for u32 {
         unsafe { ops.read_u32(object, ActorU32Field::from_id(id)) }
     }
 }
-impl ActorSpriteOps for ActorSpriteServices {
-    type Error = RenderError;
-
-    unsafe fn read_i32(&self, object: Object, field: ActorI32Field) -> Result<i32> {
-        unsafe { self.get(field.id(), object) }
-    }
-    unsafe fn write_i32(&self, object: Object, field: ActorI32Field, value: i32) -> Result<()> {
-        unsafe { self.put(field.id(), object, value) }
-    }
-    unsafe fn read_f32(&self, object: Object, field: ActorF32Field) -> Result<f32> {
-        unsafe { self.get(field.id(), object) }
-    }
-    unsafe fn write_f32(&self, object: Object, field: ActorF32Field, value: f32) -> Result<()> {
-        unsafe { self.put(field.id(), object, value) }
-    }
-    unsafe fn read_object(&self, object: Object, field: ActorObjectField) -> Result<Object> {
-        unsafe { self.get(field.id(), object) }
-    }
-    unsafe fn write_object(&self, object: Object, field: ActorObjectField, value: Object) -> Result<()> {
-        unsafe { self.put(field.id(), object, value) }
-    }
-    unsafe fn read_coords(&self, object: Object, field: ActorCoordsField) -> Result<FCoords> {
-        unsafe { self.get(field.id(), object) }
-    }
-    unsafe fn read_rotator(&self, object: Object, field: ActorRotatorField) -> Result<FRotator> {
-        unsafe { self.get(field.id(), object) }
-    }
-    unsafe fn write_rotator(&self, object: Object, field: ActorRotatorField, value: FRotator) -> Result<()> {
-        unsafe { self.put(field.id(), object, value) }
-    }
-    unsafe fn read_vector(&self, object: Object, field: ActorVectorField) -> Result<FVector> {
-        unsafe { self.get(field.id(), object) }
-    }
-    unsafe fn write_vector(&self, object: Object, field: ActorVectorField, value: FVector) -> Result<()> {
-        unsafe { self.put(field.id(), object, value) }
-    }
-    unsafe fn read_u32(&self, object: Object, field: ActorU32Field) -> Result<u32> {
-        unsafe { self.get(field.id(), object) }
-    }
-    unsafe fn actor(&self) -> Result<Object> {
-        unsafe { self.ptr(70, NIL) }
-    }
-    unsafe fn draw_mesh(&self, actor: Object, coords: *const FCoords, flags: u32) -> Result<()> {
-        unsafe { self.leaf(107, NIL, &mut Mesh { actor, coords, flags }) }
-    }
-    unsafe fn draw_icon(&self, icon: &mut Icon) -> Result<()> {
-        unsafe { self.leaf(106, NIL, icon) }
-    }
-    unsafe fn push_actor_hit(&self) -> Result<()> {
-        unsafe { self.run(108, NIL) }
-    }
-    unsafe fn pop_actor_hit(&self) -> Result<()> {
-        unsafe { self.run(109, NIL) }
-    }
-    unsafe fn render_selected(&self) -> Result<()> {
-        unsafe { self.run(100, NIL) }
-    }
-    unsafe fn render_bounds(&self, actor: Object) -> Result<()> {
-        unsafe { self.run(113, actor) }
-    }
-    unsafe fn render_light(&self, actor: Object, lighting: &mut Lighting) -> Result<()> {
-        unsafe { self.leaf(112, actor, lighting) }
-    }
-    unsafe fn draw_circle(&self, circle: &mut Circle) -> Result<()> {
-        unsafe { self.leaf(116, NIL, circle) }
-    }
-    unsafe fn draw_line(&self, line: &mut Line) -> Result<()> {
-        unsafe { self.leaf(115, NIL, line) }
-    }
-    unsafe fn draw_selection_box(&self, box_draw: &mut BoxDraw) -> Result<()> {
-        unsafe { self.leaf(118, NIL, box_draw) }
-    }
-    unsafe fn render_weapon_animation(&self, weapon: Object) -> Result<()> {
-        unsafe { self.run(122, weapon) }
-    }
-}
 trait ActorSpriteLeafAccess {
     unsafe fn invoke(
         ops: &impl ActorSpriteOps<Error = RenderError>,
@@ -451,7 +360,6 @@ trait ActorSpriteLeafAccess {
         value: &mut Self,
     ) -> Result<()>;
 }
-
 impl ActorSpriteLeafAccess for Icon {
     unsafe fn invoke(
         ops: &impl ActorSpriteOps<Error = RenderError>,
@@ -495,36 +403,6 @@ impl ActorSpriteLeafAccess for BoxDraw {
         value: &mut Self,
     ) -> Result<()> {
         unsafe { ops.draw_selection_box(value) }
-    }
-}
-
-impl ActorSpriteServices {
-    unsafe fn get<T: Copy>(&self, op: u32, object: Object) -> Result<T> {
-        let mut value = core::mem::MaybeUninit::<T>::uninit();
-        if unsafe { (self.call)(self.context, op, object, value.as_mut_ptr().cast()) } == 0 {
-            return Err(RenderError);
-        }
-        Ok(unsafe { value.assume_init() })
-    }
-    unsafe fn put<T>(&self, op: u32, object: Object, mut value: T) -> Result<()> {
-        if unsafe { (self.call)(self.context, op | SET, object, (&mut value as *mut T).cast()) } == 0 {
-            Err(RenderError)
-        } else {
-            Ok(())
-        }
-    }
-    unsafe fn leaf<T>(&self, op: u32, object: Object, value: &mut T) -> Result<()> {
-        if unsafe { (self.call)(self.context, op, object, (value as *mut T).cast()) } == 0 {
-            Err(RenderError)
-        } else {
-            Ok(())
-        }
-    }
-    unsafe fn run(&self, op: u32, object: Object) -> Result<()> {
-        unsafe { self.leaf(op, object, &mut 0i32) }
-    }
-    unsafe fn ptr(&self, op: u32, object: Object) -> Result<Object> {
-        unsafe { self.get(op, object) }
     }
 }
 
@@ -903,12 +781,4 @@ pub unsafe fn draw_with_ops<S: ActorSpriteOps<Error = RenderError>>(ops: &S) -> 
         }
     }
     unsafe { body(ops) }
-}
-
-/// Runs actor sprite policy through the legacy Native C ABI adapter.
-///
-/// # Safety
-/// The callback must implement the existing actor sprite service contract.
-pub unsafe fn draw(services: &ActorSpriteServices) -> bool {
-    unsafe { draw_with_ops(services).is_ok() }
 }
