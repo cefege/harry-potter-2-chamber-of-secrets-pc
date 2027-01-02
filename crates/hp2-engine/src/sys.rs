@@ -39,7 +39,7 @@ pub(crate) const PATH_CAPACITY: usize = 32_767;
 /// `build.rs` sets `hp2_has_fork`.
 pub(crate) const FORK_SAVE_AVAILABLE: bool = cfg!(unix) && hp2_platform::background_save_fork_allowed();
 /// Platforms that cannot fork write on a thread, except the browser (no threads there).
-pub(crate) const THREAD_SAVE_AVAILABLE: bool = !cfg!(target_family = "wasm");
+pub(crate) const THREAD_SAVE_AVAILABLE: bool = hp2_core::sys::HAS_THREADS;
 // macOS/Linux keep the fork default; Windows, iOS and Android get the writer thread.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 const _: () = assert!(FORK_SAVE_AVAILABLE && THREAD_SAVE_AVAILABLE);

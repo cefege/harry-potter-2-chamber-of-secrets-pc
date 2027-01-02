@@ -30,8 +30,16 @@ pub fn render_offline<S: Signal<Frame = [f32; 2]> + ?Sized>(
     Ok(())
 }
 
+// The OS output backends live in their own files; this module is their seam.
 #[cfg(target_os = "linux")]
-pub(crate) use crate::linux_output::Output;
+#[path = "linux_output.rs"]
+mod linux_output;
+#[cfg(target_os = "macos")]
+#[path = "mac_output_route.rs"]
+mod mac_output_route;
+
+#[cfg(target_os = "linux")]
+pub(crate) use linux_output::Output;
 
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", windows))]
 pub(crate) use platform::Output;
@@ -139,7 +147,7 @@ mod platform {
                 return Err("audio sample rate must be nonzero".to_owned());
             }
             #[cfg(target_os = "macos")]
-            let layout = crate::mac_output_route::layout(usize::from(config.channels()))?;
+            let layout = crate::output::mac_output_route::layout(usize::from(config.channels()))?;
             // Windows and phones: mono or the default stereo layout.
             #[cfg(not(target_os = "macos"))]
             let layout = if config.channels() == 1 {

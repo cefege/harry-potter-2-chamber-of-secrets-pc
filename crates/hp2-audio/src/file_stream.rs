@@ -393,8 +393,8 @@ pub unsafe extern "C" fn hp2_rs_stream_init(capacity: i32, output: *mut *mut c_v
             work: Mutex::new(Work::default()),
             ready: Condvar::new(),
         });
-        #[cfg(not(target_family = "wasm"))]
-        {
+        // Without threads (the browser) every refill completes on the calling thread.
+        if hp2_core::sys::HAS_THREADS {
             let worker_runtime = Arc::clone(&runtime);
             let started = thread::Builder::new().name("hp2-file-stream".into()).spawn(move || {
                 guard("file_stream_worker", (), AssertUnwindSafe(|| worker(worker_runtime)));
@@ -607,7 +607,7 @@ pub unsafe extern "C" fn hp2_rs_stream_request(
         {
             return 0;
         }
-        if cfg!(target_family = "wasm") || crate::verification::enabled() {
+        if !hp2_core::sys::HAS_THREADS || crate::verification::enabled() {
             // Browser files are staged in memory and the browser target has no
             // worker thread. Complete the refill under the same
             // per-stream lock and with the same decoder/queue/cancellation

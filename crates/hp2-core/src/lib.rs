@@ -156,6 +156,7 @@ pub mod sort;
 pub mod spc;
 mod state_resume_boundary;
 pub mod string_storage;
+pub mod sys;
 pub mod system_command;
 pub mod text_parse;
 pub mod time;

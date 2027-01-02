@@ -12,12 +12,8 @@ pub mod exec;
 pub mod fade;
 pub mod file_stream;
 pub mod host;
-#[cfg(target_os = "linux")]
-mod linux_output;
 pub mod lipsync;
 pub mod listener;
-#[cfg(target_os = "macos")]
-mod mac_output_route;
 pub mod mixer;
 pub mod music;
 pub mod output;
