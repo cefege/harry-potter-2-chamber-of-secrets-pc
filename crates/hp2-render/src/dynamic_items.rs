@@ -16,22 +16,6 @@ pub const PARENT: u32 = 5;
 pub const CHILD: u32 = 6;
 pub const STANDALONE: u32 = 7;
 
-#[repr(C)]
-pub struct DynamicPacket {
-    pub p: [*mut c_void; 8],
-    pub n: [i32; 16],
-    pub f: [f32; 16],
-}
-impl Default for DynamicPacket {
-    fn default() -> Self {
-        Self { p: [ptr::null_mut(); 8], n: [0; 16], f: [0.0; 16] }
-    }
-}
-#[repr(C)]
-pub struct DynamicServices {
-    pub context: *mut c_void,
-    pub call: unsafe extern "C" fn(*mut c_void, u32, *mut FSceneNode, *mut DynamicPacket) -> i32,
-}
 /// Facts gathered by the native actor setup leaf.
 #[derive(Clone, Copy, Debug)]
 pub struct DynamicSetup {
@@ -199,182 +183,6 @@ pub trait DynamicOps {
     ) -> Result<(), RenderError>;
 }
 
-struct DynamicServicesAdapter<'a>(&'a DynamicServices);
-
-unsafe fn call(
-    s: &DynamicServices,
-    op: u32,
-    frame: *mut FSceneNode,
-    q: &mut DynamicPacket,
-) -> Result<(), RenderError> {
-    if unsafe { (s.call)(s.context, op, frame, q) } != 0 { Ok(()) } else { Err(RenderError) }
-}
-impl DynamicOps for DynamicServicesAdapter<'_> {
-    unsafe fn operation(
-        &mut self,
-        frame: *mut FSceneNode,
-        operation: DynamicOperation<'_>,
-    ) -> Result<(), RenderError> {
-        let mut packet = DynamicPacket::default();
-        let service = self.0;
-        match operation {
-            DynamicOperation::Setup { actor, result } => {
-                packet.p[0] = actor;
-                unsafe { call(service, 0, frame, &mut packet)? };
-                *result = DynamicSetup {
-                    sprite: packet.n[0] != 0,
-                    mesh: packet.n[1] != 0,
-                    particles: packet.n[2] != 0,
-                    show_actor_icons: packet.n[3] != 0,
-                    is_ortho: packet.n[4] != 0,
-                    is_realtime: packet.n[5] != 0,
-                    texture_present: !packet.p[1].is_null(),
-                    texture_width: packet.n[6],
-                    texture_height: packet.n[7],
-                    shell_only: packet.n[8] != 0,
-                    viewport_width: packet.n[9],
-                    viewport_height: packet.n[10],
-                    location: vector(&packet.f),
-                    sprite_proj_forward: packet.f[3],
-                    draw_scale: packet.f[4],
-                };
-            }
-            DynamicOperation::ProjectSprite { actor, visible, projection } => {
-                packet.p[0] = actor;
-                unsafe { call(service, 1, frame, &mut packet)? };
-                *visible = packet.n[0] != 0;
-                *projection = DynamicProjection {
-                    screen_x: packet.f[0],
-                    screen_y: packet.f[1],
-                    perspective: packet.f[2],
-                };
-            }
-            DynamicOperation::BoxAxes { actor, axes } => {
-                packet.p[0] = actor;
-                unsafe { call(service, 18, frame, &mut packet)? };
-                *axes = vector(&packet.f);
-            }
-            DynamicOperation::ProjectBox { visible, bounds } => {
-                unsafe { call(service, 2, frame, &mut packet)? };
-                *visible = packet.n[0] != 0;
-                *bounds = DynamicBounds {
-                    min_x: packet.f[0],
-                    max_x: packet.f[1],
-                    min_y: packet.f[2],
-                    max_y: packet.f[3],
-                    min_z: packet.f[4],
-                    max_z: packet.f[5],
-                };
-            }
-            DynamicOperation::DynamicSlot { index, back, slot } => {
-                packet.n[0] = index;
-                packet.n[1] = back;
-                unsafe { call(service, 3, frame, &mut packet)? };
-                *slot = packet.p[0].cast();
-            }
-            DynamicOperation::AllocateRaster { start_y, end_y, raster } => {
-                packet.n[0] = start_y;
-                packet.n[1] = end_y;
-                unsafe { call(service, 4, frame, &mut packet)? };
-                *raster = packet.p[0].cast();
-            }
-            DynamicOperation::BspSplit { index, split } => {
-                packet.n[0] = index;
-                unsafe { call(service, 5, frame, &mut packet)? };
-                *split = DynamicBspSplit {
-                    plane: unsafe { *packet.p[0].cast::<FPlane>() },
-                    front: packet.n[1],
-                    back: packet.n[2],
-                    csg: packet.n[3] != 0,
-                };
-            }
-            DynamicOperation::InitializeSpan { source_span, raster, destination, span } => {
-                packet.p[1] = source_span.cast();
-                packet.p[2] = raster.cast();
-                if let Some(destination) = destination {
-                    packet.p[3] = destination.cast();
-                }
-                let op = if destination.is_some() { 6 } else { 7 };
-                unsafe { call(service, op, frame, &mut packet)? };
-                *span = packet.p[0].cast();
-            }
-            DynamicOperation::InsertActorLink { actor, head, dynamic } => {
-                packet.p[0] = actor;
-                packet.p[1] = unsafe { *head }.cast();
-                packet.n[0] = dynamic as i32;
-                unsafe { call(service, 8, frame, &mut packet)? };
-                unsafe { *head = packet.p[0].cast() };
-            }
-            DynamicOperation::LightBsp { index, actor, result } => {
-                packet.n[0] = index;
-                packet.p[0] = actor;
-                unsafe { call(service, 9, frame, &mut packet)? };
-                *result = DynamicLightInfo {
-                    plane: unsafe { *packet.p[0].cast::<FPlane>() },
-                    front: packet.n[1],
-                    back: packet.n[2],
-                    front_leaf: packet.n[3],
-                    back_leaf: packet.n[4],
-                    special_lit: packet.n[5] != 0,
-                    location: vector(&packet.f),
-                    light_radius: packet.f[3],
-                    volumetric_radius: packet.f[4],
-                };
-            }
-            DynamicOperation::LeafLightStorage { leaf, slot, indices, count } => {
-                packet.n[0] = leaf;
-                unsafe { call(service, 10, frame, &mut packet)? };
-                *slot = packet.p[0].cast();
-                *indices = packet.p[1].cast();
-                *count = packet.p[2].cast();
-            }
-            DynamicOperation::SurfaceLightStorage { index, result, slot, indices, count } => {
-                packet.n[0] = index;
-                unsafe { call(service, 11, frame, &mut packet)? };
-                *result = DynamicSurfaceInfo {
-                    surface: packet.n[0],
-                    plane: packet.n[1],
-                    has_light_map: packet.n[2] != 0,
-                    special_lit: packet.n[3] != 0,
-                    max_dynamic_lights: packet.n[4],
-                };
-                *slot = packet.p[0].cast();
-                *indices = packet.p[1].cast();
-                *count = packet.p[2].cast();
-            }
-            DynamicOperation::InsertVolumetricLink { actor, head, volumetric } => {
-                packet.p[0] = actor;
-                packet.p[1] = unsafe { *head }.cast();
-                packet.n[0] = volumetric as i32;
-                unsafe { call(service, 12, frame, &mut packet)? };
-                unsafe { *head = packet.p[0].cast() };
-            }
-            DynamicOperation::Statistics { index, value } => {
-                packet.n[0] = index;
-                packet.n[1] = value;
-                unsafe { call(service, 13, frame, &mut packet)? };
-            }
-            DynamicOperation::CopyFromRaster { destination, source, raster, drawn } => {
-                packet.p[0] = destination.cast();
-                packet.p[1] = source.cast();
-                packet.p[2] = raster.cast();
-                unsafe { call(service, 14, frame, &mut packet)? };
-                *drawn = packet.n[0] != 0;
-            }
-            DynamicOperation::ReleaseSpan { span } => {
-                packet.p[0] = span.cast();
-                unsafe { call(service, 15, frame, &mut packet)? };
-            }
-            DynamicOperation::MergeSpan { destination, source } => {
-                packet.p[0] = source.cast();
-                packet.p[3] = destination.cast();
-                unsafe { call(service, 16, frame, &mut packet)? };
-            }
-            DynamicOperation::PopSpanMark => unsafe { call(service, 17, frame, &mut packet)? },
-        }
-        Ok(())
-    }
-}
 #[repr(C)]
 struct Node {
     view: FDynamicSprite,
@@ -533,9 +341,6 @@ unsafe fn raster<O: DynamicOps + ?Sized>(
         )?;
     }
     Ok(result)
-}
-fn vector(f: &[f32]) -> FVector {
-    FVector { x: f[0], y: f[1], z: f[2] }
 }
 unsafe fn setup<O: DynamicOps + ?Sized>(
     ops: &mut O,
@@ -782,22 +587,6 @@ pub unsafe fn create_with_ops<O: DynamicOps + ?Sized>(
     }
     if kind == STANDALONE && !visible { Ok(ptr::null_mut()) } else { Ok(node.cast()) }
 }
-/// Runs dynamic sprite construction using typed source operations.
-///
-/// # Safety
-/// Same contract as [`create_with_ops`]; `services` must hold the renderer's
-/// valid native thunks.
-pub unsafe fn create(
-    services: &DynamicServices,
-    frame: *mut FSceneNode,
-    index: i32,
-    actor: *mut c_void,
-    kind: u32,
-    parent: *mut FDynamicSprite,
-) -> Result<*mut FDynamicSprite, RenderError> {
-    let mut ops = DynamicServicesAdapter(services);
-    unsafe { create_with_ops(&mut ops, frame, index, actor, kind, parent) }
-}
 /// `FDynamicLight` construction: allocates a frame-scoped light item and links
 /// it into BSP node `index`.
 ///
@@ -826,22 +615,6 @@ pub unsafe fn light_with_ops<O: DynamicOps + ?Sized>(
         publish(ops, frame, index, 0, node.cast(), false)?;
         stat(ops, frame, 3, 1)
     }
-}
-/// `FDynamicLight` construction through the native services table.
-///
-/// # Safety
-/// Same contract as [`light_with_ops`]; `services` must hold the renderer's
-/// valid native thunks.
-pub unsafe fn light(
-    services: &DynamicServices,
-    frame: *mut FSceneNode,
-    index: i32,
-    actor: *mut c_void,
-    is_vol: bool,
-    hit_leaf: bool,
-) -> Result<(), RenderError> {
-    let mut ops = DynamicServicesAdapter(services);
-    unsafe { light_with_ops(&mut ops, frame, index, actor, is_vol, hit_leaf) }
 }
 unsafe fn filter_chunk<O: DynamicOps + ?Sized>(
     ops: &mut O,
@@ -1072,21 +845,6 @@ pub unsafe fn dispatch_filter_with_ops<O: DynamicOps + ?Sized>(
     }
 }
 
-/// `FDynamicItem::Filter` through the native services table.
-///
-/// # Safety
-/// Same contract as [`dispatch_filter_with_ops`]; `services` must hold the
-/// renderer's valid native thunks.
-pub unsafe fn dispatch_filter(
-    services: &DynamicServices,
-    frame: *mut FSceneNode,
-    index: i32,
-    outside: i32,
-    item: *mut FDynamicItem,
-) -> Result<(), RenderError> {
-    let mut ops = DynamicServicesAdapter(services);
-    unsafe { dispatch_filter_with_ops(&mut ops, frame, index, outside, item) }
-}
 /// `FDynamicFinalChunk::PreRender`: builds the sprite span buffer and volumetric
 /// list for a final chunk; other item kinds are ignored.
 ///
@@ -1201,22 +959,6 @@ pub unsafe fn prerender_with_ops<O: DynamicOps + ?Sized>(
     Ok(())
 }
 
-/// `FDynamicFinalChunk::PreRender` through the native services table.
-///
-/// # Safety
-/// Same contract as [`prerender_with_ops`]; `services` must hold the renderer's
-/// valid native thunks.
-pub unsafe fn prerender(
-    services: &DynamicServices,
-    frame: *mut FSceneNode,
-    item: *mut FDynamicItem,
-    span: *mut FSpanBuffer,
-    first_volumetric: *mut FVolActorLink,
-) -> Result<(), RenderError> {
-    let mut ops = DynamicServicesAdapter(services);
-    unsafe { prerender_with_ops(&mut ops, frame, item, span, first_volumetric) }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1298,27 +1040,30 @@ mod tests {
         }
     }
 
-    unsafe extern "C" fn links(
-        context: *mut c_void,
-        op: u32,
-        _frame: *mut FSceneNode,
-        q: *mut DynamicPacket,
-    ) -> i32 {
-        match op {
-            3 => unsafe {
-                (*q).p[0] = context;
-                1
-            },
-            13 => 1,
-            _ => 0,
+    /// Links `chunk` into a test list head: answers `DynamicSlot` with the head and
+    /// accepts `Statistics`; every other operation fails.
+    struct Links(*mut *mut FDynamicItem);
+    impl DynamicOps for Links {
+        unsafe fn operation(
+            &mut self,
+            _frame: *mut FSceneNode,
+            operation: DynamicOperation<'_>,
+        ) -> Result<(), RenderError> {
+            match operation {
+                DynamicOperation::DynamicSlot { slot, .. } => {
+                    *slot = self.0;
+                    Ok(())
+                }
+                DynamicOperation::Statistics { .. } => Ok(()),
+                _ => Err(RenderError),
+            }
         }
     }
     #[test]
     fn final_depth_order_is_strict_and_inserts_equal_or_nan_before_existing() {
         let _scope = FrameScope::new();
         let mut head: *mut FDynamicItem = ptr::null_mut();
-        let services = DynamicServices { context: (&mut head as *mut *mut FDynamicItem).cast(), call: links };
-        let mut ops = DynamicServicesAdapter(&services);
+        let mut ops = Links(&raw mut head);
         let mut made = Vec::new();
         for z in [2.0, 1.0, 3.0, 1.0] {
             let sprite = allocate(SPRITE, ptr::null_mut()).unwrap();
