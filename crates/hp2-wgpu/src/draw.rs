@@ -49,14 +49,15 @@ fn alpha_to_coverage(samples: u32, state: RenderState) -> bool {
 fn quality_constants(alpha_to_coverage: bool) -> [(&'static str, f64); 2] {
     [
         ("ALPHA_TO_COVERAGE", f64::from(u8::from(alpha_to_coverage))),
-        ("SMOOTH_LIGHTMAPS", f64::from(u8::from(SMOOTH_LIGHTMAPS.load(std::sync::atomic::Ordering::Relaxed)))),
+        (
+            "SMOOTH_LIGHTMAPS",
+            f64::from(u8::from(SMOOTH_LIGHTMAPS.load(std::sync::atomic::Ordering::Relaxed))),
+        ),
     ]
 }
 
-const SIMPLE_WGSL_SOURCE: &str = concat!(
-    include_str!("shaders/common.wgsl"),
-    include_str!("shaders/simple.wgsl")
-);
+const SIMPLE_WGSL_SOURCE: &str =
+    concat!(include_str!("shaders/common.wgsl"), include_str!("shaders/simple.wgsl"));
 
 /// Byte-for-byte mirror of `simple.wgsl`'s real `VertexInput`
 /// (`@location(0) coords: vec3<f32>, @location(1) draw_id: u32`).
@@ -94,7 +95,8 @@ pub(crate) const MAX_DRAWS: usize = 128;
 
 fn draw_shader(source: &'static str) -> wgpu::ShaderSource<'static> {
     #[cfg(target_os = "emscripten")]
-    let source = source.replace("const MAX_DRAWS: u32 = 256u;", &format!("const MAX_DRAWS: u32 = {MAX_DRAWS}u;"));
+    let source =
+        source.replace("const MAX_DRAWS: u32 = 256u;", &format!("const MAX_DRAWS: u32 = {MAX_DRAWS}u;"));
     wgpu::ShaderSource::Wgsl(source.into())
 }
 
@@ -166,16 +168,13 @@ pub(crate) fn create_depth_target_with_sampling(
 ) -> (wgpu::Texture, wgpu::TextureView) {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("draw.rs depth target"),
-        size: wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: DEPTH_FORMAT,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | if sampleable { wgpu::TextureUsages::TEXTURE_BINDING } else { wgpu::TextureUsages::empty() },
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | if sampleable { wgpu::TextureUsages::TEXTURE_BINDING } else { wgpu::TextureUsages::empty() },
         view_formats: &[],
     });
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -253,11 +252,7 @@ impl RenderState {
         wgpu::ColorTargetState {
             format,
             blend: self.blend,
-            write_mask: if self.color_write {
-                wgpu::ColorWrites::ALL
-            } else {
-                wgpu::ColorWrites::empty()
-            },
+            write_mask: if self.color_write { wgpu::ColorWrites::ALL } else { wgpu::ColorWrites::empty() },
         }
     }
 
@@ -293,11 +288,7 @@ fn blend_for_poly_flags(poly_flags: u32) -> Option<wgpu::BlendState> {
     } else if poly_flags & PF_INVISIBLE != 0 {
         (F::Zero, F::One)
     } else if poly_flags & PF_HIGHLIGHTED != 0 {
-        let src = if poly_flags & PF_TRANSLUCENT != 0 {
-            F::SrcAlpha
-        } else {
-            F::One
-        };
+        let src = if poly_flags & PF_TRANSLUCENT != 0 { F::SrcAlpha } else { F::One };
         (src, F::OneMinusSrcAlpha)
     } else if poly_flags & PF_TRANSLUCENT != 0 {
         (F::One, F::OneMinusSrc)
@@ -349,15 +340,16 @@ impl SimpleLinePipeline {
     /// Builds the pipeline for `color_format`, the real target this
     /// pipeline renders into. `state` supplies the blend, color-mask and
     /// depth state; each distinct `RenderState` needs its own pipeline.
-    pub fn new(
-        device: &wgpu::Device,
-        color_format: wgpu::TextureFormat,
-        state: RenderState,
-    ) -> Self {
+    pub fn new(device: &wgpu::Device, color_format: wgpu::TextureFormat, state: RenderState) -> Self {
         Self::new_with_samples(device, color_format, state, 1)
     }
 
-    pub fn new_with_samples(device: &wgpu::Device, color_format: wgpu::TextureFormat, state: RenderState, samples: u32) -> Self {
+    pub fn new_with_samples(
+        device: &wgpu::Device,
+        color_format: wgpu::TextureFormat,
+        state: RenderState,
+        samples: u32,
+    ) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("simple.wgsl (draw.rs production)"),
             source: draw_shader(SIMPLE_WGSL_SOURCE),
@@ -367,11 +359,7 @@ impl SimpleLinePipeline {
         // against a real pipeline in this crate's own
         // simple_wgsl_builds_a_render_pipeline_on_a_real_adapter test.
         let vertex_attributes = [
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 0,
-                shader_location: 0,
-            },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
             wgpu::VertexAttribute {
                 format: wgpu::VertexFormat::Uint32,
                 offset: std::mem::size_of::<[f32; 3]>() as u64,
@@ -408,11 +396,7 @@ impl SimpleLinePipeline {
         });
         let frame_uniforms_layout = pipeline.get_bind_group_layout(0);
         let draw_params_layout = pipeline.get_bind_group_layout(1);
-        Self {
-            pipeline,
-            frame_uniforms_layout,
-            draw_params_layout,
-        }
+        Self { pipeline, frame_uniforms_layout, draw_params_layout }
     }
 
     /// Uploads `call`'s buffers and records (does **not** submit) a
@@ -439,14 +423,7 @@ impl SimpleLinePipeline {
         encoder: &mut wgpu::CommandEncoder,
         call: LineDrawCall<'_>,
     ) {
-        let LineDrawCall {
-            frame_uniforms_buffer,
-            vertices,
-            draw_params,
-            target,
-            depth_target,
-            load,
-        } = call;
+        let LineDrawCall { frame_uniforms_buffer, vertices, draw_params, target, depth_target, load } = call;
         assert!(
             draw_params.len() <= MAX_DRAWS,
             "draw_params.len() ({}) exceeds simple.wgsl's real MAX_DRAWS ({MAX_DRAWS})",
@@ -473,12 +450,7 @@ impl SimpleLinePipeline {
         // full MAX_DRAWS size regardless of how many entries the
         // caller actually supplied -- padded with zeroed entries
         // rather than a buffer sized to just `draw_params.len()`.
-        let mut padded_params = vec![
-            DrawParams {
-                draw_color: [0.0; 4]
-            };
-            MAX_DRAWS
-        ];
+        let mut padded_params = vec![DrawParams { draw_color: [0.0; 4] }; MAX_DRAWS];
         padded_params[..draw_params.len()].copy_from_slice(draw_params);
         let draw_params_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("draw.rs line draw-params buffer"),
@@ -499,10 +471,7 @@ impl SimpleLinePipeline {
         let draw_params_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("draw.rs draw params bind group"),
             layout: &self.draw_params_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: draw_params_buffer.as_entire_binding(),
-            }],
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: draw_params_buffer.as_entire_binding() }],
         });
 
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -511,17 +480,11 @@ impl SimpleLinePipeline {
                 view: target,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations {
-                    load,
-                    store: wgpu::StoreOp::Store,
-                },
+                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth_target,
-                depth_ops: Some(wgpu::Operations {
-                    load: depth_load_for(load),
-                    store: wgpu::StoreOp::Store,
-                }),
+                depth_ops: Some(wgpu::Operations { load: depth_load_for(load), store: wgpu::StoreOp::Store }),
                 stencil_ops: None,
             }),
             ..Default::default()
@@ -588,25 +551,22 @@ impl SimpleTrianglePipeline {
     /// blend, color-mask and depth state. `primitive.topology` is
     /// `TriangleList`, matching `DrawSimpleTriangleProgram`'s
     /// `GL_TRIANGLES` `DrawMode`.
-    pub fn new(
-        device: &wgpu::Device,
-        color_format: wgpu::TextureFormat,
-        state: RenderState,
-    ) -> Self {
+    pub fn new(device: &wgpu::Device, color_format: wgpu::TextureFormat, state: RenderState) -> Self {
         Self::new_with_samples(device, color_format, state, 1)
     }
 
-    pub fn new_with_samples(device: &wgpu::Device, color_format: wgpu::TextureFormat, state: RenderState, samples: u32) -> Self {
+    pub fn new_with_samples(
+        device: &wgpu::Device,
+        color_format: wgpu::TextureFormat,
+        state: RenderState,
+        samples: u32,
+    ) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("simple.wgsl (draw.rs triangle production)"),
             source: draw_shader(SIMPLE_WGSL_SOURCE),
         });
         let vertex_attributes = [
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 0,
-                shader_location: 0,
-            },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
             wgpu::VertexAttribute {
                 format: wgpu::VertexFormat::Uint32,
                 offset: std::mem::size_of::<[f32; 3]>() as u64,
@@ -643,11 +603,7 @@ impl SimpleTrianglePipeline {
         });
         let frame_uniforms_layout = pipeline.get_bind_group_layout(0);
         let draw_params_layout = pipeline.get_bind_group_layout(1);
-        Self {
-            pipeline,
-            frame_uniforms_layout,
-            draw_params_layout,
-        }
+        Self { pipeline, frame_uniforms_layout, draw_params_layout }
     }
 
     /// Same real contract as `SimpleLinePipeline::record` (that
@@ -662,14 +618,7 @@ impl SimpleTrianglePipeline {
         encoder: &mut wgpu::CommandEncoder,
         call: LineDrawCall<'_>,
     ) {
-        let LineDrawCall {
-            frame_uniforms_buffer,
-            vertices,
-            draw_params,
-            target,
-            depth_target,
-            load,
-        } = call;
+        let LineDrawCall { frame_uniforms_buffer, vertices, draw_params, target, depth_target, load } = call;
         assert!(
             draw_params.len() <= MAX_DRAWS,
             "draw_params.len() ({}) exceeds simple.wgsl's real MAX_DRAWS ({MAX_DRAWS})",
@@ -689,12 +638,7 @@ impl SimpleTrianglePipeline {
         });
         queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(vertices));
 
-        let mut padded_params = vec![
-            DrawParams {
-                draw_color: [0.0; 4]
-            };
-            MAX_DRAWS
-        ];
+        let mut padded_params = vec![DrawParams { draw_color: [0.0; 4] }; MAX_DRAWS];
         padded_params[..draw_params.len()].copy_from_slice(draw_params);
         let draw_params_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("draw.rs triangle draw-params buffer"),
@@ -715,10 +659,7 @@ impl SimpleTrianglePipeline {
         let draw_params_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("draw.rs triangle draw params bind group"),
             layout: &self.draw_params_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: draw_params_buffer.as_entire_binding(),
-            }],
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: draw_params_buffer.as_entire_binding() }],
         });
 
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -727,17 +668,11 @@ impl SimpleTrianglePipeline {
                 view: target,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations {
-                    load,
-                    store: wgpu::StoreOp::Store,
-                },
+                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth_target,
-                depth_ops: Some(wgpu::Operations {
-                    load: depth_load_for(load),
-                    store: wgpu::StoreOp::Store,
-                }),
+                depth_ops: Some(wgpu::Operations { load: depth_load_for(load), store: wgpu::StoreOp::Store }),
                 stencil_ops: None,
             }),
             ..Default::default()
@@ -805,17 +740,7 @@ pub struct PointQuadCorners {
 /// a real, visible 1x1-pixel-ish quad because of this offset, not a
 /// zero-area one.
 pub fn point_quad_corners(request: PointQuadRequest) -> PointQuadCorners {
-    let PointQuadRequest {
-        rfx2,
-        rfy2,
-        fx2,
-        fy2,
-        x1,
-        y1,
-        x2,
-        y2,
-        z,
-    } = request;
+    let PointQuadRequest { rfx2, rfy2, fx2, fy2, x1, y1, x2, y2, z } = request;
     let coord = |px: f32, py: f32| [rfx2 * z * (px - fx2), rfy2 * z * (py - fy2), z];
     PointQuadCorners {
         top_left: coord(x1 - 0.5, y1 - 0.5),
@@ -959,11 +884,7 @@ pub fn resolve_texture_alpha(texture_alpha: Option<f32>) -> f32 {
 /// Texture` case (a real `FTextureInfo` can genuinely have a null
 /// `Texture` pointer -- the real source's own `&&` short-circuit),
 /// `Some(Info.Texture->Alpha)` otherwise.
-pub fn compute_tile_draw_color(
-    color: [f32; 4],
-    poly_flags: u32,
-    texture_alpha: Option<f32>,
-) -> [f32; 4] {
+pub fn compute_tile_draw_color(color: [f32; 4], poly_flags: u32, texture_alpha: Option<f32>) -> [f32; 4] {
     const PF_MODULATED: u32 = 0x0000_0040;
     let mut color = color;
     if poly_flags & PF_MODULATED != 0 {
@@ -1005,12 +926,9 @@ pub fn compute_tile_draw_color(
 pub fn compute_complex_diffuse_info(texture: Option<(f32, f32, f32)>, c_alpha: u8) -> [f32; 4] {
     let alpha_field = c_alpha as f32 / 255.0;
     match texture {
-        Some((diffuse, specular, alpha)) => [
-            resolve_texture_alpha(Some(diffuse)),
-            specular,
-            resolve_texture_alpha(Some(alpha)),
-            alpha_field,
-        ],
+        Some((diffuse, specular, alpha)) => {
+            [resolve_texture_alpha(Some(diffuse)), specular, resolve_texture_alpha(Some(alpha)), alpha_field]
+        }
         None => [1.0, 0.0, 0.0, alpha_field],
     }
 }
@@ -1077,23 +995,7 @@ pub struct TileQuadCorners {
 /// corners instead of a line's two endpoints; the real source applies
 /// the identical screen-to-clip formula to both call shapes.
 pub fn tile_quad_corners(request: TileQuadRequest) -> TileQuadCorners {
-    let TileQuadRequest {
-        rfx2,
-        rfy2,
-        fx2,
-        fy2,
-        x,
-        y,
-        xl,
-        yl,
-        u,
-        v,
-        ul,
-        vl,
-        z,
-        u_mult,
-        v_mult,
-    } = request;
+    let TileQuadRequest { rfx2, rfy2, fx2, fy2, x, y, xl, yl, u, v, ul, vl, z, u_mult, v_mult } = request;
     let coord = |px: f32, py: f32| [rfx2 * z * (px - fx2), rfy2 * z * (py - fy2), z];
     let tex = |pu: f32, pv: f32| [pu * u_mult, pv * v_mult];
     TileQuadCorners {
@@ -1106,10 +1008,8 @@ pub fn tile_quad_corners(request: TileQuadRequest) -> TileQuadCorners {
 
 /// `tile.wgsl`'s real WGSL source, embedded the same way `simple.wgsl`
 /// is (`SIMPLE_WGSL_SOURCE`'s own doc has the full reasoning).
-const TILE_WGSL_SOURCE: &str = concat!(
-    include_str!("shaders/common.wgsl"),
-    include_str!("shaders/tile.wgsl")
-);
+const TILE_WGSL_SOURCE: &str =
+    concat!(include_str!("shaders/common.wgsl"), include_str!("shaders/tile.wgsl"));
 
 /// Byte-for-byte mirror of `tile.wgsl`'s real `VertexInput`
 /// (`@location(0) coords: vec3<f32>, @location(1) draw_id: u32,
@@ -1183,15 +1083,16 @@ pub struct TilePipeline {
 }
 
 impl TilePipeline {
-    pub fn new(
-        device: &wgpu::Device,
-        color_format: wgpu::TextureFormat,
-        state: RenderState,
-    ) -> Self {
+    pub fn new(device: &wgpu::Device, color_format: wgpu::TextureFormat, state: RenderState) -> Self {
         Self::new_with_samples(device, color_format, state, 1)
     }
 
-    pub fn new_with_samples(device: &wgpu::Device, color_format: wgpu::TextureFormat, state: RenderState, samples: u32) -> Self {
+    pub fn new_with_samples(
+        device: &wgpu::Device,
+        color_format: wgpu::TextureFormat,
+        state: RenderState,
+        samples: u32,
+    ) -> Self {
         let a2c = alpha_to_coverage(samples, state);
         let constants = quality_constants(a2c);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -1199,11 +1100,7 @@ impl TilePipeline {
             source: draw_shader(TILE_WGSL_SOURCE),
         });
         let vertex_attributes = [
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 0,
-                shader_location: 0,
-            },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
             wgpu::VertexAttribute {
                 format: wgpu::VertexFormat::Uint32,
                 offset: std::mem::size_of::<[f32; 3]>() as u64,
@@ -1230,11 +1127,18 @@ impl TilePipeline {
             },
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: Some(state.depth_stencil()),
-            multisample: wgpu::MultisampleState { count: samples, alpha_to_coverage_enabled: a2c, ..Default::default() },
+            multisample: wgpu::MultisampleState {
+                count: samples,
+                alpha_to_coverage_enabled: a2c,
+                ..Default::default()
+            },
             fragment: Some(wgpu::FragmentState {
                 module: &module,
                 entry_point: Some("fs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions { constants: &constants, ..Default::default() },
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &constants,
+                    ..Default::default()
+                },
                 targets: &[Some(state.color_target(color_format))],
             }),
             multiview_mask: None,
@@ -1243,12 +1147,7 @@ impl TilePipeline {
         let frame_uniforms_layout = pipeline.get_bind_group_layout(0);
         let draw_params_layout = pipeline.get_bind_group_layout(1);
         let texture_layout = pipeline.get_bind_group_layout(2);
-        Self {
-            pipeline,
-            frame_uniforms_layout,
-            draw_params_layout,
-            texture_layout,
-        }
+        Self { pipeline, frame_uniforms_layout, draw_params_layout, texture_layout }
     }
 
     /// Same real contract as `SimpleLinePipeline::record` (its own
@@ -1295,14 +1194,8 @@ impl TilePipeline {
         });
         queue.write_buffer(&vertex_buffer, 0, bytemuck::cast_slice(vertices));
 
-        let mut padded_params = vec![
-            TileDrawParams {
-                draw_color: [0.0; 4],
-                draw_flags: 0,
-                _padding: [0; 3],
-            };
-            MAX_DRAWS
-        ];
+        let mut padded_params =
+            vec![TileDrawParams { draw_color: [0.0; 4], draw_flags: 0, _padding: [0; 3] }; MAX_DRAWS];
         padded_params[..draw_params.len()].copy_from_slice(draw_params);
         let draw_params_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("draw.rs tile draw-params buffer"),
@@ -1323,10 +1216,7 @@ impl TilePipeline {
         let draw_params_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("draw.rs tile draw params bind group"),
             layout: &self.draw_params_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: draw_params_buffer.as_entire_binding(),
-            }],
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: draw_params_buffer.as_entire_binding() }],
         });
         let texture_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("draw.rs tile texture bind group"),
@@ -1336,10 +1226,7 @@ impl TilePipeline {
                     binding: 0,
                     resource: wgpu::BindingResource::TextureView(texture_view),
                 },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(sampler),
-                },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(sampler) },
             ],
         });
 
@@ -1349,17 +1236,11 @@ impl TilePipeline {
                 view: target,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations {
-                    load,
-                    store: wgpu::StoreOp::Store,
-                },
+                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth_target,
-                depth_ops: Some(wgpu::Operations {
-                    load: depth_load_for(load),
-                    store: wgpu::StoreOp::Store,
-                }),
+                depth_ops: Some(wgpu::Operations { load: depth_load_for(load), store: wgpu::StoreOp::Store }),
                 stencil_ops: None,
             }),
             ..Default::default()
@@ -1389,10 +1270,8 @@ impl TilePipeline {
 /// `gouraud.wgsl`'s real WGSL source, embedded the same way `simple.
 /// wgsl`/`tile.wgsl` are (`SIMPLE_WGSL_SOURCE`'s own doc has the full
 /// reasoning).
-const GOURAUD_WGSL_SOURCE: &str = concat!(
-    include_str!("shaders/common.wgsl"),
-    include_str!("shaders/gouraud.wgsl")
-);
+const GOURAUD_WGSL_SOURCE: &str =
+    concat!(include_str!("shaders/common.wgsl"), include_str!("shaders/gouraud.wgsl"));
 
 /// Byte-for-byte mirror of `gouraud.wgsl`'s own real `VertexInput`
 /// (`@location(0) coords: vec3<f32>, @location(1) draw_id: u32,
@@ -1496,15 +1375,16 @@ pub struct GouraudPipeline {
 }
 
 impl GouraudPipeline {
-    pub fn new(
-        device: &wgpu::Device,
-        color_format: wgpu::TextureFormat,
-        state: RenderState,
-    ) -> Self {
+    pub fn new(device: &wgpu::Device, color_format: wgpu::TextureFormat, state: RenderState) -> Self {
         Self::new_with_samples(device, color_format, state, 1)
     }
 
-    pub fn new_with_samples(device: &wgpu::Device, color_format: wgpu::TextureFormat, state: RenderState, samples: u32) -> Self {
+    pub fn new_with_samples(
+        device: &wgpu::Device,
+        color_format: wgpu::TextureFormat,
+        state: RenderState,
+        samples: u32,
+    ) -> Self {
         let a2c = alpha_to_coverage(samples, state);
         let constants = quality_constants(a2c);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -1512,31 +1392,11 @@ impl GouraudPipeline {
             source: draw_shader(GOURAUD_WGSL_SOURCE),
         });
         let vertex_attributes = [
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 0,
-                shader_location: 0,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Uint32,
-                offset: 12,
-                shader_location: 1,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x2,
-                offset: 16,
-                shader_location: 2,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x4,
-                offset: 24,
-                shader_location: 3,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x4,
-                offset: 40,
-                shader_location: 4,
-            },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Uint32, offset: 12, shader_location: 1 },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x2, offset: 16, shader_location: 2 },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 24, shader_location: 3 },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 40, shader_location: 4 },
         ];
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("gouraud.wgsl pipeline"),
@@ -1553,11 +1413,18 @@ impl GouraudPipeline {
             },
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: Some(state.depth_stencil()),
-            multisample: wgpu::MultisampleState { count: samples, alpha_to_coverage_enabled: a2c, ..Default::default() },
+            multisample: wgpu::MultisampleState {
+                count: samples,
+                alpha_to_coverage_enabled: a2c,
+                ..Default::default()
+            },
             fragment: Some(wgpu::FragmentState {
                 module: &module,
                 entry_point: Some("fs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions { constants: &constants, ..Default::default() },
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &constants,
+                    ..Default::default()
+                },
                 targets: &[Some(state.color_target(color_format))],
             }),
             multiview_mask: None,
@@ -1566,12 +1433,7 @@ impl GouraudPipeline {
         let frame_uniforms_layout = pipeline.get_bind_group_layout(0);
         let draw_params_layout = pipeline.get_bind_group_layout(1);
         let texture_layout = pipeline.get_bind_group_layout(2);
-        Self {
-            pipeline,
-            frame_uniforms_layout,
-            draw_params_layout,
-            texture_layout,
-        }
+        Self { pipeline, frame_uniforms_layout, draw_params_layout, texture_layout }
     }
 
     /// Same real contract as `TilePipeline::record` (that method's
@@ -1647,10 +1509,7 @@ impl GouraudPipeline {
         let draw_params_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("draw.rs gouraud draw params bind group"),
             layout: &self.draw_params_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: draw_params_buffer.as_entire_binding(),
-            }],
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: draw_params_buffer.as_entire_binding() }],
         });
         let texture_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("draw.rs gouraud texture bind group"),
@@ -1660,10 +1519,7 @@ impl GouraudPipeline {
                     binding: 0,
                     resource: wgpu::BindingResource::TextureView(texture_view),
                 },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(sampler),
-                },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(sampler) },
             ],
         });
 
@@ -1673,17 +1529,11 @@ impl GouraudPipeline {
                 view: target,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations {
-                    load,
-                    store: wgpu::StoreOp::Store,
-                },
+                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth_target,
-                depth_ops: Some(wgpu::Operations {
-                    load: depth_load_for(load),
-                    store: wgpu::StoreOp::Store,
-                }),
+                depth_ops: Some(wgpu::Operations { load: depth_load_for(load), store: wgpu::StoreOp::Store }),
                 stencil_ops: None,
             }),
             ..Default::default()
@@ -1711,10 +1561,8 @@ impl GouraudPipeline {
 
 /// `complex.wgsl`'s real WGSL source, embedded the same way `simple.
 /// wgsl`/`tile.wgsl`/`gouraud.wgsl` are.
-const COMPLEX_WGSL_SOURCE: &str = concat!(
-    include_str!("shaders/common.wgsl"),
-    include_str!("shaders/complex.wgsl")
-);
+const COMPLEX_WGSL_SOURCE: &str =
+    concat!(include_str!("shaders/common.wgsl"), include_str!("shaders/complex.wgsl"));
 
 /// Byte-for-byte mirror of `complex.wgsl`'s own real `VertexInput`
 /// (`@location(0) coords: vec3<f32>, @location(1) draw_id: u32`),
@@ -1823,15 +1671,16 @@ pub struct ComplexPipeline {
 }
 
 impl ComplexPipeline {
-    pub fn new(
-        device: &wgpu::Device,
-        color_format: wgpu::TextureFormat,
-        state: RenderState,
-    ) -> Self {
+    pub fn new(device: &wgpu::Device, color_format: wgpu::TextureFormat, state: RenderState) -> Self {
         Self::new_with_samples(device, color_format, state, 1)
     }
 
-    pub fn new_with_samples(device: &wgpu::Device, color_format: wgpu::TextureFormat, state: RenderState, samples: u32) -> Self {
+    pub fn new_with_samples(
+        device: &wgpu::Device,
+        color_format: wgpu::TextureFormat,
+        state: RenderState,
+        samples: u32,
+    ) -> Self {
         let a2c = alpha_to_coverage(samples, state);
         let constants = quality_constants(a2c);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -1839,16 +1688,8 @@ impl ComplexPipeline {
             source: draw_shader(COMPLEX_WGSL_SOURCE),
         });
         let vertex_attributes = [
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 0,
-                shader_location: 0,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Uint32,
-                offset: 12,
-                shader_location: 1,
-            },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Uint32, offset: 12, shader_location: 1 },
         ];
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("complex.wgsl pipeline"),
@@ -1865,11 +1706,18 @@ impl ComplexPipeline {
             },
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: Some(state.depth_stencil()),
-            multisample: wgpu::MultisampleState { count: samples, alpha_to_coverage_enabled: a2c, ..Default::default() },
+            multisample: wgpu::MultisampleState {
+                count: samples,
+                alpha_to_coverage_enabled: a2c,
+                ..Default::default()
+            },
             fragment: Some(wgpu::FragmentState {
                 module: &module,
                 entry_point: Some("fs_main"),
-                compilation_options: wgpu::PipelineCompilationOptions { constants: &constants, ..Default::default() },
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &constants,
+                    ..Default::default()
+                },
                 targets: &[Some(state.color_target(color_format))],
             }),
             multiview_mask: None,
@@ -1878,12 +1726,7 @@ impl ComplexPipeline {
         let frame_uniforms_layout = pipeline.get_bind_group_layout(0);
         let draw_params_layout = pipeline.get_bind_group_layout(1);
         let texture_layout = pipeline.get_bind_group_layout(2);
-        Self {
-            pipeline,
-            frame_uniforms_layout,
-            draw_params_layout,
-            texture_layout,
-        }
+        Self { pipeline, frame_uniforms_layout, draw_params_layout, texture_layout }
     }
 
     /// Same real contract as `TilePipeline::record`/`GouraudPipeline::
@@ -1965,10 +1808,7 @@ impl ComplexPipeline {
         let draw_params_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("draw.rs complex draw params bind group"),
             layout: &self.draw_params_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: draw_params_buffer.as_entire_binding(),
-            }],
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: draw_params_buffer.as_entire_binding() }],
         });
         let texture_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("draw.rs complex texture bind group"),
@@ -2007,17 +1847,11 @@ impl ComplexPipeline {
                 view: target,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations {
-                    load,
-                    store: wgpu::StoreOp::Store,
-                },
+                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth_target,
-                depth_ops: Some(wgpu::Operations {
-                    load: depth_load_for(load),
-                    store: wgpu::StoreOp::Store,
-                }),
+                depth_ops: Some(wgpu::Operations { load: depth_load_for(load), store: wgpu::StoreOp::Store }),
                 stencil_ops: None,
             }),
             ..Default::default()
@@ -2100,7 +1934,6 @@ pub struct DrawArena<'a> {
     draws: Vec<ArenaDraw<'a>>,
 }
 
-
 impl<'a> DrawArena<'a> {
     pub fn is_empty(&self) -> bool {
         self.draws.is_empty()
@@ -2147,33 +1980,80 @@ impl<'a> DrawArena<'a> {
         });
     }
 
-    pub fn push_line(&mut self, pipeline: &'a SimpleLinePipeline, frame_uniforms: &'a wgpu::Buffer, vertices: &[LineVertex], draw_params: &[DrawParams]) {
+    pub fn push_line(
+        &mut self,
+        pipeline: &'a SimpleLinePipeline,
+        frame_uniforms: &'a wgpu::Buffer,
+        vertices: &[LineVertex],
+        draw_params: &[DrawParams],
+    ) {
         self.push(ArenaKind::Line(pipeline), frame_uniforms, vertices, draw_params, 2, "line");
     }
 
-    pub fn push_point(&mut self, pipeline: &'a SimpleTrianglePipeline, frame_uniforms: &'a wgpu::Buffer, vertices: &[LineVertex], draw_params: &[DrawParams]) {
+    pub fn push_point(
+        &mut self,
+        pipeline: &'a SimpleTrianglePipeline,
+        frame_uniforms: &'a wgpu::Buffer,
+        vertices: &[LineVertex],
+        draw_params: &[DrawParams],
+    ) {
         self.push(ArenaKind::Point(pipeline), frame_uniforms, vertices, draw_params, 3, "triangle");
     }
 
     pub fn push_tile(
-        &mut self, pipeline: &'a TilePipeline, frame_uniforms: &'a wgpu::Buffer, vertices: &[TileVertex],
-        draw_params: &[TileDrawParams], texture_view: &'a wgpu::TextureView, sampler: &'a wgpu::Sampler,
+        &mut self,
+        pipeline: &'a TilePipeline,
+        frame_uniforms: &'a wgpu::Buffer,
+        vertices: &[TileVertex],
+        draw_params: &[TileDrawParams],
+        texture_view: &'a wgpu::TextureView,
+        sampler: &'a wgpu::Sampler,
     ) {
-        self.push(ArenaKind::Tile(pipeline, texture_view, sampler), frame_uniforms, vertices, draw_params, 3, "tile");
+        self.push(
+            ArenaKind::Tile(pipeline, texture_view, sampler),
+            frame_uniforms,
+            vertices,
+            draw_params,
+            3,
+            "tile",
+        );
     }
 
     pub fn push_gouraud(
-        &mut self, pipeline: &'a GouraudPipeline, frame_uniforms: &'a wgpu::Buffer, vertices: &[GouraudVertex],
-        draw_params: &[GouraudDrawParams], texture_view: &'a wgpu::TextureView, sampler: &'a wgpu::Sampler,
+        &mut self,
+        pipeline: &'a GouraudPipeline,
+        frame_uniforms: &'a wgpu::Buffer,
+        vertices: &[GouraudVertex],
+        draw_params: &[GouraudDrawParams],
+        texture_view: &'a wgpu::TextureView,
+        sampler: &'a wgpu::Sampler,
     ) {
-        self.push(ArenaKind::Gouraud(pipeline, texture_view, sampler), frame_uniforms, vertices, draw_params, 3, "gouraud");
+        self.push(
+            ArenaKind::Gouraud(pipeline, texture_view, sampler),
+            frame_uniforms,
+            vertices,
+            draw_params,
+            3,
+            "gouraud",
+        );
     }
 
     pub fn push_complex(
-        &mut self, pipeline: &'a ComplexPipeline, frame_uniforms: &'a wgpu::Buffer, vertices: &[ComplexVertex],
-        draw_params: &[ComplexDrawParams], textures: [(&'a wgpu::TextureView, &'a wgpu::Sampler); 3],
+        &mut self,
+        pipeline: &'a ComplexPipeline,
+        frame_uniforms: &'a wgpu::Buffer,
+        vertices: &[ComplexVertex],
+        draw_params: &[ComplexDrawParams],
+        textures: [(&'a wgpu::TextureView, &'a wgpu::Sampler); 3],
     ) {
-        self.push(ArenaKind::Complex(pipeline, textures), frame_uniforms, vertices, draw_params, 3, "complex");
+        self.push(
+            ArenaKind::Complex(pipeline, textures),
+            frame_uniforms,
+            vertices,
+            draw_params,
+            3,
+            "complex",
+        );
     }
 
     /// Uploads the packed data once per buffer and records every draw into one
@@ -2210,7 +2090,11 @@ impl<'a> DrawArena<'a> {
 
         {
             let mut view = queue
-                .write_buffer_with(vertex_buffer, 0, std::num::NonZeroU64::new(vertex_len).expect("non-empty"))
+                .write_buffer_with(
+                    vertex_buffer,
+                    0,
+                    std::num::NonZeroU64::new(vertex_len).expect("non-empty"),
+                )
                 .expect("arena vertex staging buffer");
             view.slice(..self.vertex_bytes.len()).copy_from_slice(&self.vertex_bytes);
         }
@@ -2237,11 +2121,16 @@ impl<'a> DrawArena<'a> {
             params: wgpu::BindGroup,
             texture: Option<wgpu::BindGroup>,
         }
-        let make = |layout_frame: &wgpu::BindGroupLayout, layout_params: &wgpu::BindGroupLayout, draw: &ArenaDraw<'_>| {
+        let make = |layout_frame: &wgpu::BindGroupLayout,
+                    layout_params: &wgpu::BindGroupLayout,
+                    draw: &ArenaDraw<'_>| {
             let frame = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("draw.rs arena frame uniforms bind group"),
                 layout: layout_frame,
-                entries: &[wgpu::BindGroupEntry { binding: 0, resource: draw.frame_uniforms.as_entire_binding() }],
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: draw.frame_uniforms.as_entire_binding(),
+                }],
             });
             let params = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("draw.rs arena draw params bind group"),
@@ -2293,12 +2182,30 @@ impl<'a> DrawArena<'a> {
                         label: Some("draw.rs arena complex texture bind group"),
                         layout: &p.texture_layout,
                         entries: &[
-                            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(t[0].0) },
-                            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(t[0].1) },
-                            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(t[1].0) },
-                            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(t[1].1) },
-                            wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(t[2].0) },
-                            wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::Sampler(t[2].1) },
+                            wgpu::BindGroupEntry {
+                                binding: 0,
+                                resource: wgpu::BindingResource::TextureView(t[0].0),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 1,
+                                resource: wgpu::BindingResource::Sampler(t[0].1),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 2,
+                                resource: wgpu::BindingResource::TextureView(t[1].0),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 3,
+                                resource: wgpu::BindingResource::Sampler(t[1].1),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 4,
+                                resource: wgpu::BindingResource::TextureView(t[2].0),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 5,
+                                resource: wgpu::BindingResource::Sampler(t[2].1),
+                            },
                         ],
                     });
                     Binds { frame, params, texture: Some(texture) }
@@ -2335,7 +2242,10 @@ impl<'a> DrawArena<'a> {
             if let Some(texture) = &binds.texture {
                 pass.set_bind_group(2, texture, &[]);
             }
-            pass.set_vertex_buffer(0, vertex_buffer.slice(draw.vertex_offset..draw.vertex_offset + draw.vertex_bytes));
+            pass.set_vertex_buffer(
+                0,
+                vertex_buffer.slice(draw.vertex_offset..draw.vertex_offset + draw.vertex_bytes),
+            );
             pass.draw(0..draw.vertex_count, 0..1);
         }
     }
@@ -2345,10 +2255,8 @@ impl<'a> DrawArena<'a> {
 /// final present blit. Copies `source` over all of `target` with gamma
 /// correction, with no depth test and no blending. Draws a fullscreen
 /// triangle strip from the vertex index, so it binds no vertex buffer.
-const POST_PROCESS_WGSL_SOURCE: &str = concat!(
-    include_str!("shaders/common.wgsl"),
-    include_str!("shaders/postprocess.wgsl")
-);
+const POST_PROCESS_WGSL_SOURCE: &str =
+    concat!(include_str!("shaders/common.wgsl"), include_str!("shaders/postprocess.wgsl"));
 
 pub struct PostProcessPipeline {
     pipeline: wgpu::RenderPipeline,
@@ -2409,12 +2317,7 @@ impl PostProcessPipeline {
             address_mode_w: wgpu::AddressMode::ClampToEdge,
             ..wgpu::SamplerDescriptor::default()
         });
-        Self {
-            pipeline,
-            frame_uniforms_layout,
-            source_layout,
-            sampler,
-        }
+        Self { pipeline, frame_uniforms_layout, source_layout, sampler }
     }
 
     /// Records (does **not** submit) one pass that clears `target` to
@@ -2433,9 +2336,13 @@ impl PostProcessPipeline {
 
     /// Draw into a centered subrectangle after clearing the whole output to black.
     pub fn record_with_viewport(
-        &self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder,
-        frame_uniforms_buffer: &wgpu::Buffer, source: &wgpu::TextureView,
-        target: &wgpu::TextureView, viewport: Option<(f32, f32, f32, f32)>,
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        frame_uniforms_buffer: &wgpu::Buffer,
+        source: &wgpu::TextureView,
+        target: &wgpu::TextureView,
+        viewport: Option<(f32, f32, f32, f32)>,
         timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
     ) {
         let frame_uniforms_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -2450,14 +2357,8 @@ impl PostProcessPipeline {
             label: Some("postprocess.wgsl source bind group"),
             layout: &self.source_layout,
             entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(source),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(source) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
             ],
         });
 
@@ -2501,13 +2402,24 @@ pub struct WorldPost {
 
 impl Default for WorldPost {
     fn default() -> Self {
-        Self { bloom: false, bloom_strength: 100, ambient_occlusion: false, color_grading: false, sharpen: false, fxaa: false }
+        Self {
+            bloom: false,
+            bloom_strength: 100,
+            ambient_occlusion: false,
+            color_grading: false,
+            sharpen: false,
+            fxaa: false,
+        }
     }
 }
 
 impl WorldPost {
     pub fn any(self) -> bool {
-        (self.bloom && self.bloom_strength != 0) || self.ambient_occlusion || self.color_grading || self.sharpen || self.fxaa
+        (self.bloom && self.bloom_strength != 0)
+            || self.ambient_occlusion
+            || self.color_grading
+            || self.sharpen
+            || self.fxaa
     }
 
     pub(crate) fn canonical(self) -> Self {
@@ -2532,8 +2444,15 @@ pub(crate) fn world_post_source(post: WorldPost, depth_samples: u32) -> String {
     };
     format!(
         "const BLOOM: bool = {};\nconst BLOOM_STRENGTH: f32 = {}.0 / 100.0;\nconst BLOOM_FULL: bool = {};\nconst AMBIENT_OCCLUSION: bool = {};\nconst COLOR_GRADING: bool = {};\nconst SHARPEN: bool = {};\nconst FXAA: bool = {};\n{}\n{}",
-        post.bloom, post.bloom_strength.min(100), post.bloom_strength >= 100, post.ambient_occlusion, post.color_grading, post.sharpen, post.fxaa,
-        include_str!("shaders/world_post.wgsl"), ao,
+        post.bloom,
+        post.bloom_strength.min(100),
+        post.bloom_strength >= 100,
+        post.ambient_occlusion,
+        post.color_grading,
+        post.sharpen,
+        post.fxaa,
+        include_str!("shaders/world_post.wgsl"),
+        ao,
     )
 }
 
@@ -2546,32 +2465,62 @@ pub(crate) struct WorldPostPipeline {
 }
 
 impl WorldPostPipeline {
-    pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat, post: WorldPost, depth_samples: u32) -> Self {
+    pub(crate) fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        post: WorldPost,
+        depth_samples: u32,
+    ) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("world post shader"),
             source: wgpu::ShaderSource::Wgsl(world_post_source(post, depth_samples).into()),
         });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("world post pipeline"), layout: None,
-            vertex: wgpu::VertexState { module: &module, entry_point: Some("vs_main"), compilation_options: Default::default(), buffers: &[] },
-            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
-            depth_stencil: None, multisample: Default::default(),
+            label: Some("world post pipeline"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: None,
+            multisample: Default::default(),
             fragment: Some(wgpu::FragmentState {
-                module: &module, entry_point: Some("fs_main"), compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL })],
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
             }),
-            multiview_mask: None, cache: None,
+            multiview_mask: None,
+            cache: None,
         });
         let layout = pipeline.get_bind_group_layout(0);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("world post sampler"), mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear, ..Default::default()
+            label: Some("world post sampler"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
         });
         use wgpu::util::DeviceExt;
         // Four immutable projection choices are reused, so changing draw distance
         // does not allocate or upload a new uniform every frame.
         let depth_planes = post.ambient_occlusion.then(|| {
-            [crate::Z_FAR_NORMAL, crate::Z_FAR_NORMAL * 2.0, crate::Z_FAR_NORMAL * 4.0, crate::Z_FAR_WIREFRAME].map(|far| {
+            [
+                crate::Z_FAR_NORMAL,
+                crate::Z_FAR_NORMAL * 2.0,
+                crate::Z_FAR_NORMAL * 4.0,
+                crate::Z_FAR_WIREFRAME,
+            ]
+            .map(|far| {
                 device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                     label: Some("world post depth plane"),
                     contents: bytemuck::bytes_of(&[far, 0.0, 0.0, 0.0]),
@@ -2583,25 +2532,45 @@ impl WorldPostPipeline {
     }
 
     /// `depth` is required exactly when the pipeline was built with ambient occlusion.
-    pub(crate) fn record(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, source: &wgpu::TextureView, depth: Option<&wgpu::TextureView>, target: &wgpu::TextureView, depth_plane: usize) -> Result<(), String> {
+    pub(crate) fn record(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        source: &wgpu::TextureView,
+        depth: Option<&wgpu::TextureView>,
+        target: &wgpu::TextureView,
+        depth_plane: usize,
+    ) -> Result<(), String> {
         let mut entries = vec![
             wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(source) },
             wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
         ];
         if let Some(planes) = &self.depth_planes {
             let depth = depth.ok_or("ambient occlusion needs the world depth")?;
-            entries.push(wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(depth) });
-            entries.push(wgpu::BindGroupEntry { binding: 3, resource: planes[depth_plane].as_entire_binding() });
+            entries.push(wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(depth),
+            });
+            entries
+                .push(wgpu::BindGroupEntry { binding: 3, resource: planes[depth_plane].as_entire_binding() });
         }
         let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("world post source"), layout: &self.layout, entries: &entries,
+            label: Some("world post source"),
+            layout: &self.layout,
+            entries: &entries,
         });
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("world post composite"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: target, depth_slice: None, resolve_target: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-            })], ..Default::default()
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
         });
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &bindings, &[]);
@@ -2615,7 +2584,9 @@ mod tests {
     #[test]
     #[ignore = "requires a real GPU adapter"]
     fn quality_pipelines_compile_with_alpha_to_coverage_and_smooth_lightmaps() {
-        let created = crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>).unwrap();
+        let created =
+            crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>)
+                .unwrap();
         let device = &created.device;
         set_quality_flags(true, true);
         let format = wgpu::TextureFormat::Rgba8Unorm;
@@ -2810,8 +2781,7 @@ mod tests {
         });
         queue.write_buffer(&frame_buffer, 0, &frame_bytes);
 
-        let pipeline =
-            SimpleLinePipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
+        let pipeline = SimpleLinePipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
 
         // One line, NDC (-1, 0) to (0, 0): covers only the left half
         // of the render target's width. DrawColor is bright green,
@@ -2823,18 +2793,10 @@ mod tests {
         // the same clip position) would make the right half green
         // too, not blue.
         let vertices = [
-            LineVertex {
-                coords: [-1.0, 0.0, 0.0],
-                draw_id: 0,
-            },
-            LineVertex {
-                coords: [0.0, 0.0, 0.0],
-                draw_id: 0,
-            },
+            LineVertex { coords: [-1.0, 0.0, 0.0], draw_id: 0 },
+            LineVertex { coords: [0.0, 0.0, 0.0], draw_id: 0 },
         ];
-        let draw_params = [DrawParams {
-            draw_color: [0.0, 1.0, 0.0, 1.0],
-        }];
+        let draw_params = [DrawParams { draw_color: [0.0, 1.0, 0.0, 1.0] }];
 
         // 64x1 Rgba8Unorm: real row bytes (64*4=256) are already a
         // multiple of 256, wgpu's own copy_texture_to_buffer
@@ -2842,11 +2804,7 @@ mod tests {
         // needed in the readback below.
         let render_target = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("line render test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -2894,11 +2852,7 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
         queue.submit(std::iter::once(encoder.finish()));
 
@@ -2983,29 +2937,16 @@ mod tests {
         });
         queue.write_buffer(&frame_buffer, 0, &frame_bytes);
 
-        let pipeline =
-            SimpleLinePipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
+        let pipeline = SimpleLinePipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
         let vertices = [
-            LineVertex {
-                coords: [-1.0, 0.0, 0.0],
-                draw_id: 0,
-            },
-            LineVertex {
-                coords: [0.0, 0.0, 0.0],
-                draw_id: 0,
-            },
+            LineVertex { coords: [-1.0, 0.0, 0.0], draw_id: 0 },
+            LineVertex { coords: [0.0, 0.0, 0.0], draw_id: 0 },
         ];
-        let draw_params = [DrawParams {
-            draw_color: [0.0, 1.0, 0.0, 1.0],
-        }];
+        let draw_params = [DrawParams { draw_color: [0.0, 1.0, 0.0, 1.0] }];
 
         let render_target = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("shared encoder test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -3095,11 +3036,7 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
         queue.submit(std::iter::once(readback_encoder.finish()));
         let slice = readback_buffer.slice(..);
@@ -3376,22 +3313,10 @@ mod tests {
             z: 1.0,
         });
         let close = |a: [f32; 3], b: [f32; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-5);
-        assert!(
-            close(out.top_left, [-0.81, -0.61, 1.0]),
-            "top_left mismatch: {out:?}"
-        );
-        assert!(
-            close(out.top_right, [-0.69, -0.61, 1.0]),
-            "top_right mismatch: {out:?}"
-        );
-        assert!(
-            close(out.bottom_right, [-0.69, -0.49, 1.0]),
-            "bottom_right mismatch: {out:?}"
-        );
-        assert!(
-            close(out.bottom_left, [-0.81, -0.49, 1.0]),
-            "bottom_left mismatch: {out:?}"
-        );
+        assert!(close(out.top_left, [-0.81, -0.61, 1.0]), "top_left mismatch: {out:?}");
+        assert!(close(out.top_right, [-0.69, -0.61, 1.0]), "top_right mismatch: {out:?}");
+        assert!(close(out.bottom_right, [-0.69, -0.49, 1.0]), "bottom_right mismatch: {out:?}");
+        assert!(close(out.bottom_left, [-0.81, -0.49, 1.0]), "bottom_left mismatch: {out:?}");
     }
 
     // Needs a real GPU adapter. CI runners have none. Run with
@@ -3423,8 +3348,7 @@ mod tests {
         });
         queue.write_buffer(&frame_buffer, 0, &frame_bytes);
 
-        let pipeline =
-            TilePipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
+        let pipeline = TilePipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
 
         // A real 1x1 solid-red texture via TextureCache::upload_rgba8
         // (the real crate this pipeline is meant to be fed by, not a
@@ -3451,54 +3375,23 @@ mod tests {
         // whole target regardless of actual vertex geometry would
         // make the right half red too, not the clear color.
         let vertices = [
-            TileVertex {
-                coords: [-1.0, -1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [0.0, 1.0],
-            },
-            TileVertex {
-                coords: [0.0, -1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [1.0, 1.0],
-            },
-            TileVertex {
-                coords: [0.0, 1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [1.0, 0.0],
-            },
-            TileVertex {
-                coords: [-1.0, -1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [0.0, 1.0],
-            },
-            TileVertex {
-                coords: [0.0, 1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [1.0, 0.0],
-            },
-            TileVertex {
-                coords: [-1.0, 1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [0.0, 0.0],
-            },
+            TileVertex { coords: [-1.0, -1.0, 0.0], draw_id: 0, tex_coords: [0.0, 1.0] },
+            TileVertex { coords: [0.0, -1.0, 0.0], draw_id: 0, tex_coords: [1.0, 1.0] },
+            TileVertex { coords: [0.0, 1.0, 0.0], draw_id: 0, tex_coords: [1.0, 0.0] },
+            TileVertex { coords: [-1.0, -1.0, 0.0], draw_id: 0, tex_coords: [0.0, 1.0] },
+            TileVertex { coords: [0.0, 1.0, 0.0], draw_id: 0, tex_coords: [1.0, 0.0] },
+            TileVertex { coords: [-1.0, 1.0, 0.0], draw_id: 0, tex_coords: [0.0, 0.0] },
         ];
         // White draw_color (multiplies with the sampled red texel
         // unchanged) and draw_flags=0 (no masking/alpha-blend discard
         // -- compute_tile_draw_flags's own tests cover that
         // translation separately, in isolation).
-        let draw_params = [TileDrawParams {
-            draw_color: [1.0, 1.0, 1.0, 1.0],
-            draw_flags: 0,
-            _padding: [0; 3],
-        }];
+        let draw_params =
+            [TileDrawParams { draw_color: [1.0, 1.0, 1.0, 1.0], draw_flags: 0, _padding: [0; 3] }];
 
         let render_target = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("tile render test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -3548,11 +3441,7 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
         queue.submit(std::iter::once(encoder.finish()));
 
@@ -3613,8 +3502,7 @@ mod tests {
         });
         queue.write_buffer(&frame_buffer, 0, &frame_bytes);
 
-        let pipeline =
-            TilePipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
+        let pipeline = TilePipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
 
         // A real, hand-built single-block BC1/DXT1 4x4 texture, solid
         // opaque red -- color0 == color1 == pure red in RGB565
@@ -3636,11 +3524,7 @@ mod tests {
             1,
             4,
             4,
-            &[crate::texture::CompressedMipLevel {
-                width: 4,
-                height: 4,
-                data: &dxt1_block,
-            }],
+            &[crate::texture::CompressedMipLevel { width: 4, height: 4, data: &dxt1_block }],
             crate::texture::TextureOptions::default(),
         ) else {
             println!(
@@ -3658,50 +3542,19 @@ mod tests {
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor::default());
 
         let vertices = [
-            TileVertex {
-                coords: [-1.0, -1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [0.0, 1.0],
-            },
-            TileVertex {
-                coords: [0.0, -1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [1.0, 1.0],
-            },
-            TileVertex {
-                coords: [0.0, 1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [1.0, 0.0],
-            },
-            TileVertex {
-                coords: [-1.0, -1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [0.0, 1.0],
-            },
-            TileVertex {
-                coords: [0.0, 1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [1.0, 0.0],
-            },
-            TileVertex {
-                coords: [-1.0, 1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [0.0, 0.0],
-            },
+            TileVertex { coords: [-1.0, -1.0, 0.0], draw_id: 0, tex_coords: [0.0, 1.0] },
+            TileVertex { coords: [0.0, -1.0, 0.0], draw_id: 0, tex_coords: [1.0, 1.0] },
+            TileVertex { coords: [0.0, 1.0, 0.0], draw_id: 0, tex_coords: [1.0, 0.0] },
+            TileVertex { coords: [-1.0, -1.0, 0.0], draw_id: 0, tex_coords: [0.0, 1.0] },
+            TileVertex { coords: [0.0, 1.0, 0.0], draw_id: 0, tex_coords: [1.0, 0.0] },
+            TileVertex { coords: [-1.0, 1.0, 0.0], draw_id: 0, tex_coords: [0.0, 0.0] },
         ];
-        let draw_params = [TileDrawParams {
-            draw_color: [1.0, 1.0, 1.0, 1.0],
-            draw_flags: 0,
-            _padding: [0; 3],
-        }];
+        let draw_params =
+            [TileDrawParams { draw_color: [1.0, 1.0, 1.0, 1.0], draw_flags: 0, _padding: [0; 3] }];
 
         let render_target = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("tile dxt1 render test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -3751,11 +3604,7 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
         queue.submit(std::iter::once(encoder.finish()));
 
@@ -3828,8 +3677,7 @@ mod tests {
         });
         queue.write_buffer(&frame_buffer, 0, &frame_bytes);
 
-        let pipeline =
-            GouraudPipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
+        let pipeline = GouraudPipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
 
         // Same real solid-red 1x1 texture technique as the tile
         // pipeline test above.
@@ -3913,11 +3761,7 @@ mod tests {
 
         let render_target = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("gouraud render test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -3967,11 +3811,7 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
         queue.submit(std::iter::once(encoder.finish()));
 
@@ -4034,8 +3874,7 @@ mod tests {
         });
         queue.write_buffer(&frame_buffer, 0, &frame_bytes);
 
-        let pipeline =
-            ComplexPipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
+        let pipeline = ComplexPipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
 
         // Same real solid-red 1x1 texture technique as the tile/
         // gouraud pipeline tests -- bound for all three real layers
@@ -4075,30 +3914,12 @@ mod tests {
         // Same real six-vertex, two-triangle quad shape as the tile/
         // gouraud pipeline tests (left half of the 64px-wide target).
         let vertices = [
-            ComplexVertex {
-                coords: [-1.0, -1.0, 0.0],
-                draw_id: 0,
-            },
-            ComplexVertex {
-                coords: [0.0, -1.0, 0.0],
-                draw_id: 0,
-            },
-            ComplexVertex {
-                coords: [0.0, 1.0, 0.0],
-                draw_id: 0,
-            },
-            ComplexVertex {
-                coords: [-1.0, -1.0, 0.0],
-                draw_id: 0,
-            },
-            ComplexVertex {
-                coords: [0.0, 1.0, 0.0],
-                draw_id: 0,
-            },
-            ComplexVertex {
-                coords: [-1.0, 1.0, 0.0],
-                draw_id: 0,
-            },
+            ComplexVertex { coords: [-1.0, -1.0, 0.0], draw_id: 0 },
+            ComplexVertex { coords: [0.0, -1.0, 0.0], draw_id: 0 },
+            ComplexVertex { coords: [0.0, 1.0, 0.0], draw_id: 0 },
+            ComplexVertex { coords: [-1.0, -1.0, 0.0], draw_id: 0 },
+            ComplexVertex { coords: [0.0, 1.0, 0.0], draw_id: 0 },
+            ComplexVertex { coords: [-1.0, 1.0, 0.0], draw_id: 0 },
         ];
         // diffuse_info=[1,0,1,1] (compute_complex_diffuse_info(Some((
         // 1.0,0.0,1.0)), 255), hand-computed: diffuse/alpha both
@@ -4119,11 +3940,7 @@ mod tests {
 
         let render_target = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("complex render test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -4177,11 +3994,7 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
         queue.submit(std::iter::once(encoder.finish()));
 
@@ -4252,8 +4065,7 @@ mod tests {
         });
         queue.write_buffer(&frame_buffer, 0, &frame_bytes);
 
-        let pipeline =
-            TilePipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
+        let pipeline = TilePipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
         let mut texture_cache = crate::texture::TextureCache::new();
         let cached = texture_cache.upload_rgba8(
             &created,
@@ -4269,51 +4081,20 @@ mod tests {
         // matters here, not vertex geometry, which the other tile
         // test already covers).
         let vertices = [
-            TileVertex {
-                coords: [-1.0, -1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [0.0, 1.0],
-            },
-            TileVertex {
-                coords: [1.0, -1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [1.0, 1.0],
-            },
-            TileVertex {
-                coords: [1.0, 1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [1.0, 0.0],
-            },
-            TileVertex {
-                coords: [-1.0, -1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [0.0, 1.0],
-            },
-            TileVertex {
-                coords: [1.0, 1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [1.0, 0.0],
-            },
-            TileVertex {
-                coords: [-1.0, 1.0, 0.0],
-                draw_id: 0,
-                tex_coords: [0.0, 0.0],
-            },
+            TileVertex { coords: [-1.0, -1.0, 0.0], draw_id: 0, tex_coords: [0.0, 1.0] },
+            TileVertex { coords: [1.0, -1.0, 0.0], draw_id: 0, tex_coords: [1.0, 1.0] },
+            TileVertex { coords: [1.0, 1.0, 0.0], draw_id: 0, tex_coords: [1.0, 0.0] },
+            TileVertex { coords: [-1.0, -1.0, 0.0], draw_id: 0, tex_coords: [0.0, 1.0] },
+            TileVertex { coords: [1.0, 1.0, 0.0], draw_id: 0, tex_coords: [1.0, 0.0] },
+            TileVertex { coords: [-1.0, 1.0, 0.0], draw_id: 0, tex_coords: [0.0, 0.0] },
         ];
         // The one real variable under test: draw_color.W = 0.0.
-        let draw_params = [TileDrawParams {
-            draw_color: [1.0, 1.0, 1.0, 0.0],
-            draw_flags: 0,
-            _padding: [0; 3],
-        }];
+        let draw_params =
+            [TileDrawParams { draw_color: [1.0, 1.0, 1.0, 0.0], draw_flags: 0, _padding: [0; 3] }];
 
         let render_target = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("zero-alpha tile test target"),
-            size: wgpu::Extent3d {
-                width: 4,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 4, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -4363,11 +4144,7 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 4,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 4, height: 1, depth_or_array_layers: 1 },
         );
         queue.submit(std::iter::once(encoder.finish()));
 
@@ -4420,11 +4197,7 @@ mod tests {
         // 1x2 source: top row (64,64,64), bottom row (255,0,0).
         let source = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("post_process test source"),
-            size: wgpu::Extent3d {
-                width: 1,
-                height: 2,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 1, height: 2, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -4440,24 +4213,12 @@ mod tests {
                 aspect: wgpu::TextureAspect::All,
             },
             &[64, 64, 64, 255, 255, 0, 0, 255],
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(4),
-                rows_per_image: Some(2),
-            },
-            wgpu::Extent3d {
-                width: 1,
-                height: 2,
-                depth_or_array_layers: 1,
-            },
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(4), rows_per_image: Some(2) },
+            wgpu::Extent3d { width: 1, height: 2, depth_or_array_layers: 1 },
         );
         let target = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("post_process test target"),
-            size: wgpu::Extent3d {
-                width: 1,
-                height: 2,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 1, height: 2, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -4483,13 +4244,7 @@ mod tests {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("post_process test encoder"),
         });
-        pipeline.record(
-            device,
-            &mut encoder,
-            &frame_uniforms_buffer,
-            &source_view,
-            &target_view,
-        );
+        pipeline.record(device, &mut encoder, &frame_uniforms_buffer, &source_view, &target_view);
         queue.submit(std::iter::once(encoder.finish()));
 
         let pixels = crate::capture::read_texture_rgba8(&created, &target)
@@ -4540,8 +4295,14 @@ mod tests {
         queue.write_buffer(&frame_buffer, 0, &frame_bytes);
         let pipeline = TilePipeline::new(device, wgpu::TextureFormat::Rgba8Unorm, RenderState::OPAQUE);
         let mut texture_cache = crate::texture::TextureCache::new();
-        let red = texture_cache.upload_rgba8(&created, 1, 1, 1, &[255, 0, 0, 255], crate::texture::TextureOptions::default()).view.clone();
-        let green = texture_cache.upload_rgba8(&created, 2, 1, 1, &[0, 255, 0, 255], crate::texture::TextureOptions::default()).view.clone();
+        let red = texture_cache
+            .upload_rgba8(&created, 1, 1, 1, &[255, 0, 0, 255], crate::texture::TextureOptions::default())
+            .view
+            .clone();
+        let green = texture_cache
+            .upload_rgba8(&created, 2, 1, 1, &[0, 255, 0, 255], crate::texture::TextureOptions::default())
+            .view
+            .clone();
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor::default());
         let quad = |x0: f32, x1: f32| {
             let v = |x: f32, y: f32| TileVertex { coords: [x, y, 0.0], draw_id: 0, tex_coords: [0.0, 0.0] };
@@ -4560,7 +4321,7 @@ mod tests {
         });
         let target_view = target.create_view(&wgpu::TextureViewDescriptor::default());
         let depth_view = cleared_depth_view(device, queue, &target);
-                let readback = |expect: [[u8; 4]; 3]| {
+        let readback = |expect: [[u8; 4]; 3]| {
             let buffer = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("arena test readback"),
                 size: 256,
@@ -4569,8 +4330,20 @@ mod tests {
             });
             let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
             encoder.copy_texture_to_buffer(
-                wgpu::TexelCopyTextureInfo { texture: &target, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-                wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: Some(1) } },
+                wgpu::TexelCopyTextureInfo {
+                    texture: &target,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(256),
+                        rows_per_image: Some(1),
+                    },
+                },
                 wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             );
             queue.submit(std::iter::once(encoder.finish()));
@@ -4588,8 +4361,23 @@ mod tests {
             let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
             drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: None,
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &target_view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLUE), store: wgpu::StoreOp::Store } })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: &depth_view, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }), stencil_ops: None }),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &target_view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLUE),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
                 ..Default::default()
             }));
             let mut arena = DrawArena::default();

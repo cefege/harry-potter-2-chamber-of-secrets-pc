@@ -7,10 +7,7 @@
 /// Rgba16Float (the HDR surface) is clamped to 0..=1 and quantized, so the
 /// SDR range reads back like an 8-bit frame. Returns `None` for any other
 /// format. Blocks until the GPU finishes.
-pub fn read_texture_rgba8(
-    created: &crate::CreatedDevice,
-    texture: &wgpu::Texture,
-) -> Option<Vec<u8>> {
+pub fn read_texture_rgba8(created: &crate::CreatedDevice, texture: &wgpu::Texture) -> Option<Vec<u8>> {
     let (swap_rb, half_float) = match texture.format() {
         wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb => (false, false),
         wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb => (true, false),
@@ -24,8 +21,7 @@ pub fn read_texture_rgba8(
     // COPY_BYTES_PER_ROW_ALIGNMENT (256), so rows are padded on the GPU
     // side and unpadded on the CPU side below.
     let unpadded = width * bytes_per_pixel;
-    let padded =
-        unpadded.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let padded = unpadded.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
 
     let buffer = created.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("hp2 texture readback buffer"),
@@ -33,11 +29,9 @@ pub fn read_texture_rgba8(
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
     });
-    let mut encoder = created
-        .device
-        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("hp2 texture readback encoder"),
-        });
+    let mut encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("hp2 texture readback encoder"),
+    });
     encoder.copy_texture_to_buffer(
         wgpu::TexelCopyTextureInfo {
             texture,
@@ -53,11 +47,7 @@ pub fn read_texture_rgba8(
                 rows_per_image: Some(height),
             },
         },
-        wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
+        wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
     );
     created.queue.submit(std::iter::once(encoder.finish()));
 
@@ -69,9 +59,8 @@ pub fn read_texture_rgba8(
         .device
         .poll(wgpu::PollType::wait_indefinitely())
         .expect("device poll should succeed on a working device");
-    let mapped = slice
-        .get_mapped_range()
-        .expect("buffer should be mapped after a successful map_async + device.poll");
+    let mapped =
+        slice.get_mapped_range().expect("buffer should be mapped after a successful map_async + device.poll");
 
     let unpadded = unpadded as usize;
     let mut out = Vec::with_capacity(width as usize * 4 * height as usize);
@@ -79,7 +68,9 @@ pub fn read_texture_rgba8(
         let start = row * padded as usize;
         let bytes = &mapped[start..start + unpadded];
         if half_float {
-            out.extend(bytes.as_chunks::<2>().0.iter().map(|h| unorm8(f16_to_f32(u16::from_le_bytes([h[0], h[1]])))));
+            out.extend(
+                bytes.as_chunks::<2>().0.iter().map(|h| unorm8(f16_to_f32(u16::from_le_bytes([h[0], h[1]])))),
+            );
         } else {
             out.extend_from_slice(bytes);
         }
@@ -101,7 +92,13 @@ fn f16_to_f32(bits: u16) -> f32 {
     let mantissa = f32::from(bits & 0x3ff);
     sign * match exponent {
         0 => mantissa * 2f32.powi(-24),
-        31 => if mantissa == 0.0 { f32::INFINITY } else { f32::NAN },
+        31 => {
+            if mantissa == 0.0 {
+                f32::INFINITY
+            } else {
+                f32::NAN
+            }
+        }
         _ => (1.0 + mantissa / 1024.0) * 2f32.powi(exponent - 15),
     }
 }
@@ -193,14 +190,11 @@ impl FrameCapture {
         }
         assert_eq!(rgba.len(), width as usize * height as usize * 4);
         // The C++ writer emits 3-channel PNGs, so alpha is dropped here.
-        let rgb: Vec<u8> = rgba
-            .as_chunks::<4>().0.iter()
-            .flat_map(|pixel| [pixel[0], pixel[1], pixel[2]])
-            .collect();
+        let rgb: Vec<u8> =
+            rgba.as_chunks::<4>().0.iter().flat_map(|pixel| [pixel[0], pixel[1], pixel[2]]).collect();
 
-        let path = self
-            .directory
-            .join(format!("frame_{:06}.png", self.selected_index.unwrap_or(self.frame_index)));
+        let path =
+            self.directory.join(format!("frame_{:06}.png", self.selected_index.unwrap_or(self.frame_index)));
         if let Err(error) = write_png(&path, &rgb, width, height) {
             self.enabled = false;
             return Err(error);
@@ -221,8 +215,7 @@ impl FrameCapture {
         entry.push('}');
         self.meta_entries.push(entry);
 
-        if let Err(error) = std::fs::write(self.directory.join("frame_meta.json"), self.meta_json())
-        {
+        if let Err(error) = std::fs::write(self.directory.join("frame_meta.json"), self.meta_json()) {
             self.enabled = false;
             return Err(error);
         }
@@ -239,9 +232,13 @@ fn parse_frame_indices(value: &str) -> Option<Vec<u32>> {
     let mut result = Vec::new();
     for part in value.split(',') {
         let part = part.trim();
-        if part.is_empty() || !part.bytes().all(|c| c.is_ascii_digit()) { return None; }
+        if part.is_empty() || !part.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
         result.push(part.parse().ok()?);
-        if result.len() > 4096 { return None; }
+        if result.len() > 4096 {
+            return None;
+        }
     }
     result.sort_unstable();
     result.dedup();
@@ -258,9 +255,7 @@ fn write_png(path: &std::path::Path, rgb: &[u8], width: u32, height: u32) -> std
     encoder.set_color(png::ColorType::Rgb);
     encoder.set_depth(png::BitDepth::Eight);
     let mut writer = encoder.write_header().map_err(std::io::Error::other)?;
-    writer
-        .write_image_data(rgb)
-        .map_err(std::io::Error::other)?;
+    writer.write_image_data(rgb).map_err(std::io::Error::other)?;
     writer.finish().map_err(std::io::Error::other)
 }
 
@@ -282,12 +277,7 @@ fn append_json_string(out: &mut String, text: &str) {
 fn parse_ticks(text: &str) -> i32 {
     let bytes = text.as_bytes();
     let mut index = 0;
-    while index < bytes.len()
-        && matches!(
-            bytes[index],
-            b' ' | b'\t' | b'\n' | b'\x0b' | b'\x0c' | b'\r'
-        )
-    {
+    while index < bytes.len() && matches!(bytes[index], b' ' | b'\t' | b'\n' | b'\x0b' | b'\x0c' | b'\r') {
         index += 1;
     }
     let mut negative = false;
@@ -325,7 +315,9 @@ mod tests {
     #[test]
     fn checkpoint_filter_is_strict_and_skips_unrequested_frames() {
         assert_eq!(parse_frame_indices("4,1,4, 2"), Some(vec![1, 2, 4]));
-        for bad in ["", "1,", "-1", "1,no", "4294967296"] { assert_eq!(parse_frame_indices(bad), None); }
+        for bad in ["", "1,", "-1", "1,no", "4294967296"] {
+            assert_eq!(parse_frame_indices(bad), None);
+        }
         let mut capture = FrameCapture::new(std::path::PathBuf::new(), String::new(), None);
         capture.selected_frames = parse_frame_indices("1,3");
         assert!(!capture.wants_presented_frame());
@@ -340,20 +332,14 @@ mod tests {
     #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn read_texture_rgba8_unpads_rows_for_a_non_aligned_width() {
-        let created = crate::create_device_sync(
-            crate::BackendChoice::Auto,
-            None::<crate::HeadlessSurfaceCreator>,
-        )
-        .expect("expected a real device to be created");
+        let created =
+            crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>)
+                .expect("expected a real device to be created");
         // 3 texels wide = 12 bytes per row, far from the 256-byte GPU
         // row alignment, so the padding path is actually exercised.
         let texture = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("capture unpad test texture"),
-            size: wgpu::Extent3d {
-                width: 3,
-                height: 2,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 3, height: 2, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -375,19 +361,10 @@ mod tests {
                 aspect: wgpu::TextureAspect::All,
             },
             &bytes,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(12),
-                rows_per_image: Some(2),
-            },
-            wgpu::Extent3d {
-                width: 3,
-                height: 2,
-                depth_or_array_layers: 1,
-            },
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(12), rows_per_image: Some(2) },
+            wgpu::Extent3d { width: 3, height: 2, depth_or_array_layers: 1 },
         );
-        let out = read_texture_rgba8(&created, &texture)
-            .expect("Rgba8Unorm with COPY_SRC should read back");
+        let out = read_texture_rgba8(&created, &texture).expect("Rgba8Unorm with COPY_SRC should read back");
         assert_eq!(out, bytes);
         println!(
             "read_texture_rgba8 unpadded a 3x2 Rgba8Unorm readback on adapter {:?} backend {}",
@@ -399,18 +376,12 @@ mod tests {
     #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn read_texture_rgba8_swaps_bgra_to_rgba() {
-        let created = crate::create_device_sync(
-            crate::BackendChoice::Auto,
-            None::<crate::HeadlessSurfaceCreator>,
-        )
-        .expect("expected a real device to be created");
+        let created =
+            crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>)
+                .expect("expected a real device to be created");
         let texture = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("capture bgra swap test texture"),
-            size: wgpu::Extent3d {
-                width: 3,
-                height: 2,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 3, height: 2, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -430,19 +401,10 @@ mod tests {
                 aspect: wgpu::TextureAspect::All,
             },
             &bytes,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(12),
-                rows_per_image: Some(2),
-            },
-            wgpu::Extent3d {
-                width: 3,
-                height: 2,
-                depth_or_array_layers: 1,
-            },
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(12), rows_per_image: Some(2) },
+            wgpu::Extent3d { width: 3, height: 2, depth_or_array_layers: 1 },
         );
-        let out = read_texture_rgba8(&created, &texture)
-            .expect("Bgra8Unorm with COPY_SRC should read back");
+        let out = read_texture_rgba8(&created, &texture).expect("Bgra8Unorm with COPY_SRC should read back");
         assert_eq!(out.len(), 24);
         for pixel in out.as_chunks::<4>().0 {
             assert_eq!(pixel, &[3u8, 2, 1, 255]);
@@ -452,18 +414,12 @@ mod tests {
     #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn read_texture_rgba8_rejects_unsupported_formats() {
-        let created = crate::create_device_sync(
-            crate::BackendChoice::Auto,
-            None::<crate::HeadlessSurfaceCreator>,
-        )
-        .expect("expected a real device to be created");
+        let created =
+            crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>)
+                .expect("expected a real device to be created");
         let texture = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("capture unsupported format test texture"),
-            size: wgpu::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -475,11 +431,7 @@ mod tests {
     }
 
     fn test_dir(suffix: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!(
-            "hp2-capture-test-{}-{}",
-            std::process::id(),
-            suffix
-        ))
+        std::env::temp_dir().join(format!("hp2-capture-test-{}-{}", std::process::id(), suffix))
     }
 
     #[test]
@@ -490,9 +442,13 @@ mod tests {
         let mut capture = FrameCapture::new(dir.clone(), "Map".into(), None);
         capture.selected_frames = parse_frame_indices("1,3");
         for _ in 0..5 {
-            if capture.wants_presented_frame() { capture.write_frame(&[0, 0, 0, 255], 1, 1, 1.0, "R").unwrap(); }
+            if capture.wants_presented_frame() {
+                capture.write_frame(&[0, 0, 0, 255], 1, 1, 1.0, "R").unwrap();
+            }
         }
-        for i in 0..5 { assert_eq!(dir.join(format!("frame_{i:06}.png")).exists(), i == 1 || i == 3); }
+        for i in 0..5 {
+            assert_eq!(dir.join(format!("frame_{i:06}.png")).exists(), i == 1 || i == 3);
+        }
     }
 
     #[test]
@@ -557,9 +513,7 @@ mod tests {
         let dir_negative = test_dir("null-ticks-negative");
         std::fs::create_dir_all(&dir_negative).unwrap();
         let mut negative = FrameCapture::new(dir_negative.clone(), "Map".into(), Some(-1));
-        negative
-            .write_frame(&[0, 0, 0, 255], 1, 1, 1.0, "R")
-            .unwrap();
+        negative.write_frame(&[0, 0, 0, 255], 1, 1, 1.0, "R").unwrap();
         let meta = std::fs::read_to_string(dir_negative.join("frame_meta.json")).unwrap();
         assert!(meta.contains("\"ticks\":null"), "meta was {meta}");
 
@@ -573,9 +527,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let mut capture = FrameCapture::new(dir.clone(), "Map".into(), None);
         capture.enabled = false;
-        capture
-            .write_frame(&[0, 0, 0, 255], 1, 1, 1.0, "R")
-            .unwrap();
+        capture.write_frame(&[0, 0, 0, 255], 1, 1, 1.0, "R").unwrap();
         assert!(!capture.is_enabled());
         assert!(!dir.join("frame_000000.png").exists());
         std::fs::remove_dir_all(&dir).unwrap();

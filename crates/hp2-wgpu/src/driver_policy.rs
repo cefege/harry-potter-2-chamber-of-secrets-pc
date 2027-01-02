@@ -209,14 +209,8 @@ pub enum Hp2WgpuDriverLeaf {
 #[derive(Clone, Copy)]
 pub struct Hp2WgpuDriverServices {
     pub context: *mut c_void,
-    pub invoke: unsafe extern "C" fn(
-        *mut c_void,
-        Hp2WgpuDriverLeaf,
-        i64,
-        i64,
-        f64,
-        *mut Hp2WgpuDriverValue,
-    ) -> i32,
+    pub invoke:
+        unsafe extern "C" fn(*mut c_void, Hp2WgpuDriverLeaf, i64, i64, f64, *mut Hp2WgpuDriverValue) -> i32,
 }
 
 /// Supplies the checked leaves used by the shared renderer policy.
@@ -249,10 +243,7 @@ impl DriverPolicyAdapter for NativeHost {
         b: i64,
         x: f64,
     ) -> Result<Hp2WgpuDriverValue, Self::Error> {
-        let mut value = Hp2WgpuDriverValue {
-            integer: 0,
-            real: 0.0,
-        };
+        let mut value = Hp2WgpuDriverValue { integer: 0, real: 0.0 };
         // SAFETY: `run`'s contract guarantees an invocation-local checked frame;
         // the C++ callback contains exceptions and preserves the first error.
         let status = unsafe { (self.0.invoke)(self.0.context, leaf, a, b, x, &mut value) };
@@ -263,13 +254,7 @@ impl DriverPolicyAdapter for NativeHost {
 struct Host<A>(A);
 
 impl<A: DriverPolicyAdapter> Host<A> {
-    fn call(
-        &self,
-        leaf: Hp2WgpuDriverLeaf,
-        a: i64,
-        b: i64,
-        x: f64,
-    ) -> Result<Hp2WgpuDriverValue, A::Error> {
+    fn call(&self, leaf: Hp2WgpuDriverLeaf, a: i64, b: i64, x: f64) -> Result<Hp2WgpuDriverValue, A::Error> {
         self.0.invoke(leaf, a, b, x)
     }
     fn i(&self, leaf: Hp2WgpuDriverLeaf) -> Result<i64, A::Error> {
@@ -291,10 +276,7 @@ impl<A: DriverPolicyAdapter> Host<A> {
 ///
 /// The adapter supplies checked leaves only; all branching, ordering, traversal,
 /// geometry assembly, caching, and lifecycle decisions remain in this function.
-pub fn run_with<A: DriverPolicyAdapter>(
-    adapter: A,
-    action: Hp2WgpuDriverAction,
-) -> Result<i64, A::Error> {
+pub fn run_with<A: DriverPolicyAdapter>(adapter: A, action: Hp2WgpuDriverAction) -> Result<i64, A::Error> {
     use Hp2WgpuDriverLeaf::*;
     let h = Host(adapter);
     match action {
@@ -340,14 +322,9 @@ pub fn run_with<A: DriverPolicyAdapter>(
                     4 => 3,
                     _ => 4,
                 };
-                let bytes = (h.i(MipWidth)? as usize)
-                    .wrapping_mul(h.i(MipHeight)? as usize)
-                    .wrapping_mul(bpp);
-                h.a(
-                    UploadUncompressed,
-                    bytes as i64,
-                    i64::from(h.i(PolyFlags)? & 2 != 0),
-                )?;
+                let bytes =
+                    (h.i(MipWidth)? as usize).wrapping_mul(h.i(MipHeight)? as usize).wrapping_mul(bpp);
+                h.a(UploadUncompressed, bytes as i64, i64::from(h.i(PolyFlags)? & 2 != 0))?;
             }
             Ok(id)
         }
@@ -428,11 +405,9 @@ pub fn run_with<A: DriverPolicyAdapter>(
         Hp2WgpuDriverAction::Flush => {
             if h.i(Viewport)? != 0 && h.i(Client)? != 0 {
                 let brightness = h.r(Brightness)? as f32;
-                let multiplier = if h.i(Editor)? != 0 {
-                    h.r(EditorGammaMultiplier)?
-                } else {
-                    h.r(GammaMultiplier)?
-                } as f32;
+                let multiplier =
+                    if h.i(Editor)? != 0 { h.r(EditorGammaMultiplier)? } else { h.r(GammaMultiplier)? }
+                        as f32;
                 h.f(GammaWrite, ((brightness + 0.1f32) * multiplier) as f64)?;
             }
             h.i(ClearCache)?;
@@ -449,23 +424,12 @@ pub fn run_with<A: DriverPolicyAdapter>(
                     h.i(LogicalFallback)?;
                 }
                 let height = h.i(LogicalHeight)?;
-                h.f(
-                    BackingScale,
-                    if height > 0 {
-                        h.i(PixelHeight)? as f64 / height as f64
-                    } else {
-                        1.0
-                    },
-                )?;
+                h.f(BackingScale, if height > 0 { h.i(PixelHeight)? as f64 / height as f64 } else { 1.0 })?;
             } else {
                 h.i(LogicalFallback)?;
                 h.f(BackingScale, 1.0)?;
             }
-            let outcome = h.a(
-                LockDevice,
-                h.i(PixelWidth)?.max(1),
-                h.i(PixelHeight)?.max(1),
-            )?;
+            let outcome = h.a(LockDevice, h.i(PixelWidth)?.max(1), h.i(PixelHeight)?.max(1))?;
             if outcome != 0 {
                 h.a(LockLog, outcome, 0)?;
             }
@@ -480,19 +444,8 @@ pub fn run_with<A: DriverPolicyAdapter>(
                 return Ok(0);
             }
             h.i(SceneFields)?;
-            h.a(
-                SceneWire,
-                i64::from(h.i(Editor)? != 0 && h.i(Wire)? != 0),
-                0,
-            )?;
-            h.f(
-                SceneGamma,
-                if h.i(SceneOrtho)? != 0 {
-                    1.0
-                } else {
-                    h.r(Gamma)?
-                },
-            )?;
+            h.a(SceneWire, i64::from(h.i(Editor)? != 0 && h.i(Wire)? != 0), 0)?;
+            h.f(SceneGamma, if h.i(SceneOrtho)? != 0 { 1.0 } else { h.r(Gamma)? })?;
             h.f(SceneColor, if h.i(ActorBlending)? != 0 { 1.0 } else { 1.5 })?;
             h.f(SceneMap, if h.i(OneBlending)? != 0 { 2.0 } else { 4.0 })?;
             if h.i(Count)? == 0 {
@@ -523,11 +476,7 @@ pub fn run_with<A: DriverPolicyAdapter>(
                 return Ok(0);
             }
             let mut i = 0;
-            while i < if indexed {
-                count as i64
-            } else {
-                h.i(NumPoints)?
-            } {
+            while i < if indexed { count as i64 } else { h.i(NumPoints)? } {
                 let point = if indexed { h.a(ReadIndex, i, 0)? } else { i };
                 if point < 0 || point >= h.i(NumPoints)? || h.a(PointExists, point, 0)? == 0 {
                     h.i(InvalidVertex)?;
@@ -656,8 +605,7 @@ pub fn run_with<A: DriverPolicyAdapter>(
             let mut exists = h.i(FirstPoly)? != 0;
             while exists {
                 if h.i(NumPoints)? >= 3 {
-                    total = total
-                        .wrapping_add((h.i(NumPoints)? as i32).wrapping_sub(2).wrapping_mul(3));
+                    total = total.wrapping_add((h.i(NumPoints)? as i32).wrapping_sub(2).wrapping_mul(3));
                 }
                 exists = h.i(NextPoly)? != 0;
             }
@@ -723,11 +671,7 @@ pub fn run_with<A: DriverPolicyAdapter>(
         }
         Hp2WgpuDriverAction::MeasureCanvasText => {
             h.i(ResetMeasure)?;
-            if h.i(TextBackend)? != 0 {
-                h.i(MeasureLayout)
-            } else {
-                Ok(0)
-            }
+            if h.i(TextBackend)? != 0 { h.i(MeasureLayout) } else { Ok(0) }
         }
         Hp2WgpuDriverAction::DrawCanvasTextBody => {
             if h.i(DrawBridge)? == 0 {
@@ -745,11 +689,7 @@ pub fn run_with<A: DriverPolicyAdapter>(
             Ok(drawn)
         }
         Hp2WgpuDriverAction::DrawCanvasText => {
-            if h.i(Device)? == 0
-                || h.i(TextBackend)? == 0
-                || h.i(Frame)? == 0
-                || h.i(IsLayout)? == 0
-            {
+            if h.i(Device)? == 0 || h.i(TextBackend)? == 0 || h.i(Frame)? == 0 || h.i(IsLayout)? == 0 {
                 return Ok(0);
             }
             h.i(TextDrawScope)
@@ -782,10 +722,6 @@ pub fn run_with<A: DriverPolicyAdapter>(
 /// callback must contain exceptions/signals, preserve first-error status, and
 /// keep all native objects and array spans valid through their original scopes.
 /// Reentry must create a separate frame. No native exception may unwind here.
-pub unsafe fn run(
-    services: Hp2WgpuDriverServices,
-    action: Hp2WgpuDriverAction,
-) -> Result<i64, i32> {
+pub unsafe fn run(services: Hp2WgpuDriverServices, action: Hp2WgpuDriverAction) -> Result<i64, i32> {
     run_with(NativeHost(services), action)
 }
-

@@ -27,9 +27,7 @@ pub(super) struct Sample {
 impl Drop for Sample {
     fn drop(&mut self) {
         // An abandoned frame never submits its encoder or starts a mapping.
-        let _ = self
-            .state
-            .compare_exchange(RECORDING, IDLE, Ordering::AcqRel, Ordering::Acquire);
+        let _ = self.state.compare_exchange(RECORDING, IDLE, Ordering::AcqRel, Ordering::Acquire);
     }
 }
 
@@ -101,10 +99,7 @@ impl GpuTiming {
                             slot.flushes
                         );
                     } else {
-                        eprintln!(
-                            "<HP2_GPU> error=nonmonotonic-timestamps frame={}",
-                            slot.frame
-                        );
+                        eprintln!("<HP2_GPU> error=nonmonotonic-timestamps frame={}", slot.frame);
                         self.failed = true;
                     }
                     drop(data);
@@ -123,18 +118,11 @@ impl GpuTiming {
         if self.failed || !frame.is_multiple_of(8) {
             return None;
         }
-        let index = self
-            .slots
-            .iter()
-            .position(|slot| slot.state.load(Ordering::Acquire) == IDLE)?;
+        let index = self.slots.iter().position(|slot| slot.state.load(Ordering::Acquire) == IDLE)?;
         let slot = &mut self.slots[index];
         slot.frame = frame;
         slot.state.store(RECORDING, Ordering::Release);
-        Some(Sample {
-            slot: index,
-            state: Arc::clone(&slot.state),
-            flushes: 0,
-        })
+        Some(Sample { slot: index, state: Arc::clone(&slot.state), flushes: 0 })
     }
 
     pub(super) fn start_writes(&self, sample: &Sample) -> wgpu::RenderPassTimestampWrites<'_> {
@@ -164,13 +152,8 @@ impl GpuTiming {
         slot.flushes = sample.flushes;
         slot.state.store(WAITING, Ordering::Release);
         let state = Arc::clone(&slot.state);
-        slot.readback
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
-                state.store(
-                    if result.is_ok() { READY } else { FAILED },
-                    Ordering::Release,
-                );
-            });
+        slot.readback.slice(..).map_async(wgpu::MapMode::Read, move |result| {
+            state.store(if result.is_ok() { READY } else { FAILED }, Ordering::Release);
+        });
     }
 }

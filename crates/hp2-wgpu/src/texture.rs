@@ -199,24 +199,12 @@ impl SamplerKey {
     /// requires for any non-linear filter.
     pub fn descriptor(self, anisotropy_clamp: u16) -> wgpu::SamplerDescriptor<'static> {
         let address_mode = |clamp: bool| {
-            if clamp {
-                wgpu::AddressMode::ClampToEdge
-            } else {
-                wgpu::AddressMode::Repeat
-            }
+            if clamp { wgpu::AddressMode::ClampToEdge } else { wgpu::AddressMode::Repeat }
         };
         let (filter, mipmap_filter, anisotropy_clamp) = if self.no_smooth {
-            (
-                wgpu::FilterMode::Nearest,
-                wgpu::MipmapFilterMode::Nearest,
-                1,
-            )
+            (wgpu::FilterMode::Nearest, wgpu::MipmapFilterMode::Nearest, 1)
         } else {
-            (
-                wgpu::FilterMode::Linear,
-                wgpu::MipmapFilterMode::Linear,
-                anisotropy_clamp.max(1),
-            )
+            (wgpu::FilterMode::Linear, wgpu::MipmapFilterMode::Linear, anisotropy_clamp.max(1))
         };
         wgpu::SamplerDescriptor {
             label: Some("hp2-wgpu texture sampler"),
@@ -237,11 +225,7 @@ impl SamplerKey {
 /// (CheckExtensions.cpp:300-317, SetTexture.cpp:159-160). wgpu takes
 /// 1..=16 (1 = off) and caps at 16 itself. Fractional values truncate.
 pub fn anisotropy_clamp(max_anisotropy: f32) -> u16 {
-    if max_anisotropy >= 1.0 {
-        max_anisotropy.min(16.0) as u16
-    } else {
-        1
-    }
+    if max_anisotropy >= 1.0 { max_anisotropy.min(16.0) as u16 } else { 1 }
 }
 
 /// Real `UXOpenGLRenderDevice::SetTexture`'s own `UMult`/`VMult`
@@ -260,10 +244,7 @@ pub fn anisotropy_clamp(max_anisotropy: f32) -> u16 {
 /// `CachedTexture` lookup -- the real `FTextureInfo` is the real
 /// source of truth both places).
 pub fn texture_uv_mult(u_scale: f32, v_scale: f32, u_size: u32, v_size: u32) -> (f32, f32) {
-    (
-        1.0 / (u_scale * u_size as f32),
-        1.0 / (v_scale * v_size as f32),
-    )
+    (1.0 / (u_scale * u_size as f32), 1.0 / (v_scale * v_size as f32))
 }
 
 /// Real `UXOpenGLRenderDevice::SetTexture`'s own `UPan`/`VPan`
@@ -288,13 +269,7 @@ pub fn texture_uv_mult(u_scale: f32, v_scale: f32, u_size: u32, v_size: u32) -> 
 /// `SetTextureHelper` call sites, `:168,175,178,181,184`), a real
 /// per-*layer*, not per-texture, constant this function's own callers
 /// must supply, not derive.
-pub fn texture_uv_pan(
-    pan_x: f32,
-    pan_y: f32,
-    pan_bias: f32,
-    u_scale: f32,
-    v_scale: f32,
-) -> (f32, f32) {
+pub fn texture_uv_pan(pan_x: f32, pan_y: f32, pan_bias: f32, u_scale: f32, v_scale: f32) -> (f32, f32) {
     (pan_x + pan_bias * u_scale, pan_y + pan_bias * v_scale)
 }
 
@@ -324,10 +299,7 @@ impl Default for TextureCache {
 
 impl TextureCache {
     pub fn new() -> Self {
-        Self {
-            entries: std::collections::HashMap::new(),
-            generate_mips: false,
-        }
+        Self { entries: std::collections::HashMap::new(), generate_mips: false }
     }
     /// Drops every resident GPU texture and releases the cache table's
     /// retained allocation. The owner must drain queued draws first.
@@ -393,11 +365,7 @@ impl TextureCache {
             width as usize * height as usize * 4,
             "rgba8_bytes length must be exactly width * height * 4 bytes"
         );
-        let format = if srgb {
-            wgpu::TextureFormat::Rgba8UnormSrgb
-        } else {
-            wgpu::TextureFormat::Rgba8Unorm
-        };
+        let format = if srgb { wgpu::TextureFormat::Rgba8UnormSrgb } else { wgpu::TextureFormat::Rgba8Unorm };
         let levels = if self.generate_mips { crate::mipmaps::level_count(width, height) } else { 1 };
         let reuse = self.entries.get(&cache_id).is_some_and(|existing| {
             existing.texture.width() == width
@@ -406,10 +374,8 @@ impl TextureCache {
                 && existing.texture.mip_level_count() == levels
         });
         if reuse {
-            let existing = self
-                .entries
-                .get(&cache_id)
-                .expect("reuse was decided from this cache_id's entry above");
+            let existing =
+                self.entries.get(&cache_id).expect("reuse was decided from this cache_id's entry above");
             write_rgba8_chain(created, &existing.texture, width, height, rgba8_bytes, srgb);
             return existing;
         }
@@ -417,9 +383,7 @@ impl TextureCache {
         let mut texture = create_gpu_texture_levels(created, width, height, rgba8_bytes, srgb, levels);
         texture.sampler_key = sampler_key;
         self.entries.insert(cache_id, texture);
-        self.entries
-            .get(&cache_id)
-            .expect("just inserted this cache_id above")
+        self.entries.get(&cache_id).expect("just inserted this cache_id above")
     }
 
     /// Inserts a zero-initialised RGBA8 entry under `cache_id` with no
@@ -478,11 +442,7 @@ impl TextureCache {
                 bytes_per_row: Some(width * 4),
                 rows_per_image: Some(height),
             },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
         );
         true
     }
@@ -490,9 +450,7 @@ impl TextureCache {
     /// The key a (re)allocated entry keeps: the existing entry's, if
     /// any (`SamplerKey`'s own doc), else the caller's.
     fn first_sampler_key(&self, cache_id: u64, requested: SamplerKey) -> SamplerKey {
-        self.entries
-            .get(&cache_id)
-            .map_or(requested, |existing| existing.sampler_key)
+        self.entries.get(&cache_id).map_or(requested, |existing| existing.sampler_key)
     }
 
     /// Real `TEXF_DXT1` upload, scoped to this struct's own doc the
@@ -523,18 +481,11 @@ impl TextureCache {
         if mips.is_empty() {
             return None;
         }
-        if !created
-            .device
-            .features()
-            .contains(wgpu::Features::TEXTURE_COMPRESSION_BC)
-        {
+        if !created.device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC) {
             return None;
         }
-        let format = if srgb {
-            wgpu::TextureFormat::Bc1RgbaUnormSrgb
-        } else {
-            wgpu::TextureFormat::Bc1RgbaUnorm
-        };
+        let format =
+            if srgb { wgpu::TextureFormat::Bc1RgbaUnormSrgb } else { wgpu::TextureFormat::Bc1RgbaUnorm };
         let reuse = self.entries.get(&cache_id).is_some_and(|existing| {
             existing.texture.width() == width
                 && existing.texture.height() == height
@@ -542,10 +493,8 @@ impl TextureCache {
                 && existing.texture.mip_level_count() == mips.len() as u32
         });
         if reuse {
-            let existing = self
-                .entries
-                .get(&cache_id)
-                .expect("reuse was decided from this cache_id's entry above");
+            let existing =
+                self.entries.get(&cache_id).expect("reuse was decided from this cache_id's entry above");
             write_bc1_levels(created, &existing.texture, mips);
             return Some(existing);
         }
@@ -553,11 +502,7 @@ impl TextureCache {
         let mut texture = create_compressed_gpu_texture(created, width, height, mips, srgb)?;
         texture.sampler_key = sampler_key;
         self.entries.insert(cache_id, texture);
-        Some(
-            self.entries
-                .get(&cache_id)
-                .expect("just inserted this cache_id above"),
-        )
+        Some(self.entries.get(&cache_id).expect("just inserted this cache_id above"))
     }
 }
 
@@ -608,18 +553,10 @@ pub fn create_gpu_texture_levels(
         width as usize * height as usize * 4,
         "rgba8_bytes length must be exactly width * height * 4 bytes"
     );
-    let format = if srgb {
-        wgpu::TextureFormat::Rgba8UnormSrgb
-    } else {
-        wgpu::TextureFormat::Rgba8Unorm
-    };
+    let format = if srgb { wgpu::TextureFormat::Rgba8UnormSrgb } else { wgpu::TextureFormat::Rgba8Unorm };
     let texture = created.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("hp2-wgpu cached texture"),
-        size: wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
         mip_level_count: levels,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -638,13 +575,7 @@ pub fn create_gpu_texture_levels(
     });
     write_rgba8_chain(created, &texture, width, height, rgba8_bytes, srgb);
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    CachedTexture {
-        texture,
-        view,
-        width,
-        height,
-        sampler_key: SamplerKey::default(),
-    }
+    CachedTexture { texture, view, width, height, sampler_key: SamplerKey::default() }
 }
 
 /// Writes `rgba8_bytes` into mip 0 of an existing RGBA8 texture:
@@ -652,7 +583,14 @@ pub fn create_gpu_texture_levels(
 /// `TextureCache::upload_rgba8` can reuse it when width, height, format
 /// and mip count match.
 /// Writes mip 0 and, when the texture has more levels, the generated rest of the chain.
-fn write_rgba8_chain(created: &crate::CreatedDevice, texture: &wgpu::Texture, width: u32, height: u32, rgba8_bytes: &[u8], srgb: bool) {
+fn write_rgba8_chain(
+    created: &crate::CreatedDevice,
+    texture: &wgpu::Texture,
+    width: u32,
+    height: u32,
+    rgba8_bytes: &[u8],
+    srgb: bool,
+) {
     write_rgba8_level(created, texture, 0, width, height, rgba8_bytes);
     if texture.mip_level_count() > 1 {
         let started = crate::cold_trace::start();
@@ -685,29 +623,17 @@ fn write_rgba8_level(
             bytes_per_row: Some(width * 4),
             rows_per_image: Some(height),
         },
-        wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
+        wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
     );
 }
 
 /// Zero-initialised RGBA8 texture with no initial write: the descriptor
 /// `create_gpu_texture` uses, minus its `write_rgba8_level` call. wgpu
 /// zero-initialises texture contents on creation.
-fn create_blank_gpu_texture(
-    created: &crate::CreatedDevice,
-    width: u32,
-    height: u32,
-) -> CachedTexture {
+fn create_blank_gpu_texture(created: &crate::CreatedDevice, width: u32, height: u32) -> CachedTexture {
     let texture = created.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("hp2-wgpu blank texture"),
-        size: wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -718,13 +644,7 @@ fn create_blank_gpu_texture(
         view_formats: &[],
     });
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    CachedTexture {
-        texture,
-        view,
-        width,
-        height,
-        sampler_key: SamplerKey::default(),
-    }
+    CachedTexture { texture, view, width, height, sampler_key: SamplerKey::default() }
 }
 
 /// One real pre-baked mip level's own data for a compressed-format
@@ -794,25 +714,13 @@ pub fn create_compressed_gpu_texture(
     if mips.is_empty() {
         return None;
     }
-    if !created
-        .device
-        .features()
-        .contains(wgpu::Features::TEXTURE_COMPRESSION_BC)
-    {
+    if !created.device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC) {
         return None;
     }
-    let format = if srgb {
-        wgpu::TextureFormat::Bc1RgbaUnormSrgb
-    } else {
-        wgpu::TextureFormat::Bc1RgbaUnorm
-    };
+    let format = if srgb { wgpu::TextureFormat::Bc1RgbaUnormSrgb } else { wgpu::TextureFormat::Bc1RgbaUnorm };
     let texture = created.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("hp2-wgpu cached compressed texture"),
-        size: wgpu::Extent3d {
-            width,
-            height,
-            depth_or_array_layers: 1,
-        },
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
         mip_level_count: mips.len() as u32,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -829,13 +737,7 @@ pub fn create_compressed_gpu_texture(
     });
     write_bc1_levels(created, &texture, mips);
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    Some(CachedTexture {
-        texture,
-        view,
-        width,
-        height,
-        sampler_key: SamplerKey::default(),
-    })
+    Some(CachedTexture { texture, view, width, height, sampler_key: SamplerKey::default() })
 }
 
 /// Writes each pre-baked BC1 mip level into the matching `mip_level` of
@@ -1003,51 +905,21 @@ mod tests {
 
     #[test]
     fn conversion_characterization_empty_and_exact_bytes() {
-        let mut palette = [FColor {
-            r: 0,
-            g: 0,
-            b: 0,
-            a: 0,
-        }; 256];
-        palette[0] = FColor {
-            r: 1,
-            g: 2,
-            b: 3,
-            a: 4,
-        };
-        palette[255] = FColor {
-            r: 251,
-            g: 252,
-            b: 253,
-            a: 254,
-        };
+        let mut palette = [FColor { r: 0, g: 0, b: 0, a: 0 }; 256];
+        palette[0] = FColor { r: 1, g: 2, b: 3, a: 4 };
+        palette[255] = FColor { r: 251, g: 252, b: 253, a: 254 };
         for mode in [P8MaskMode::Unmasked, P8MaskMode::Masked] {
             assert!(p8_to_rgba8(&[], &palette, mode).is_empty());
-            let bytes: Vec<_> = p8_to_rgba8(&[0, 255, 0], &palette, mode)
-                .iter()
-                .flat_map(|c| [c.r, c.g, c.b, c.a])
-                .collect();
-            let zero = if mode == P8MaskMode::Masked {
-                [0, 0, 0, 0]
-            } else {
-                [1, 2, 3, 4]
-            };
+            let bytes: Vec<_> =
+                p8_to_rgba8(&[0, 255, 0], &palette, mode).iter().flat_map(|c| [c.r, c.g, c.b, c.a]).collect();
+            let zero = if mode == P8MaskMode::Masked { [0, 0, 0, 0] } else { [1, 2, 3, 4] };
             assert_eq!(bytes, [zero, [251, 252, 253, 254], zero].concat());
         }
-        assert_eq!(
-            [palette[0].r, palette[0].g, palette[0].b, palette[0].a],
-            [1, 2, 3, 4]
-        );
+        assert_eq!([palette[0].r, palette[0].g, palette[0].b, palette[0].a], [1, 2, 3, 4]);
         assert!(rgb8_to_rgba8(&[]).is_empty());
         assert!(rgb16_to_rgba8(&[]).is_empty());
-        assert_eq!(
-            rgb8_to_rgba8(&[1, 2, 3, 254, 128, 0]),
-            [1, 2, 3, 255, 254, 128, 0, 255]
-        );
-        assert_eq!(
-            rgb16_to_rgba8(&[0x21, 0x08, 0xff, 0xff]),
-            [8, 4, 8, 255, 255, 255, 255, 255]
-        );
+        assert_eq!(rgb8_to_rgba8(&[1, 2, 3, 254, 128, 0]), [1, 2, 3, 255, 254, 128, 0, 255]);
+        assert_eq!(rgb16_to_rgba8(&[0x21, 0x08, 0xff, 0xff]), [8, 4, 8, 255, 255, 255, 255, 255]);
     }
 
     #[test]
@@ -1061,11 +933,7 @@ mod tests {
         let original = palette;
         let mut all_indices: Vec<u8> = (0..=255).collect();
         all_indices.extend_from_slice(&[0, 0, 255, 0, 7, 7, 0, 0]);
-        for indices in [
-            &[][..],
-            &[0, 0, 255, 0, 7, 7, 0, 0][..],
-            &all_indices[..],
-        ] {
+        for indices in [&[][..], &[0, 0, 255, 0, 7, 7, 0, 0][..], &all_indices[..]] {
             for mode in [P8MaskMode::Unmasked, P8MaskMode::Masked] {
                 let actual = p8_to_rgba8_bytes(indices, &palette, mode);
                 let reference: Vec<u8> = p8_to_rgba8(indices, &palette, mode)
@@ -1092,16 +960,12 @@ mod tests {
     fn conversion_characterization_rejects_partial_texels() {
         for bytes in [&[1u8][..], &[1, 2], &[1, 2, 3, 4], &[1, 2, 3, 4, 5]] {
             let panic = std::panic::catch_unwind(|| rgb8_to_rgba8(bytes)).unwrap_err();
-            let text = panic
-                .downcast_ref::<String>()
-                .expect("assertion panic text");
+            let text = panic.downcast_ref::<String>().expect("assertion panic text");
             assert!(text.contains("rgb_bytes length must be a whole multiple of 3"));
         }
         for bytes in [&[1u8][..], &[1, 2, 3]] {
             let panic = std::panic::catch_unwind(|| rgb16_to_rgba8(bytes)).unwrap_err();
-            let text = panic
-                .downcast_ref::<String>()
-                .expect("assertion panic text");
+            let text = panic.downcast_ref::<String>().expect("assertion panic text");
             assert!(text.contains("packed_bytes length must be a whole multiple of 2"));
         }
     }
@@ -1127,10 +991,7 @@ mod tests {
         let rgb = [255u8, 0, 0];
         let wrong = rgb.to_vec();
         let right = rgb8_to_rgba8(&rgb);
-        assert_ne!(
-            wrong, right,
-            "a 3-byte passthrough must not equal the real 4-byte expansion"
-        );
+        assert_ne!(wrong, right, "a 3-byte passthrough must not equal the real 4-byte expansion");
         assert_eq!(right, vec![255, 0, 0, 255]);
     }
 
@@ -1194,24 +1055,15 @@ mod tests {
         assert_eq!(fix_cache_id(0x1000, TextureFormat::P8, PF_MASKED), 0x1004);
         // P8 + not masked: tag bit cleared (even if some other,
         // unrelated poly flag is set).
-        assert_eq!(
-            fix_cache_id(0x1004, TextureFormat::P8, PF_INVISIBLE),
-            0x1000
-        );
+        assert_eq!(fix_cache_id(0x1004, TextureFormat::P8, PF_INVISIBLE), 0x1000);
         // Non-P8 format + masked flag: the real source's own `&&
         // Info.Format == TEXF_P8` guard means masking never tags a
         // non-P8 format's cache key at all, regardless of PF_Masked.
-        assert_eq!(
-            fix_cache_id(0x1000, TextureFormat::Rgba8, PF_MASKED),
-            0x1000
-        );
+        assert_eq!(fix_cache_id(0x1000, TextureFormat::Rgba8, PF_MASKED), 0x1000);
         // Already-tagged non-P8 entry still gets the tag bit cleared
         // on a non-masked call -- the real source's own unconditional
         // `else` branch, not a no-op when the format isn't P8.
-        assert_eq!(
-            fix_cache_id(0x1004, TextureFormat::Rgba8, PF_INVISIBLE),
-            0x1000
-        );
+        assert_eq!(fix_cache_id(0x1004, TextureFormat::Rgba8, PF_INVISIBLE), 0x1000);
     }
 
     #[test]
@@ -1269,23 +1121,14 @@ mod tests {
     }
 
     fn reference_palette() -> [FColor; 256] {
-        let mut palette = [FColor {
-            r: 0,
-            g: 0,
-            b: 0,
-            a: 0,
-        }; 256];
+        let mut palette = [FColor { r: 0, g: 0, b: 0, a: 0 }; 256];
         for (i, entry) in palette.iter_mut().enumerate() {
             // Distinct, recognizable per-index values, not all-zero:
             // a bug that only showed up for a non-zero index (e.g. an
             // off-by-one in the index->palette lookup) would pass a
             // single-entry or all-same-palette test by coincidence.
-            *entry = FColor {
-                r: i as u8,
-                g: (i as u8).wrapping_mul(3),
-                b: (i as u8).wrapping_mul(7),
-                a: 255,
-            };
+            *entry =
+                FColor { r: i as u8, g: (i as u8).wrapping_mul(3), b: (i as u8).wrapping_mul(7), a: 255 };
         }
         palette
     }
@@ -1303,12 +1146,7 @@ mod tests {
         assert_eq!(out[0], palette[0]);
         assert_ne!(
             out[0],
-            FColor {
-                r: 0,
-                g: 0,
-                b: 0,
-                a: 0
-            },
+            FColor { r: 0, g: 0, b: 0, a: 0 },
             "unmasked index 0 must not be forced transparent"
         );
     }
@@ -1320,35 +1158,11 @@ mod tests {
         // already (0,0,0,0) -- otherwise this test could pass even if
         // the masking logic were silently absent (a degenerate,
         // already-transparent input).
-        assert_ne!(
-            palette[0],
-            FColor {
-                r: 0,
-                g: 0,
-                b: 0,
-                a: 0
-            }
-        );
+        assert_ne!(palette[0], FColor { r: 0, g: 0, b: 0, a: 0 });
         let indices = [0u8, 1, 0, 5];
         let out = p8_to_rgba8(&indices, &palette, P8MaskMode::Masked);
-        assert_eq!(
-            out[0],
-            FColor {
-                r: 0,
-                g: 0,
-                b: 0,
-                a: 0
-            }
-        );
-        assert_eq!(
-            out[2],
-            FColor {
-                r: 0,
-                g: 0,
-                b: 0,
-                a: 0
-            }
-        );
+        assert_eq!(out[0], FColor { r: 0, g: 0, b: 0, a: 0 });
+        assert_eq!(out[2], FColor { r: 0, g: 0, b: 0, a: 0 });
         // Every other index must be completely unaffected by masking
         // -- SetTexture.cpp's own LocalPal copy only overwrites index
         // 0, nothing else in the 256-entry table.
@@ -1390,12 +1204,7 @@ mod tests {
         // worth pinning explicitly since this is the one fact the
         // whole module's "no swizzle needed for Rgba8Unorm" claim
         // depends on).
-        let color = FColor {
-            r: 0x11,
-            g: 0x22,
-            b: 0x33,
-            a: 0x44,
-        };
+        let color = FColor { r: 0x11, g: 0x22, b: 0x33, a: 0x44 };
         let bytes: [u8; 4] = unsafe { std::mem::transmute::<FColor, [u8; 4]>(color) };
         assert_eq!(bytes, [0x11, 0x22, 0x33, 0x44]);
     }
@@ -1403,47 +1212,30 @@ mod tests {
     #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with --ignored"]
     fn p8_owned_bytes_upload_round_trips_through_render_loop() {
-        let created = crate::create_device_sync(
-            crate::BackendChoice::Auto,
-            None::<crate::HeadlessSurfaceCreator>,
-        )
-        .expect("expected a real GPU device");
+        let created =
+            crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>)
+                .expect("expected a real GPU device");
         let mut renderer = crate::RenderLoop::new();
-        let mut palette = [FColor {
-            r: 0,
-            g: 0,
-            b: 0,
-            a: 0,
-        }; 256];
+        let mut palette = [FColor { r: 0, g: 0, b: 0, a: 0 }; 256];
         palette[0] = FColor { r: 1, g: 2, b: 3, a: 4 };
-        palette[255] = FColor {
-            r: 251,
-            g: 252,
-            b: 253,
-            a: 254,
-        };
+        palette[255] = FColor { r: 251, g: 252, b: 253, a: 254 };
         for (cache_id, mode, expected) in [
             (41, P8MaskMode::Unmasked, [1u8, 2, 3, 4, 251, 252, 253, 254]),
             (42, P8MaskMode::Masked, [0, 0, 0, 0, 251, 252, 253, 254]),
         ] {
             let rgba = p8_to_rgba8_bytes(&[0, 255], &palette, mode);
             renderer.upload_texture(&created, cache_id, 2, 1, &rgba, TextureOptions::default());
-            let texture = &renderer
-                .texture_cache
-                .get(cache_id)
-                .expect("uploaded texture must be cached")
-                .texture;
+            let texture =
+                &renderer.texture_cache.get(cache_id).expect("uploaded texture must be cached").texture;
             let buffer = created.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("P8 conversion readback"),
                 size: 256,
                 usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
                 mapped_at_creation: false,
             });
-            let mut encoder = created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("P8 conversion readback encoder"),
-                });
+            let mut encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("P8 conversion readback encoder"),
+            });
             encoder.copy_texture_to_buffer(
                 wgpu::TexelCopyTextureInfo {
                     texture,
@@ -1459,24 +1251,15 @@ mod tests {
                         rows_per_image: Some(1),
                     },
                 },
-                wgpu::Extent3d {
-                    width: 2,
-                    height: 1,
-                    depth_or_array_layers: 1,
-                },
+                wgpu::Extent3d { width: 2, height: 1, depth_or_array_layers: 1 },
             );
             created.queue.submit(std::iter::once(encoder.finish()));
             let slice = buffer.slice(..);
             slice.map_async(wgpu::MapMode::Read, |result| {
                 result.expect("GPU readback mapping must succeed");
             });
-            created
-                .device
-                .poll(wgpu::PollType::wait_indefinitely())
-                .expect("GPU readback poll must succeed");
-            let mapped = slice
-                .get_mapped_range()
-                .expect("GPU readback must be mapped");
+            created.device.poll(wgpu::PollType::wait_indefinitely()).expect("GPU readback poll must succeed");
+            let mapped = slice.get_mapped_range().expect("GPU readback must be mapped");
             assert_eq!(&mapped[..8], &expected, "GPU bytes for mode {mode:?}");
         }
     }
@@ -1488,29 +1271,18 @@ mod tests {
     #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn upload_rgba8_round_trips_real_bytes_through_a_real_gpu_texture() {
-        let created = crate::create_device_sync(
-            crate::BackendChoice::Auto,
-            None::<crate::HeadlessSurfaceCreator>,
-        )
-        .expect("expected a real device to be created");
+        let created =
+            crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>)
+                .expect("expected a real device to be created");
         let mut cache = TextureCache::new();
-        assert!(
-            cache.get(42).is_none(),
-            "no entry should exist before the first upload"
-        );
+        assert!(cache.get(42).is_none(), "no entry should exist before the first upload");
         // 2x1 texture: left texel red, right texel green, both full
         // alpha -- matches FColor's own real R,G,B,A byte order
         // (fcolor_memory_layout_is_r_g_b_a_matching_rgba8unorm above),
         // directly as Rgba8Unorm bytes.
         let bytes: [u8; 8] = [255, 0, 0, 255, 0, 255, 0, 255];
-        let cached = cache.upload_rgba8(
-            &created,
-            42,
-            2,
-            1,
-            &bytes,
-            crate::texture::TextureOptions::default(),
-        );
+        let cached =
+            cache.upload_rgba8(&created, 42, 2, 1, &bytes, crate::texture::TextureOptions::default());
         assert_eq!(cached.width, 2);
         assert_eq!(cached.height, 1);
 
@@ -1523,14 +1295,10 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let cached_texture = cache
-            .get(42)
-            .expect("expected the entry just uploaded above to be found by get")
-            .texture
-            .clone();
-        let mut encoder = created
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        let cached_texture =
+            cache.get(42).expect("expected the entry just uploaded above to be found by get").texture.clone();
+        let mut encoder =
+            created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &cached_texture,
@@ -1546,11 +1314,7 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 2,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 2, height: 1, depth_or_array_layers: 1 },
         );
         created.queue.submit(std::iter::once(encoder.finish()));
         let slice = readback_buffer.slice(..);
@@ -1564,16 +1328,8 @@ mod tests {
         let mapped = slice
             .get_mapped_range()
             .expect("buffer should be mapped after a successful map_async + device.poll");
-        assert_eq!(
-            &mapped[0..4],
-            &[255u8, 0, 0, 255],
-            "expected the left texel to read back red"
-        );
-        assert_eq!(
-            &mapped[4..8],
-            &[0u8, 255, 0, 255],
-            "expected the right texel to read back green"
-        );
+        assert_eq!(&mapped[0..4], &[255u8, 0, 0, 255], "expected the left texel to read back red");
+        assert_eq!(&mapped[4..8], &[0u8, 255, 0, 255], "expected the right texel to read back green");
         println!(
             "TextureCache::upload_rgba8 confirmed empirically to round-trip real bytes through a \
              real GPU texture on adapter {:?} backend {}",
@@ -1585,40 +1341,21 @@ mod tests {
     #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn upload_compressed_with_empty_mips_returns_none_and_leaves_an_existing_entry_untouched() {
-        let created = crate::create_device_sync(
-            crate::BackendChoice::Auto,
-            None::<crate::HeadlessSurfaceCreator>,
-        )
-        .expect("expected a real device to be created");
+        let created =
+            crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>)
+                .expect("expected a real device to be created");
         let mut cache = TextureCache::new();
 
         // Seed cache_id 7 with a real (uncompressed) entry first, so
         // this test can tell "upload_compressed did nothing" apart
         // from "the cache happened to be empty anyway".
-        cache.upload_rgba8(
-            &created,
-            7,
-            1,
-            1,
-            &[1, 2, 3, 4],
-            crate::texture::TextureOptions::default(),
-        );
+        cache.upload_rgba8(&created, 7, 1, 1, &[1, 2, 3, 4], crate::texture::TextureOptions::default());
 
-        let none_result = cache.upload_compressed(
-            &created,
-            7,
-            4,
-            4,
-            &[],
-            crate::texture::TextureOptions::default(),
-        );
-        assert!(
-            none_result.is_none(),
-            "expected upload_compressed to return None for an empty mips slice"
-        );
-        let still_there = cache
-            .get(7)
-            .expect("expected cache_id 7's existing entry to survive a None-returning call");
+        let none_result =
+            cache.upload_compressed(&created, 7, 4, 4, &[], crate::texture::TextureOptions::default());
+        assert!(none_result.is_none(), "expected upload_compressed to return None for an empty mips slice");
+        let still_there =
+            cache.get(7).expect("expected cache_id 7's existing entry to survive a None-returning call");
         assert_eq!(
             still_there.width, 1,
             "expected the existing entry's own real fields to be completely untouched, not \
@@ -1649,11 +1386,9 @@ mod tests {
     #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn upload_compressed_round_trips_a_real_4x4_to_2x2_to_1x1_mip_chain() {
-        let created = crate::create_device_sync(
-            crate::BackendChoice::Auto,
-            None::<crate::HeadlessSurfaceCreator>,
-        )
-        .expect("expected a real device to be created");
+        let created =
+            crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>)
+                .expect("expected a real device to be created");
         let mut cache = TextureCache::new();
 
         // Three real pre-baked mip levels, one real BC1 block each
@@ -1668,30 +1403,13 @@ mod tests {
         let green_block: [u8; 8] = [0xE0, 0x07, 0xE0, 0x07, 0x00, 0x00, 0x00, 0x00];
         let blue_block: [u8; 8] = [0x1F, 0x00, 0x1F, 0x00, 0x00, 0x00, 0x00, 0x00];
         let mips = [
-            CompressedMipLevel {
-                width: 4,
-                height: 4,
-                data: &red_block,
-            },
-            CompressedMipLevel {
-                width: 2,
-                height: 2,
-                data: &green_block,
-            },
-            CompressedMipLevel {
-                width: 1,
-                height: 1,
-                data: &blue_block,
-            },
+            CompressedMipLevel { width: 4, height: 4, data: &red_block },
+            CompressedMipLevel { width: 2, height: 2, data: &green_block },
+            CompressedMipLevel { width: 1, height: 1, data: &blue_block },
         ];
-        let Some(cached) = cache.upload_compressed(
-            &created,
-            99,
-            4,
-            4,
-            &mips,
-            crate::texture::TextureOptions::default(),
-        ) else {
+        let Some(cached) =
+            cache.upload_compressed(&created, 99, 4, 4, &mips, crate::texture::TextureOptions::default())
+        else {
             println!(
                 "SKIPPED: adapter {:?} backend {} does not actually grant \
                  Features::TEXTURE_COMPRESSION_BC, nothing to assert here on this adapter",
@@ -1708,20 +1426,17 @@ mod tests {
         // each level back individually (one real BC1 block == 8 bytes
         // regardless of which of the three logical sizes it is, since
         // every level here rounds to exactly one block).
-        for (level, expected_block) in [
-            (0u32, [0xFFu8, 0, 0, 255]),
-            (1u32, [0, 255, 0, 255]),
-            (2u32, [0, 0, 255, 255]),
-        ] {
+        for (level, expected_block) in
+            [(0u32, [0xFFu8, 0, 0, 255]), (1u32, [0, 255, 0, 255]), (2u32, [0, 0, 255, 255])]
+        {
             let readback_buffer = created.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("compressed mip chain readback buffer"),
                 size: 256,
                 usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
                 mapped_at_creation: false,
             });
-            let mut encoder = created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+            let mut encoder =
+                created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
             // Real wgpu-core rule again (transfer.rs:579-589): the
             // *readback* copy extent needs the same block-rounded
             // physical size the fixed upload path now uses, not each
@@ -1755,11 +1470,7 @@ mod tests {
                         rows_per_image: Some(1),
                     },
                 },
-                wgpu::Extent3d {
-                    width: 4,
-                    height: 4,
-                    depth_or_array_layers: 1,
-                },
+                wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 },
             );
             created.queue.submit(std::iter::once(encoder.finish()));
             let slice = readback_buffer.slice(..);
@@ -1797,42 +1508,20 @@ mod tests {
     #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn upload_rgba8_reuses_the_existing_texture_when_shape_matches() {
-        let created = crate::create_device_sync(
-            crate::BackendChoice::Auto,
-            None::<crate::HeadlessSurfaceCreator>,
-        )
-        .expect("expected a real device to be created");
+        let created =
+            crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>)
+                .expect("expected a real device to be created");
         let mut cache = TextureCache::new();
         let red: [u8; 8] = [255, 0, 0, 255, 255, 0, 0, 255];
-        cache.upload_rgba8(
-            &created,
-            5,
-            2,
-            1,
-            &red,
-            crate::texture::TextureOptions::default(),
-        );
-        let before = cache
-            .get(5)
-            .expect("expected the first upload to be cached under cache_id 5")
-            .texture
-            .clone();
+        cache.upload_rgba8(&created, 5, 2, 1, &red, crate::texture::TextureOptions::default());
+        let before =
+            cache.get(5).expect("expected the first upload to be cached under cache_id 5").texture.clone();
 
         let blue: [u8; 8] = [0, 0, 255, 255, 0, 0, 255, 255];
-        cache.upload_rgba8(
-            &created,
-            5,
-            2,
-            1,
-            &blue,
-            crate::texture::TextureOptions::default(),
-        );
+        cache.upload_rgba8(&created, 5, 2, 1, &blue, crate::texture::TextureOptions::default());
         assert_eq!(
             before,
-            cache
-                .get(5)
-                .expect("expected cache_id 5 to still be cached after re-upload")
-                .texture,
+            cache.get(5).expect("expected cache_id 5 to still be cached after re-upload").texture,
             "expected a matching re-upload to write into the existing texture, not reallocate"
         );
 
@@ -1842,14 +1531,10 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let cached_texture = cache
-            .get(5)
-            .expect("expected cache_id 5 to still be cached after re-upload")
-            .texture
-            .clone();
-        let mut encoder = created
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        let cached_texture =
+            cache.get(5).expect("expected cache_id 5 to still be cached after re-upload").texture.clone();
+        let mut encoder =
+            created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &cached_texture,
@@ -1865,11 +1550,7 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 2,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 2, height: 1, depth_or_array_layers: 1 },
         );
         created.queue.submit(std::iter::once(encoder.finish()));
         let slice = readback_buffer.slice(..);
@@ -1890,64 +1571,27 @@ mod tests {
         );
         drop(mapped);
         cache.clear();
-        assert!(
-            cache.get(5).is_none(),
-            "renderer flush must evict textures from the resident CacheID map"
-        );
-        assert_eq!(
-            cache.entries.capacity(),
-            0,
-            "renderer flush must release the empty HashMap allocation"
-        );
+        assert!(cache.get(5).is_none(), "renderer flush must evict textures from the resident CacheID map");
+        assert_eq!(cache.entries.capacity(), 0, "renderer flush must release the empty HashMap allocation");
     }
 
     #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn upload_rgba8_reallocates_when_size_changes() {
-        let created = crate::create_device_sync(
-            crate::BackendChoice::Auto,
-            None::<crate::HeadlessSurfaceCreator>,
-        )
-        .expect("expected a real device to be created");
+        let created =
+            crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>)
+                .expect("expected a real device to be created");
         let mut cache = TextureCache::new();
         let two_by_one: [u8; 8] = [255, 0, 0, 255, 0, 255, 0, 255];
-        cache.upload_rgba8(
-            &created,
-            6,
-            2,
-            1,
-            &two_by_one,
-            crate::texture::TextureOptions::default(),
-        );
-        let first = cache
-            .get(6)
-            .expect("expected the first upload to be cached under cache_id 6")
-            .texture
-            .clone();
+        cache.upload_rgba8(&created, 6, 2, 1, &two_by_one, crate::texture::TextureOptions::default());
+        let first =
+            cache.get(6).expect("expected the first upload to be cached under cache_id 6").texture.clone();
 
-        let four_by_one: [u8; 16] = [
-            0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255,
-        ];
-        cache.upload_rgba8(
-            &created,
-            6,
-            4,
-            1,
-            &four_by_one,
-            crate::texture::TextureOptions::default(),
-        );
-        let cached = cache
-            .get(6)
-            .expect("expected cache_id 6 to still be cached after re-upload");
-        assert_eq!(
-            cached.width, 4,
-            "expected the cache entry to report the new width"
-        );
-        assert_eq!(
-            cached.texture.width(),
-            4,
-            "expected the GPU texture itself to be the new width"
-        );
+        let four_by_one: [u8; 16] = [0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255];
+        cache.upload_rgba8(&created, 6, 4, 1, &four_by_one, crate::texture::TextureOptions::default());
+        let cached = cache.get(6).expect("expected cache_id 6 to still be cached after re-upload");
+        assert_eq!(cached.width, 4, "expected the cache entry to report the new width");
+        assert_eq!(cached.texture.width(), 4, "expected the GPU texture itself to be the new width");
         assert_ne!(
             first, cached.texture,
             "expected a size change to allocate a new texture, not reuse the old one"
@@ -1957,29 +1601,16 @@ mod tests {
     #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn upload_compressed_reuses_the_existing_texture_when_shape_matches() {
-        let created = crate::create_device_sync(
-            crate::BackendChoice::Auto,
-            None::<crate::HeadlessSurfaceCreator>,
-        )
-        .expect("expected a real device to be created");
+        let created =
+            crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>)
+                .expect("expected a real device to be created");
         let mut cache = TextureCache::new();
         let red_block: [u8; 8] = [0x00, 0xF8, 0x00, 0xF8, 0x00, 0x00, 0x00, 0x00];
         let green_block: [u8; 8] = [0xE0, 0x07, 0xE0, 0x07, 0x00, 0x00, 0x00, 0x00];
 
-        let red_mip = [CompressedMipLevel {
-            width: 4,
-            height: 4,
-            data: &red_block,
-        }];
+        let red_mip = [CompressedMipLevel { width: 4, height: 4, data: &red_block }];
         if cache
-            .upload_compressed(
-                &created,
-                7,
-                4,
-                4,
-                &red_mip,
-                crate::texture::TextureOptions::default(),
-            )
+            .upload_compressed(&created, 7, 4, 4, &red_mip, crate::texture::TextureOptions::default())
             .is_none()
         {
             println!(
@@ -1990,33 +1621,16 @@ mod tests {
             );
             return;
         }
-        let before = cache
-            .get(7)
-            .expect("expected the first upload to be cached under cache_id 7")
-            .texture
-            .clone();
+        let before =
+            cache.get(7).expect("expected the first upload to be cached under cache_id 7").texture.clone();
 
-        let green_mip = [CompressedMipLevel {
-            width: 4,
-            height: 4,
-            data: &green_block,
-        }];
+        let green_mip = [CompressedMipLevel { width: 4, height: 4, data: &green_block }];
         cache
-            .upload_compressed(
-                &created,
-                7,
-                4,
-                4,
-                &green_mip,
-                crate::texture::TextureOptions::default(),
-            )
+            .upload_compressed(&created, 7, 4, 4, &green_mip, crate::texture::TextureOptions::default())
             .expect("expected the second upload to succeed, since the first one did");
         assert_eq!(
             before,
-            cache
-                .get(7)
-                .expect("expected cache_id 7 to still be cached after re-upload")
-                .texture,
+            cache.get(7).expect("expected cache_id 7 to still be cached after re-upload").texture,
             "expected a matching re-upload to write into the existing texture, not reallocate"
         );
 
@@ -2026,14 +1640,10 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let cached_texture = cache
-            .get(7)
-            .expect("expected cache_id 7 to still be cached after re-upload")
-            .texture
-            .clone();
-        let mut encoder = created
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        let cached_texture =
+            cache.get(7).expect("expected cache_id 7 to still be cached after re-upload").texture.clone();
+        let mut encoder =
+            created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &cached_texture,
@@ -2049,11 +1659,7 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 4,
-                height: 4,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 },
         );
         created.queue.submit(std::iter::once(encoder.finish()));
         let slice = readback_buffer.slice(..);
@@ -2122,27 +1728,18 @@ mod tests {
     #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn sampler_key_is_fixed_by_the_first_upload() {
-        let created = crate::create_device_sync(
-            crate::BackendChoice::Auto,
-            None::<crate::HeadlessSurfaceCreator>,
-        )
-        .expect("expected a real device to be created");
+        let created =
+            crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>)
+                .expect("expected a real device to be created");
         let mut cache = TextureCache::new();
-        let first_key = SamplerKey {
-            clamp_u: true,
-            clamp_v: false,
-            no_smooth: true,
-        };
+        let first_key = SamplerKey { clamp_u: true, clamp_v: false, no_smooth: true };
         cache.upload_rgba8(
             &created,
             3,
             1,
             1,
             &[1, 2, 3, 4],
-            TextureOptions {
-                srgb: false,
-                sampler_key: first_key,
-            },
+            TextureOptions { srgb: false, sampler_key: first_key },
         );
         // Reallocating re-upload under the same cache_id, with a different key requested:
         // the texture keeps the first upload's key.

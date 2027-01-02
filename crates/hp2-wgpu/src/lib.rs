@@ -17,16 +17,19 @@
 pub mod capture;
 pub mod draw;
 pub mod driver_policy;
+mod gpu_timing;
+pub mod mipmaps;
+pub mod msaa;
 pub mod native_text;
 pub mod text_atlas;
 pub mod texture;
 pub mod world_scale;
-pub mod msaa;
-pub mod mipmaps;
-mod gpu_timing;
 
 mod cold_trace {
-    use std::{cell::RefCell, time::{Duration, Instant}};
+    use std::{
+        cell::RefCell,
+        time::{Duration, Instant},
+    };
 
     #[derive(Default)]
     struct Stats {
@@ -47,7 +50,9 @@ mod cold_trace {
         std::sync::LazyLock::new(|| std::env::var_os("HP2_COLD_RENDER_TRACE").is_some());
 
     pub(super) fn begin_frame() {
-        if !*ENABLED { return; }
+        if !*ENABLED {
+            return;
+        }
         let now = super::native_pacing_now_ns();
         STATS.with_borrow_mut(|s| {
             if (1..=128).contains(&s.frame) {
@@ -61,7 +66,9 @@ mod cold_trace {
     }
 
     pub(super) fn start() -> Option<Instant> {
-        if !*ENABLED { return None; }
+        if !*ENABLED {
+            return None;
+        }
         STATS.with_borrow(|s| (1..=128).contains(&s.frame).then(Instant::now))
     }
 
@@ -76,7 +83,9 @@ mod cold_trace {
     }
 
     pub(super) fn mipmaps(start: Option<Instant>) {
-        if let Some(start) = start { STATS.with_borrow_mut(|s| s.mipmaps += start.elapsed()); }
+        if let Some(start) = start {
+            STATS.with_borrow_mut(|s| s.mipmaps += start.elapsed());
+        }
     }
 
     pub(super) fn pipelines(start: Option<Instant>, count: usize) {
@@ -90,9 +99,10 @@ mod cold_trace {
 }
 
 fn texture_input_fingerprint<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> u64 {
-    parts.into_iter().flatten().fold(0xcbf29ce484222325_u64, |hash, byte| {
-        (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
-    })
+    parts
+        .into_iter()
+        .flatten()
+        .fold(0xcbf29ce484222325_u64, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3))
 }
 
 fn texture_input_hex<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> String {
@@ -245,13 +255,7 @@ async fn request_adapter(
     for adapter in instance.enumerate_adapters(wgpu::Backends::all()).await {
         let info = adapter.get_info();
         let usable = compatible_surface.is_none_or(|surface| adapter.is_surface_supported(surface));
-        let rank = windows_adapter_rank(
-            &info.name,
-            info.vendor,
-            info.device,
-            info.device_type,
-            info.backend,
-        );
+        let rank = windows_adapter_rank(&info.name, info.vendor, info.device, info.device_type, info.backend);
         eprintln!(
             "<HP2_GPU_ADAPTER> candidate name=\"{}\" backend={} type={:?} software={} surface={}",
             info.name,
@@ -300,19 +304,12 @@ pub fn windows_adapter_rank(
     // PCI IDs of the Microsoft Basic Render Driver (WARP).
     const MICROSOFT: u32 = 0x1414;
     const WARP: u32 = 0x008C;
-    const SOFTWARE_NAMES: [&str; 5] = [
-        "basic render driver",
-        "llvmpipe",
-        "lavapipe",
-        "softpipe",
-        "swiftshader",
-    ];
+    const SOFTWARE_NAMES: [&str; 5] =
+        ["basic render driver", "llvmpipe", "lavapipe", "softpipe", "swiftshader"];
     let lower = name.to_ascii_lowercase();
     let software = device_type == wgpu::DeviceType::Cpu
         || (vendor == MICROSOFT && device == WARP)
-        || SOFTWARE_NAMES
-            .iter()
-            .any(|software| lower.contains(software));
+        || SOFTWARE_NAMES.iter().any(|software| lower.contains(software));
     // Software renderers report assorted types (WARP is "Cpu", OpenGL over WARP "Other");
     // among them only the backend matters.
     let device_type = match device_type {
@@ -329,11 +326,7 @@ pub fn windows_adapter_rank(
         wgpu::Backend::Gl => 2,
         _ => 3,
     };
-    AdapterRank {
-        software,
-        device_type,
-        backend,
-    }
+    AdapterRank { software, device_type, backend }
 }
 
 fn request_adapter_raw(
@@ -518,7 +511,10 @@ async fn create_device_once(
 ) -> Option<CreatedDevice> {
     #[cfg(target_family = "wasm")]
     if !wgpu::Instance::enabled_backend_features().intersects(choice.to_wgpu()) {
-        eprintln!("WgpuDrv: requested {choice:?}; compiled backends: {:?}", wgpu::Instance::enabled_backend_features());
+        eprintln!(
+            "WgpuDrv: requested {choice:?}; compiled backends: {:?}",
+            wgpu::Instance::enabled_backend_features()
+        );
         return None;
     }
     let instance = build_instance(choice);
@@ -564,9 +560,7 @@ async fn create_device_once(
     // actually granted, not just requested) -- `texture::texture_bytes`'s
     // own doc already has the real per-format byte-size formula this
     // compressed-format path depends on.
-    let mut required_features = adapter
-        .features()
-        .intersection(wgpu::Features::TEXTURE_COMPRESSION_BC);
+    let mut required_features = adapter.features().intersection(wgpu::Features::TEXTURE_COMPRESSION_BC);
     if std::env::var_os("HP2_GPU_TIMING").is_some() {
         if adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
             required_features |= wgpu::Features::TIMESTAMP_QUERY;
@@ -649,7 +643,6 @@ pub enum SurfaceConfigureError {
     NoSurface,
     NoDefaultConfig,
 }
-
 
 /// What `lock_frame`/`begin_offscreen_frame` actually acquired:
 /// either a real `wgpu::SurfaceTexture` or an offscreen target with
@@ -911,10 +904,12 @@ impl BatchPayload {
     // Bits distinguish tile/triangle, diffuse, light and fog readers.
     fn texture_reads(&self) -> [(Option<u64>, u8); 3] {
         match self {
-            Self::Tiles { cache_id, .. } | Self::Triangles { cache_id, .. } =>
-                [(Some(*cache_id), 1), (None, 0), (None, 0)],
-            Self::Complex { diffuse_cache_id, light_map_cache_id, fog_map_cache_id, .. } =>
-                [(Some(*diffuse_cache_id), 2), (*light_map_cache_id, 4), (*fog_map_cache_id, 8)],
+            Self::Tiles { cache_id, .. } | Self::Triangles { cache_id, .. } => {
+                [(Some(*cache_id), 1), (None, 0), (None, 0)]
+            }
+            Self::Complex { diffuse_cache_id, light_map_cache_id, fog_map_cache_id, .. } => {
+                [(Some(*diffuse_cache_id), 2), (*light_map_cache_id, 4), (*fog_map_cache_id, 8)]
+            }
             Self::Lines(_) | Self::Points(_) => [(None, 0); 3],
         }
     }
@@ -1264,9 +1259,12 @@ impl RenderLoop {
             texture_trace: std::env::var_os("HP2_TEXTURE_TRACE").map(|_| TextureTrace {
                 frame: 0,
                 start_frame: std::env::var("HP2_TEXTURE_TRACE_START")
-                    .ok().and_then(|value| value.parse().ok()).unwrap_or(120),
+                    .ok()
+                    .and_then(|value| value.parse().ok())
+                    .unwrap_or(120),
                 input_frame: std::env::var("HP2_TEXTURE_TRACE_INPUT_FRAME")
-                    .ok().and_then(|value| value.parse().ok()),
+                    .ok()
+                    .and_then(|value| value.parse().ok()),
                 updates: 0,
                 emitted: 0,
             }),
@@ -1315,7 +1313,11 @@ impl RenderLoop {
     /// Prepare a logical color and depth target before a display setting commits.
     /// Existing targets remain intact if allocation or validation fails.
     pub fn prepare_logical_targets(
-        &self, device: &wgpu::Device, format: wgpu::TextureFormat, width: u32, height: u32,
+        &self,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        width: u32,
+        height: u32,
     ) -> Result<PreparedLogicalTargets, String> {
         let limit = device.limits().max_texture_dimension_2d;
         if width == 0 || height == 0 || width > limit || height > limit {
@@ -1327,8 +1329,13 @@ impl RenderLoop {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("hp2-wgpu prepared scene color target"),
             size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
-            format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -1337,7 +1344,9 @@ impl RenderLoop {
         let memory_error = pollster::block_on(memory.pop());
         let internal_error = pollster::block_on(internal.pop());
         let validation_error = pollster::block_on(validation.pop());
-        if let Err(error) = poll_result { return Err(format!("device poll failed: {error}")); }
+        if let Err(error) = poll_result {
+            return Err(format!("device poll failed: {error}"));
+        }
         if let Some(error) = memory_error.or(internal_error).or(validation_error) {
             return Err(format!("logical target allocation failed: {error}"));
         }
@@ -1351,7 +1360,12 @@ impl RenderLoop {
     }
 
     /// Prepare targets for the actual surface format before a resolution change.
-    pub fn prepare_fullscreen_targets(&self, created: &CreatedDevice, width: u32, height: u32) -> Result<PreparedLogicalTargets, String> {
+    pub fn prepare_fullscreen_targets(
+        &self,
+        created: &CreatedDevice,
+        width: u32,
+        height: u32,
+    ) -> Result<PreparedLogicalTargets, String> {
         let surface = created.surface.as_ref().ok_or("WGPU surface unavailable")?;
         let caps = surface.get_capabilities(&created.adapter);
         let format = match hdr_surface(&caps, self.hdr, self.srgb_framebuffer) {
@@ -1418,19 +1432,33 @@ impl RenderLoop {
     /// The UI values are 0 (off), 4, 8 and 16. Previously queued draws
     /// are flushed with the old samplers before the new set is committed.
     pub fn set_anisotropy_live(&mut self, created: &CreatedDevice, value: u16) -> Result<(), String> {
-        if ![0, 4, 8, 16].contains(&value) { return Err("anisotropy must be off, 4x, 8x or 16x".into()); }
+        if ![0, 4, 8, 16].contains(&value) {
+            return Err("anisotropy must be off, 4x, 8x or 16x".into());
+        }
         self.restore_anisotropy_live(created, value)
     }
 
     /// Restore an earlier clamp, including legacy values not offered by the UI.
     pub fn restore_anisotropy_live(&mut self, created: &CreatedDevice, value: u16) -> Result<(), String> {
-        if value > 16 { return Err("anisotropy exceeds the WGPU limit".into()); }
-        if value > 1 && !created.adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING) {
+        if value > 16 {
+            return Err("anisotropy exceeds the WGPU limit".into());
+        }
+        if value > 1
+            && !created
+                .adapter
+                .get_downlevel_capabilities()
+                .flags
+                .contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING)
+        {
             return Err("anisotropic filtering is unsupported by this adapter".into());
         }
-        if self.world_scale_state.is_active() { return Err("world render scope is active".into()); }
+        if self.world_scale_state.is_active() {
+            return Err("world render scope is active".into());
+        }
         let clamp = value.max(1);
-        if self.anisotropy_clamp == clamp { return Ok(()); }
+        if self.anisotropy_clamp == clamp {
+            return Ok(());
+        }
         let device = &created.device;
         let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
@@ -1445,7 +1473,9 @@ impl RenderLoop {
         let internal_error = pollster::block_on(internal.pop());
         let validation_error = pollster::block_on(validation.pop());
         poll.map_err(|e| format!("anisotropy device poll failed: {e}"))?;
-        if let Some(e) = memory_error.or(internal_error).or(validation_error) { return Err(format!("anisotropy sampler preparation failed: {e}")); }
+        if let Some(e) = memory_error.or(internal_error).or(validation_error) {
+            return Err(format!("anisotropy sampler preparation failed: {e}"));
+        }
         if let Some(mut frame) = self.in_progress.take() {
             let batches = std::mem::take(&mut self.batches);
             dispatch_batches(created, self, &mut frame, batches, true);
@@ -1456,7 +1486,9 @@ impl RenderLoop {
         Ok(())
     }
 
-    pub fn anisotropy_live(&self) -> u16 { if self.anisotropy_clamp == 1 { 0 } else { self.anisotropy_clamp } }
+    pub fn anisotropy_live(&self) -> u16 {
+        if self.anisotropy_clamp == 1 { 0 } else { self.anisotropy_clamp }
+    }
 
     pub fn vsync_mode_live(&self) -> Option<u8> {
         match self.configured_present_mode {
@@ -1477,15 +1509,24 @@ impl RenderLoop {
     /// Uses the reflected renderer enum: Off=0, On=1, Adaptive=2. Adaptive
     /// permits exact rollback of an existing setting after persistence fails.
     pub fn set_vsync_mode_live(&mut self, created: &CreatedDevice, value: u8) -> Result<(), String> {
-        let mode = match value { 0 => wgpu::PresentMode::Immediate, 1 => wgpu::PresentMode::Fifo, 2 => wgpu::PresentMode::FifoRelaxed, _ => return Err("invalid VSync mode".into()) };
-        if self.in_progress.is_some() { return Err("VSync change requires a frame boundary".into()); }
+        let mode = match value {
+            0 => wgpu::PresentMode::Immediate,
+            1 => wgpu::PresentMode::Fifo,
+            2 => wgpu::PresentMode::FifoRelaxed,
+            _ => return Err("invalid VSync mode".into()),
+        };
+        if self.in_progress.is_some() {
+            return Err("VSync change requires a frame boundary".into());
+        }
         let surface = created.surface.as_ref().ok_or("WGPU surface unavailable")?;
         if !surface.get_capabilities(&created.adapter).present_modes.contains(&mode) {
             return Err("requested VSync mode is unsupported by the surface".into());
         }
         let (width, height) = self.configured_size.ok_or("surface is not configured")?;
         let previous = self.configured_present_mode.ok_or("surface present mode is unknown")?;
-        if previous == mode { return Ok(()); }
+        if previous == mode {
+            return Ok(());
+        }
         if let Err(error) = configure_surface_checked(created, self, width, height, mode) {
             // A configure failure can leave the surface unconfigured. Restore
             // the previous mode and do not report a successful setting change.
@@ -1507,9 +1548,7 @@ impl RenderLoop {
             return;
         };
         let anisotropy_clamp = self.anisotropy_clamp;
-        self.samplers
-            .entry(key)
-            .or_insert_with(|| device.create_sampler(&key.descriptor(anisotropy_clamp)));
+        self.samplers.entry(key).or_insert_with(|| device.create_sampler(&key.descriptor(anisotropy_clamp)));
     }
 
     /// The sampler `ensure_sampler` created for `cached`.
@@ -1521,12 +1560,7 @@ impl RenderLoop {
 
     /// `depth_target`'s view, (re)created when the frame's color target
     /// size changed.
-    fn ensure_depth_target(
-        &mut self,
-        device: &wgpu::Device,
-        width: u32,
-        height: u32,
-    ) -> &wgpu::TextureView {
+    fn ensure_depth_target(&mut self, device: &wgpu::Device, width: u32, height: u32) -> &wgpu::TextureView {
         let stale = self
             .depth_target
             .as_ref()
@@ -1553,11 +1587,7 @@ impl RenderLoop {
         if stale {
             let texture = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("hp2-wgpu scene color target"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
+                size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
@@ -1570,11 +1600,7 @@ impl RenderLoop {
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
             self.scene_target = Some((texture, view));
         }
-        self.scene_target
-            .as_ref()
-            .expect("just ensured above")
-            .0
-            .clone()
+        self.scene_target.as_ref().expect("just ensured above").0.clone()
     }
 
     /// Real `PostProcess_Prog` blit (XOpenGL.cpp:2802-2825): draws
@@ -1589,39 +1615,24 @@ impl RenderLoop {
     ) {
         let uniforms = match self.last_scene.as_ref() {
             Some(scene) => compute_frame_uniforms(scene),
-            None => FrameUniforms {
-                gamma: 1.0,
-                y_scale: 1.0,
-                ..bytemuck::Zeroable::zeroed()
-            },
+            None => FrameUniforms { gamma: 1.0, y_scale: 1.0, ..bytemuck::Zeroable::zeroed() },
         };
         if self.postprocess_uniforms.is_none() {
-            self.postprocess_uniforms =
-                Some(created.device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("hp2-wgpu post-process frame uniforms"),
-                    size: std::mem::size_of::<FrameUniforms>() as u64,
-                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }));
+            self.postprocess_uniforms = Some(created.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("hp2-wgpu post-process frame uniforms"),
+                size: std::mem::size_of::<FrameUniforms>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
         }
         let format = frame.color_format;
         if !matches!(&self.postprocess_pipeline, Some((f, _)) if *f == format) {
-            self.postprocess_pipeline = Some((
-                format,
-                draw::PostProcessPipeline::new(&created.device, format),
-            ));
+            self.postprocess_pipeline =
+                Some((format, draw::PostProcessPipeline::new(&created.device, format)));
         }
-        let buffer = self
-            .postprocess_uniforms
-            .as_ref()
-            .expect("just ensured above");
-        created
-            .queue
-            .write_buffer(buffer, 0, bytemuck::bytes_of(&uniforms));
-        let (_, pipeline) = self
-            .postprocess_pipeline
-            .as_ref()
-            .expect("just ensured above");
+        let buffer = self.postprocess_uniforms.as_ref().expect("just ensured above");
+        created.queue.write_buffer(buffer, 0, bytemuck::bytes_of(&uniforms));
+        let (_, pipeline) = self.postprocess_pipeline.as_ref().expect("just ensured above");
         pipeline.record_with_viewport(
             &created.device,
             &mut frame.encoder,
@@ -1629,7 +1640,10 @@ impl RenderLoop {
             &frame.view,
             output,
             self.present_viewport,
-            self.gpu_timing.as_ref().zip(frame.gpu_sample.as_ref()).map(|(timing, sample)| timing.end_writes(sample)),
+            self.gpu_timing
+                .as_ref()
+                .zip(frame.gpu_sample.as_ref())
+                .map(|(timing, sample)| timing.end_writes(sample)),
         );
     }
 
@@ -1646,14 +1660,12 @@ impl RenderLoop {
         let batches = std::mem::take(&mut self.batches);
         dispatch_batches(created, self, &mut frame, batches, true);
         if let Some((_, depth_view)) = &self.depth_target {
-            let _clear_z_pass = frame
-                .encoder
-                .begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("hp2-wgpu ClearZ pass"),
-                    color_attachments: &[],
-                    depth_stencil_attachment: Some(depth_clear_attachment(depth_view)),
-                    ..Default::default()
-                });
+            let _clear_z_pass = frame.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("hp2-wgpu ClearZ pass"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(depth_clear_attachment(depth_view)),
+                ..Default::default()
+            });
         }
         self.in_progress = Some(frame);
     }
@@ -1664,9 +1676,10 @@ impl RenderLoop {
 
     fn discard_in_progress_frame(&mut self) {
         if let Some(frame) = self.in_progress.take()
-            && matches!(&frame.presentable, FramePresentable::Surface(_)) {
-                self.configured_size = None;
-            }
+            && matches!(&frame.presentable, FramePresentable::Surface(_))
+        {
+            self.configured_size = None;
+        }
         self.encoded_texture_reads.clear();
     }
     /// Reads the last completed scene target as tightly packed top-to-bottom RGBA8.
@@ -1763,19 +1776,13 @@ impl RenderLoop {
         };
         let state = draw::RenderState::for_line_flags(line_flags);
         match self.batches.last_mut() {
-            Some(Batch {
-                segment: last_segment,
-                state: last_state,
-                payload: BatchPayload::Lines(lines),
-            }) if *last_segment == segment && *last_state == state => {
+            Some(Batch { segment: last_segment, state: last_state, payload: BatchPayload::Lines(lines) })
+                if *last_segment == segment && *last_state == state =>
+            {
                 lines.push(line);
             }
             _ => {
-                self.batches.push(Batch {
-                    segment,
-                    state,
-                    payload: BatchPayload::Lines(vec![line]),
-                });
+                self.batches.push(Batch { segment, state, payload: BatchPayload::Lines(vec![line]) });
             }
         }
     }
@@ -1834,12 +1841,8 @@ impl RenderLoop {
             return;
         };
         let (rfx2, rfy2) = scene_rfx2_rfy2(scene);
-        let (u_mult, v_mult) = texture::texture_uv_mult(
-            request.u_scale,
-            request.v_scale,
-            cached.width,
-            cached.height,
-        );
+        let (u_mult, v_mult) =
+            texture::texture_uv_mult(request.u_scale, request.v_scale, cached.width, cached.height);
         let corners = draw::tile_quad_corners(draw::TileQuadRequest {
             rfx2,
             rfy2,
@@ -1873,20 +1876,14 @@ impl RenderLoop {
                 segment: last_segment,
                 state: last_state,
                 payload: BatchPayload::Tiles { cache_id, entries },
-            }) if *last_segment == segment
-                && *last_state == state
-                && *cache_id == request.cache_id =>
-            {
+            }) if *last_segment == segment && *last_state == state && *cache_id == request.cache_id => {
                 entries.push(tile);
             }
             _ => {
                 self.batches.push(Batch {
                     segment,
                     state,
-                    payload: BatchPayload::Tiles {
-                        cache_id: request.cache_id,
-                        entries: vec![tile],
-                    },
+                    payload: BatchPayload::Tiles { cache_id: request.cache_id, entries: vec![tile] },
                 });
             }
         }
@@ -1959,21 +1956,9 @@ impl RenderLoop {
         };
         let (rfx2, rfy2) = scene_rfx2_rfy2(scene);
         let z = resolve_point_z(scene.is_ortho, z);
-        let corners = draw::point_quad_corners(draw::PointQuadRequest {
-            rfx2,
-            rfy2,
-            fx2,
-            fy2,
-            x1,
-            y1,
-            x2,
-            y2,
-            z,
-        });
-        let point = QueuedPoint {
-            corners,
-            color: [color[0], color[1], color[2], 1.0],
-        };
+        let corners =
+            draw::point_quad_corners(draw::PointQuadRequest { rfx2, rfy2, fx2, fy2, x1, y1, x2, y2, z });
+        let point = QueuedPoint { corners, color: [color[0], color[1], color[2], 1.0] };
         let state = draw::RenderState::for_line_flags(line_flags);
         self.push_point(segment, state, point);
     }
@@ -2022,11 +2007,7 @@ impl RenderLoop {
                 points.push(point);
             }
             _ => {
-                self.batches.push(Batch {
-                    segment,
-                    state,
-                    payload: BatchPayload::Points(vec![point]),
-                });
+                self.batches.push(Batch { segment, state, payload: BatchPayload::Points(vec![point]) });
             }
         }
     }
@@ -2095,11 +2076,7 @@ impl RenderLoop {
     /// 502/515` citation already established for tiles -- `Prepare
     /// GouraudCall:170`'s own `SetTexture(DiffuseTextureIndex, ...)`
     /// call is the identical real function, not a different one).
-    pub fn queue_triangles(
-        &mut self,
-        request: TrianglesDrawRequest,
-        vertices: &[draw::GouraudVertexInput],
-    ) {
+    pub fn queue_triangles(&mut self, request: TrianglesDrawRequest, vertices: &[draw::GouraudVertexInput]) {
         if self.in_progress.is_none() {
             return;
         }
@@ -2112,21 +2089,12 @@ impl RenderLoop {
         if vertices.is_empty() {
             return;
         }
-        let (u_mult, v_mult) = texture::texture_uv_mult(
-            request.u_scale,
-            request.v_scale,
-            cached.width,
-            cached.height,
-        );
+        let (u_mult, v_mult) =
+            texture::texture_uv_mult(request.u_scale, request.v_scale, cached.width, cached.height);
         let texture_alpha = draw::resolve_texture_alpha(request.texture_alpha);
         let mesh = QueuedTriangleMesh {
             vertices: vertices.to_vec(),
-            diffuse_info: [
-                u_mult,
-                v_mult,
-                request.diffuse.unwrap_or(1.0),
-                texture_alpha,
-            ],
+            diffuse_info: [u_mult, v_mult, request.diffuse.unwrap_or(1.0), texture_alpha],
             draw_color: [0.0, 0.0, 0.0, texture_alpha],
             draw_flags: draw::compute_tile_draw_flags(request.poly_flags),
         };
@@ -2137,20 +2105,14 @@ impl RenderLoop {
                 segment: last_segment,
                 state: last_state,
                 payload: BatchPayload::Triangles { cache_id, meshes },
-            }) if *last_segment == segment
-                && *last_state == state
-                && *cache_id == request.cache_id =>
-            {
+            }) if *last_segment == segment && *last_state == state && *cache_id == request.cache_id => {
                 meshes.push(mesh);
             }
             _ => {
                 self.batches.push(Batch {
                     segment,
                     state,
-                    payload: BatchPayload::Triangles {
-                        cache_id: request.cache_id,
-                        meshes: vec![mesh],
-                    },
+                    payload: BatchPayload::Triangles { cache_id: request.cache_id, meshes: vec![mesh] },
                 });
             }
         }
@@ -2255,12 +2217,8 @@ impl RenderLoop {
         let (light_map_uv, light_map_cache_id) = match request.light_map.as_ref() {
             Some(layer) => match self.texture_cache.get(layer.cache_id) {
                 Some(cached) => {
-                    let (u_mult, v_mult) = texture::texture_uv_mult(
-                        layer.u_scale,
-                        layer.v_scale,
-                        cached.width,
-                        cached.height,
-                    );
+                    let (u_mult, v_mult) =
+                        texture::texture_uv_mult(layer.u_scale, layer.v_scale, cached.width, cached.height);
                     let (u_pan, v_pan) = texture::texture_uv_pan(
                         layer.pan_x,
                         layer.pan_y,
@@ -2278,12 +2236,8 @@ impl RenderLoop {
         let (fog_map_uv, fog_map_cache_id) = match request.fog_map.as_ref() {
             Some(layer) => match self.texture_cache.get(layer.cache_id) {
                 Some(cached) => {
-                    let (u_mult, v_mult) = texture::texture_uv_mult(
-                        layer.u_scale,
-                        layer.v_scale,
-                        cached.width,
-                        cached.height,
-                    );
+                    let (u_mult, v_mult) =
+                        texture::texture_uv_mult(layer.u_scale, layer.v_scale, cached.width, cached.height);
                     let (u_pan, v_pan) = texture::texture_uv_pan(
                         layer.pan_x,
                         layer.pan_y,
@@ -2304,10 +2258,7 @@ impl RenderLoop {
             diffuse_uv,
             light_map_uv,
             fog_map_uv,
-            diffuse_info: draw::compute_complex_diffuse_info(
-                request.texture_fields,
-                request.c_alpha,
-            ),
+            diffuse_info: draw::compute_complex_diffuse_info(request.texture_fields, request.c_alpha),
             x_axis: request.x_axis,
             y_axis: request.y_axis,
             draw_flags,
@@ -2359,19 +2310,17 @@ impl RenderLoop {
         };
         let batches = std::mem::take(&mut self.batches);
         dispatch_batches(created, self, &mut frame, batches, false);
-        let fresh_encoder =
-            created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("hp2-wgpu mid-frame flush encoder"),
-                });
+        let fresh_encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hp2-wgpu mid-frame flush encoder"),
+        });
         let finished_encoder = std::mem::replace(&mut frame.encoder, fresh_encoder);
-        if let Some(sample) = frame.gpu_sample.as_mut() { sample.flushes += 1; }
-        created
-            .queue
-            .submit(std::iter::once(finished_encoder.finish()));
+        if let Some(sample) = frame.gpu_sample.as_mut() {
+            sample.flushes += 1;
+        }
+        created.queue.submit(std::iter::once(finished_encoder.finish()));
         if let Some(trace) = self.texture_trace.as_mut()
-            && trace.frame >= trace.start_frame && trace.emitted < 4096
+            && trace.frame >= trace.start_frame
+            && trace.emitted < 4096
         {
             eprintln!("<HP2_TEXTURE> frame={} submit_reason={}", trace.frame, reason);
             trace.emitted += 1;
@@ -2403,7 +2352,9 @@ impl RenderLoop {
         let resident = self.texture_cache.get(cache_id).is_some();
         let encoded = self.encoded_texture_reads.get(&cache_id).copied().unwrap_or(0);
         let pending = if resident {
-            self.batches.iter().flat_map(|batch| batch.payload.texture_reads())
+            self.batches
+                .iter()
+                .flat_map(|batch| batch.payload.texture_reads())
                 .filter_map(|(id, role)| (id == Some(cache_id)).then_some(role))
                 .fold(0, |roles, role| roles | role)
         } else {
@@ -2415,12 +2366,33 @@ impl RenderLoop {
             // Bound output for long-running games; each event has its frame-local
             // sequence and reader roles, so resource/update counts can be grouped.
             if trace.frame >= trace.start_frame && trace.emitted < 4096 {
-                eprintln!("<HP2_TEXTURE> frame={} update={} cache_id={:#x} resident={} format={} size={}x{} bytes={} input_fnv64={:016x} pending_roles={:#x} encoded_roles={:#x} dirty_reason=not_exposed reason={}",
-                    trace.frame, trace.updates, cache_id, resident, format, width, height, bytes,
-                    fingerprint(), pending, encoded, if flush { "prior-reader" } else { "no-prior-reader" });
+                eprintln!(
+                    "<HP2_TEXTURE> frame={} update={} cache_id={:#x} resident={} format={} size={}x{} bytes={} input_fnv64={:016x} pending_roles={:#x} encoded_roles={:#x} dirty_reason=not_exposed reason={}",
+                    trace.frame,
+                    trace.updates,
+                    cache_id,
+                    resident,
+                    format,
+                    width,
+                    height,
+                    bytes,
+                    fingerprint(),
+                    pending,
+                    encoded,
+                    if flush { "prior-reader" } else { "no-prior-reader" }
+                );
                 if trace.input_frame == Some(trace.frame) {
-                    eprintln!("<HP2_TEXTURE_INPUT> frame={} update={} cache_id={:#x} format={} size={}x{} bytes={} hex={}",
-                        trace.frame, trace.updates, cache_id, format, width, height, bytes, input_hex());
+                    eprintln!(
+                        "<HP2_TEXTURE_INPUT> frame={} update={} cache_id={:#x} format={} size={}x{} bytes={} hex={}",
+                        trace.frame,
+                        trace.updates,
+                        cache_id,
+                        format,
+                        width,
+                        height,
+                        bytes,
+                        input_hex()
+                    );
                 }
                 trace.emitted += 1;
                 if trace.emitted == 4096 {
@@ -2443,11 +2415,18 @@ impl RenderLoop {
         rgba8_bytes: &[u8],
         options: texture::TextureOptions,
     ) {
-        self.prepare_texture_overwrite(created, cache_id, width, height, rgba8_bytes.len(), "rgba8",
-            || texture_input_fingerprint([rgba8_bytes]), || texture_input_hex([rgba8_bytes]));
+        self.prepare_texture_overwrite(
+            created,
+            cache_id,
+            width,
+            height,
+            rgba8_bytes.len(),
+            "rgba8",
+            || texture_input_fingerprint([rgba8_bytes]),
+            || texture_input_hex([rgba8_bytes]),
+        );
         let started = cold_trace::start();
-        self.texture_cache
-            .upload_rgba8(created, cache_id, width, height, rgba8_bytes, options);
+        self.texture_cache.upload_rgba8(created, cache_id, width, height, rgba8_bytes, options);
         cold_trace::upload(started, rgba8_bytes.len());
     }
 
@@ -2478,18 +2457,21 @@ impl RenderLoop {
         mips: &[texture::CompressedMipLevel<'_>],
         options: texture::TextureOptions,
     ) -> bool {
-        let bytes = if self.texture_trace.is_some() {
-            mips.iter().map(|mip| mip.data.len()).sum()
-        } else {
-            0
-        };
-        self.prepare_texture_overwrite(created, cache_id, width, height, bytes, "bc1",
+        let bytes =
+            if self.texture_trace.is_some() { mips.iter().map(|mip| mip.data.len()).sum() } else { 0 };
+        self.prepare_texture_overwrite(
+            created,
+            cache_id,
+            width,
+            height,
+            bytes,
+            "bc1",
             || texture_input_fingerprint(mips.iter().map(|mip| mip.data)),
-            || texture_input_hex(mips.iter().map(|mip| mip.data)));
+            || texture_input_hex(mips.iter().map(|mip| mip.data)),
+        );
         let started = cold_trace::start();
-        let uploaded = self.texture_cache
-            .upload_compressed(created, cache_id, width, height, mips, options)
-            .is_some();
+        let uploaded =
+            self.texture_cache.upload_compressed(created, cache_id, width, height, mips, options).is_some();
         if started.is_some() {
             cold_trace::upload(started, mips.iter().map(|mip| mip.data.len()).sum());
         }
@@ -2531,12 +2513,7 @@ impl RenderLoop {
     /// urgent performance gap (one extra small buffer allocation per
     /// call even when nothing relevant changed), not a correctness
     /// one.
-    pub fn set_scene_node(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        scene: &SceneFrame,
-    ) {
+    pub fn set_scene_node(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, scene: &SceneFrame) {
         let uniforms = compute_frame_uniforms(scene);
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hp2-wgpu frame uniforms segment"),
@@ -2551,9 +2528,7 @@ impl RenderLoop {
             // (confirmed by actually running it, not assumed: "Usage
             // flags ... do not contain required usage flags
             // BufferUsages(COPY_SRC)").
-            usage: wgpu::BufferUsages::UNIFORM
-                | wgpu::BufferUsages::COPY_DST
-                | wgpu::BufferUsages::COPY_SRC,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
             mapped_at_creation: false,
         });
         // FrameUniforms now derives bytemuck::Pod/Zeroable (this
@@ -2823,10 +2798,7 @@ fn scene_rfx2_rfy2(scene: &SceneFrame) -> (f32, f32) {
     } else {
         (scene.effective_fov_angle * std::f32::consts::PI / 360.0).tan()
     };
-    (
-        2.0 * r_proj_z / scene.fx,
-        2.0 * r_proj_z * aspect / scene.fy,
-    )
+    (2.0 * r_proj_z / scene.fx, 2.0 * r_proj_z * aspect / scene.fy)
 }
 
 /// Real `Draw2DLine`/`Draw2DPoint`/`Draw2DClippedLine`'s own shared
@@ -2861,12 +2833,7 @@ fn scene_rfx2_rfy2(scene: &SceneFrame) -> (f32, f32) {
 /// FX2`/`FY2` from the actual `Draw2DLine` call site (`WgpuDrv.cpp`'s
 /// own override reads them directly off its own `Frame` parameter),
 /// not derive them from whatever scene happens to be cached.
-pub fn draw_2d_line_screen_to_coords(
-    scene: &SceneFrame,
-    fx2: f32,
-    fy2: f32,
-    p: [f32; 3],
-) -> [f32; 3] {
+pub fn draw_2d_line_screen_to_coords(scene: &SceneFrame, fx2: f32, fy2: f32, p: [f32; 3]) -> [f32; 3] {
     let (rfx2, rfy2) = scene_rfx2_rfy2(scene);
     [rfx2 * p[2] * (p[0] - fx2), rfy2 * p[2] * (p[1] - fy2), p[2]]
 }
@@ -2915,7 +2882,9 @@ pub fn configure_surface(
     };
     config.present_mode = present_mode;
     loop_state.ensure_capture_initialized();
-    if let Some((format, color_space)) = hdr_surface(&capabilities, loop_state.hdr, loop_state.srgb_framebuffer) {
+    if let Some((format, color_space)) =
+        hdr_surface(&capabilities, loop_state.hdr, loop_state.srgb_framebuffer)
+    {
         config.format = format;
         config.color_space = color_space;
     } else if let Some(format) = surface_color_format(&capabilities.formats, loop_state.srgb_framebuffer) {
@@ -2924,10 +2893,7 @@ pub fn configure_surface(
     // Capture reads the presented surface texture back, which needs COPY_SRC
     // on swapchain textures, requested only when capture is active and the
     // surface supports it.
-    if loop_state
-        .capture
-        .as_ref()
-        .is_some_and(capture::FrameCapture::is_enabled)
+    if loop_state.capture.as_ref().is_some_and(capture::FrameCapture::is_enabled)
         && capabilities.usages.contains(wgpu::TextureUsages::COPY_SRC)
     {
         config.usage |= wgpu::TextureUsages::COPY_SRC;
@@ -2937,7 +2903,13 @@ pub fn configure_surface(
     loop_state.configured_present_mode = Some(present_mode);
     Ok(())
 }
-fn configure_surface_checked(created: &CreatedDevice, renderer: &mut RenderLoop, width: u32, height: u32, mode: wgpu::PresentMode) -> Result<(), String> {
+fn configure_surface_checked(
+    created: &CreatedDevice,
+    renderer: &mut RenderLoop,
+    width: u32,
+    height: u32,
+    mode: wgpu::PresentMode,
+) -> Result<(), String> {
     let device = &created.device;
     let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
@@ -2949,16 +2921,33 @@ fn configure_surface_checked(created: &CreatedDevice, renderer: &mut RenderLoop,
     let validation_error = pollster::block_on(validation.pop());
     poll.map_err(|e| format!("surface device poll failed: {e}"))?;
     result.map_err(|e| format!("surface configuration failed: {e:?}"))?;
-    if let Some(e) = memory_error.or(internal_error).or(validation_error) { return Err(format!("surface configuration failed: {e}")); }
+    if let Some(e) = memory_error.or(internal_error).or(validation_error) {
+        return Err(format!("surface configuration failed: {e}"));
+    }
     Ok(())
 }
 
 /// Configure a startup surface without silently falling back to another mode.
-pub fn configure_surface_for_vsync_strict(created: &CreatedDevice, renderer: &mut RenderLoop, width: u32, height: u32, value: u8) -> Result<(), String> {
-    let mode = match value { 0 => wgpu::PresentMode::Immediate, 1 => wgpu::PresentMode::Fifo, 2 => wgpu::PresentMode::FifoRelaxed, _ => return Err("invalid VSync mode".into()) };
-    if renderer.in_progress.is_some() { return Err("surface configuration requires a frame boundary".into()); }
+pub fn configure_surface_for_vsync_strict(
+    created: &CreatedDevice,
+    renderer: &mut RenderLoop,
+    width: u32,
+    height: u32,
+    value: u8,
+) -> Result<(), String> {
+    let mode = match value {
+        0 => wgpu::PresentMode::Immediate,
+        1 => wgpu::PresentMode::Fifo,
+        2 => wgpu::PresentMode::FifoRelaxed,
+        _ => return Err("invalid VSync mode".into()),
+    };
+    if renderer.in_progress.is_some() {
+        return Err("surface configuration requires a frame boundary".into());
+    }
     let surface = created.surface.as_ref().ok_or("WGPU surface unavailable")?;
-    if !surface.get_capabilities(&created.adapter).present_modes.contains(&mode) { return Err("requested VSync mode is unsupported by the surface".into()); }
+    if !surface.get_capabilities(&created.adapter).present_modes.contains(&mode) {
+        return Err("requested VSync mode is unsupported by the surface".into());
+    }
     configure_surface_checked(created, renderer, width, height, mode)
 }
 
@@ -2990,12 +2979,22 @@ pub fn aspect_fit(width: u32, height: u32, logical_width: u32, logical_height: u
 
 enum NativePacingRecord {
     Acquire {
-        flush_start: u64, flush_end: u64, acquire_end: u64,
-        requested: wgpu::PresentMode, configured: Option<wgpu::PresentMode>,
-        display_sync: Option<bool>, outcome: &'static str,
+        flush_start: u64,
+        flush_end: u64,
+        acquire_end: u64,
+        requested: wgpu::PresentMode,
+        configured: Option<wgpu::PresentMode>,
+        display_sync: Option<bool>,
+        outcome: &'static str,
     },
-    Submit { start: u64, end: u64 },
-    Present { start: u64, end: u64 },
+    Submit {
+        start: u64,
+        end: u64,
+    },
+    Present {
+        start: u64,
+        end: u64,
+    },
 }
 
 thread_local! {
@@ -3012,8 +3011,13 @@ fn native_pacing_enabled() -> bool {
 #[cfg(unix)]
 fn native_pacing_now_ns() -> u64 {
     #[repr(C)]
-    struct Timespec { seconds: std::ffi::c_long, nanos: std::ffi::c_long }
-    unsafe extern "C" { fn clock_gettime(clock: std::ffi::c_int, time: *mut Timespec) -> std::ffi::c_int; }
+    struct Timespec {
+        seconds: std::ffi::c_long,
+        nanos: std::ffi::c_long,
+    }
+    unsafe extern "C" {
+        fn clock_gettime(clock: std::ffi::c_int, time: *mut Timespec) -> std::ffi::c_int;
+    }
     #[cfg(target_os = "macos")]
     const CLOCK_MONOTONIC: std::ffi::c_int = 6;
     #[cfg(not(target_os = "macos"))]
@@ -3021,12 +3025,16 @@ fn native_pacing_now_ns() -> u64 {
     let mut time = Timespec { seconds: 0, nanos: 0 };
     // SAFETY: the supported Unix hosts use this timespec layout and the pointer
     // remains writable throughout the system call.
-    if unsafe { clock_gettime(CLOCK_MONOTONIC, &mut time) } != 0 { return 0; }
+    if unsafe { clock_gettime(CLOCK_MONOTONIC, &mut time) } != 0 {
+        return 0;
+    }
     (time.seconds as u64) * 1_000_000_000 + time.nanos as u64
 }
 
 #[cfg(not(unix))]
-fn native_pacing_now_ns() -> u64 { 0 }
+fn native_pacing_now_ns() -> u64 {
+    0
+}
 
 /// Flushes opt-in native pacing records after the game loop, outside timed frames.
 pub fn flush_native_pacing_records() {
@@ -3127,10 +3135,17 @@ pub fn lock_frame(
             wgpu::CurrentSurfaceTexture::Lost => "lost",
             wgpu::CurrentSurfaceTexture::Validation => "validation",
         };
-        NATIVE_PACING_RECORDS.with(|records| records.borrow_mut().push(NativePacingRecord::Acquire {
-            flush_start, flush_end, acquire_end, requested: present_mode,
-            configured: loop_state.configured_present_mode, display_sync, outcome,
-        }));
+        NATIVE_PACING_RECORDS.with(|records| {
+            records.borrow_mut().push(NativePacingRecord::Acquire {
+                flush_start,
+                flush_end,
+                acquire_end,
+                requested: present_mode,
+                configured: loop_state.configured_present_mode,
+                display_sync,
+                outcome,
+            })
+        });
     }
     let (texture, is_suboptimal) = match acquired {
         wgpu::CurrentSurfaceTexture::Success(texture) => (texture, false),
@@ -3178,21 +3193,15 @@ pub fn lock_frame(
     // XOpenGL renders every frame into its FBO and only blits it to the
     // window in Unlock (XOpenGL.cpp:2771-2825); the surface texture is
     // the post-process output, not the draw target.
-    let output_view = texture
-        .texture
-        .create_view(&wgpu::TextureViewDescriptor::default());
+    let output_view = texture.texture.create_view(&wgpu::TextureViewDescriptor::default());
     let output_width = texture.texture.width();
     let output_height = texture.texture.height();
     let (scene_width, scene_height) = loop_state.logical_scene_size.unwrap_or((output_width, output_height));
-    loop_state.present_viewport = loop_state.logical_scene_size.map(|_| {
-        aspect_fit(output_width, output_height, scene_width, scene_height)
-    });
-    let scene = loop_state.ensure_scene_target(
-        &created.device,
-        scene_width,
-        scene_height,
-        texture.texture.format(),
-    );
+    loop_state.present_viewport = loop_state
+        .logical_scene_size
+        .map(|_| aspect_fit(output_width, output_height, scene_width, scene_height));
+    let scene =
+        loop_state.ensure_scene_target(&created.device, scene_width, scene_height, texture.texture.format());
     begin_offscreen_frame(created, loop_state, &scene, clear_color);
     if let Some(frame) = loop_state.in_progress.as_mut() {
         frame.presentable = FramePresentable::Surface(texture);
@@ -3255,12 +3264,19 @@ pub fn lock_capture_only_frame_rgba(
     } else {
         wgpu::TextureFormat::Bgra8Unorm
     };
-    begin_capture_only_frame(created, loop_state, width, height, format, wgpu::Color {
-        r: f64::from(clear_color[0]),
-        g: f64::from(clear_color[1]),
-        b: f64::from(clear_color[2]),
-        a: f64::from(clear_color[3]),
-    });
+    begin_capture_only_frame(
+        created,
+        loop_state,
+        width,
+        height,
+        format,
+        wgpu::Color {
+            r: f64::from(clear_color[0]),
+            g: f64::from(clear_color[1]),
+            b: f64::from(clear_color[2]),
+            a: f64::from(clear_color[3]),
+        },
+    );
     FrameOutcome::CaptureOnly
 }
 
@@ -3284,11 +3300,7 @@ pub fn resolve_present_mode(
     requested: wgpu::PresentMode,
     supported: &[wgpu::PresentMode],
 ) -> wgpu::PresentMode {
-    if supported.contains(&requested) {
-        requested
-    } else {
-        wgpu::PresentMode::Fifo
-    }
+    if supported.contains(&requested) { requested } else { wgpu::PresentMode::Fifo }
 }
 
 /// Swapchain color format: the surface's preferred format (`formats[0]`,
@@ -3313,8 +3325,14 @@ pub struct Quality {
 /// sRGB color space, linear when the game writes linear (sRGB framebuffer)
 /// values. `None` when not requested or unsupported; the SDR choice applies.
 /// Values up to 1.0 look exactly as in SDR; brighter highlights use the headroom.
-pub fn hdr_surface(caps: &wgpu::SurfaceCapabilities, requested: bool, srgb: bool) -> Option<(wgpu::TextureFormat, wgpu::SurfaceColorSpace)> {
-    if !requested { return None; }
+pub fn hdr_surface(
+    caps: &wgpu::SurfaceCapabilities,
+    requested: bool,
+    srgb: bool,
+) -> Option<(wgpu::TextureFormat, wgpu::SurfaceColorSpace)> {
+    if !requested {
+        return None;
+    }
     let format = wgpu::TextureFormat::Rgba16Float;
     let (space, flag) = if srgb {
         (wgpu::SurfaceColorSpace::ExtendedSrgbLinear, wgpu::SurfaceColorSpaces::EXTENDED_SRGB_LINEAR)
@@ -3324,21 +3342,10 @@ pub fn hdr_surface(caps: &wgpu::SurfaceCapabilities, requested: bool, srgb: bool
     caps.color_spaces(format).contains(flag).then_some((format, space))
 }
 
-pub fn surface_color_format(
-    formats: &[wgpu::TextureFormat],
-    srgb: bool,
-) -> Option<wgpu::TextureFormat> {
+pub fn surface_color_format(formats: &[wgpu::TextureFormat], srgb: bool) -> Option<wgpu::TextureFormat> {
     let preferred = *formats.first()?;
-    let wanted = if srgb {
-        preferred.add_srgb_suffix()
-    } else {
-        preferred.remove_srgb_suffix()
-    };
-    Some(if formats.contains(&wanted) {
-        wanted
-    } else {
-        preferred
-    })
+    let wanted = if srgb { preferred.add_srgb_suffix() } else { preferred.remove_srgb_suffix() };
+    Some(if formats.contains(&wanted) { wanted } else { preferred })
 }
 
 /// Real `lock_frame`/`unlock_frame` encoder-and-draw-queue machinery,
@@ -3364,9 +3371,7 @@ pub fn begin_offscreen_frame(
     clear_color: wgpu::Color,
 ) {
     assert!(
-        target
-            .usage()
-            .contains(wgpu::TextureUsages::RENDER_ATTACHMENT),
+        target.usage().contains(wgpu::TextureUsages::RENDER_ATTACHMENT),
         "begin_offscreen_frame's target must be created with TextureUsages::RENDER_ATTACHMENT"
     );
     loop_state.discard_in_progress_frame();
@@ -3383,18 +3388,15 @@ pub fn begin_offscreen_frame(
         loop_state.set_scene_node(&created.device, &created.queue, &scene);
     }
     let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-    let mut encoder = created
-        .device
-        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("hp2-wgpu offscreen frame encoder"),
-        });
-    if loop_state.gpu_timing.is_none() && created.device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+    let mut encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("hp2-wgpu offscreen frame encoder"),
+    });
+    if loop_state.gpu_timing.is_none() && created.device.features().contains(wgpu::Features::TIMESTAMP_QUERY)
+    {
         loop_state.gpu_timing = Some(gpu_timing::GpuTiming::new(&created.device, &created.queue));
     }
     let gpu_sample = loop_state.gpu_timing.as_mut().and_then(|timing| timing.begin(&created.device));
-    let depth_view = loop_state
-        .ensure_depth_target(&created.device, target.width(), target.height())
-        .clone();
+    let depth_view = loop_state.ensure_depth_target(&created.device, target.width(), target.height()).clone();
     {
         let _clear_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("hp2-wgpu offscreen clear pass"),
@@ -3402,13 +3404,14 @@ pub fn begin_offscreen_frame(
                 view: &view,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(clear_color),
-                    store: wgpu::StoreOp::Store,
-                },
+                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(clear_color), store: wgpu::StoreOp::Store },
             })],
             depth_stencil_attachment: Some(depth_clear_attachment(&depth_view)),
-            timestamp_writes: loop_state.gpu_timing.as_ref().zip(gpu_sample.as_ref()).map(|(timing, sample)| timing.start_writes(sample)),
+            timestamp_writes: loop_state
+                .gpu_timing
+                .as_ref()
+                .zip(gpu_sample.as_ref())
+                .map(|(timing, sample)| timing.start_writes(sample)),
             ..Default::default()
         });
     }
@@ -3436,10 +3439,7 @@ pub fn begin_offscreen_frame(
 fn depth_clear_attachment(view: &wgpu::TextureView) -> wgpu::RenderPassDepthStencilAttachment<'_> {
     wgpu::RenderPassDepthStencilAttachment {
         view,
-        depth_ops: Some(wgpu::Operations {
-            load: wgpu::LoadOp::Clear(1.0),
-            store: wgpu::StoreOp::Store,
-        }),
+        depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }),
         stencil_ops: None,
     }
 }
@@ -3457,19 +3457,13 @@ fn begin_capture_only_frame(
 ) {
     let target = match loop_state.capture_target.take() {
         Some(texture)
-            if texture.width() == width
-                && texture.height() == height
-                && texture.format() == format =>
+            if texture.width() == width && texture.height() == height && texture.format() == format =>
         {
             texture
         }
         _ => created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("hp2-wgpu occluded capture target"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -3479,9 +3473,8 @@ fn begin_capture_only_frame(
         }),
     };
     let (scene_width, scene_height) = loop_state.logical_scene_size.unwrap_or((width, height));
-    loop_state.present_viewport = loop_state.logical_scene_size.map(|_| {
-        aspect_fit(width, height, scene_width, scene_height)
-    });
+    loop_state.present_viewport =
+        loop_state.logical_scene_size.map(|_| aspect_fit(width, height, scene_width, scene_height));
     let scene = loop_state.ensure_scene_target(&created.device, scene_width, scene_height, format);
     begin_offscreen_frame(created, loop_state, &scene, clear_color);
     if let Some(frame) = loop_state.in_progress.as_mut() {
@@ -3534,23 +3527,26 @@ fn dispatch_batches(
     // All draws of this flush replay in one render pass (`draw::DrawArena`).
     let mut arena = draw::DrawArena::default();
     let pipeline_started = cold_trace::start();
-    let pipeline_count = |state: &RenderLoop| state.line_pipelines.len() + state.tile_pipelines.len()
-        + state.point_pipelines.len() + state.gouraud_pipelines.len() + state.complex_pipelines.len();
+    let pipeline_count = |state: &RenderLoop| {
+        state.line_pipelines.len()
+            + state.tile_pipelines.len()
+            + state.point_pipelines.len()
+            + state.gouraud_pipelines.len()
+            + state.complex_pipelines.len()
+    };
     let before = pipeline_started.map(|_| pipeline_count(loop_state)).unwrap_or(0);
     for batch in &batches {
         let key = (format, batch.state, frame.samples);
         match &batch.payload {
             BatchPayload::Lines(_) => {
-                loop_state
-                    .line_pipelines
-                    .entry(key)
-                    .or_insert_with(|| draw::SimpleLinePipeline::new_with_samples(device, format, batch.state, frame.samples));
+                loop_state.line_pipelines.entry(key).or_insert_with(|| {
+                    draw::SimpleLinePipeline::new_with_samples(device, format, batch.state, frame.samples)
+                });
             }
             BatchPayload::Tiles { .. } => {
-                loop_state
-                    .tile_pipelines
-                    .entry(key)
-                    .or_insert_with(|| draw::TilePipeline::new_with_samples(device, format, batch.state, frame.samples));
+                loop_state.tile_pipelines.entry(key).or_insert_with(|| {
+                    draw::TilePipeline::new_with_samples(device, format, batch.state, frame.samples)
+                });
             }
             BatchPayload::Points(_) => {
                 loop_state.point_pipelines.entry(key).or_insert_with(|| {
@@ -3558,16 +3554,14 @@ fn dispatch_batches(
                 });
             }
             BatchPayload::Triangles { .. } => {
-                loop_state
-                    .gouraud_pipelines
-                    .entry(key)
-                    .or_insert_with(|| draw::GouraudPipeline::new_with_samples(device, format, batch.state, frame.samples));
+                loop_state.gouraud_pipelines.entry(key).or_insert_with(|| {
+                    draw::GouraudPipeline::new_with_samples(device, format, batch.state, frame.samples)
+                });
             }
             BatchPayload::Complex { .. } => {
-                loop_state
-                    .complex_pipelines
-                    .entry(key)
-                    .or_insert_with(|| draw::ComplexPipeline::new_with_samples(device, format, batch.state, frame.samples));
+                loop_state.complex_pipelines.entry(key).or_insert_with(|| {
+                    draw::ComplexPipeline::new_with_samples(device, format, batch.state, frame.samples)
+                });
             }
         }
     }
@@ -3581,12 +3575,7 @@ fn dispatch_batches(
             BatchPayload::Tiles { cache_id, .. } | BatchPayload::Triangles { cache_id, .. } => {
                 loop_state.ensure_sampler(&created.device, *cache_id);
             }
-            BatchPayload::Complex {
-                diffuse_cache_id,
-                light_map_cache_id,
-                fog_map_cache_id,
-                ..
-            } => {
+            BatchPayload::Complex { diffuse_cache_id, light_map_cache_id, fog_map_cache_id, .. } => {
                 loop_state.ensure_sampler(&created.device, *diffuse_cache_id);
                 for id in [light_map_cache_id, fog_map_cache_id].into_iter().flatten() {
                     loop_state.ensure_sampler(&created.device, *id);
@@ -3605,32 +3594,19 @@ fn dispatch_batches(
         && batches.iter().any(|b| {
             matches!(
                 &b.payload,
-                BatchPayload::Complex {
-                    light_map_cache_id: None,
-                    ..
-                } | BatchPayload::Complex {
-                    fog_map_cache_id: None,
-                    ..
-                }
+                BatchPayload::Complex { light_map_cache_id: None, .. }
+                    | BatchPayload::Complex { fog_map_cache_id: None, .. }
             )
         })
     {
-        loop_state.dummy_texture = Some(texture::create_gpu_texture(
-            created,
-            1,
-            1,
-            &[255, 255, 255, 255],
-            false,
-        ));
+        loop_state.dummy_texture =
+            Some(texture::create_gpu_texture(created, 1, 1, &[255, 255, 255, 255], false));
     }
 
     // lock_frame/begin_offscreen_frame always create it before any
     // frame can be in progress.
-    let depth_target = &loop_state
-        .depth_target
-        .as_ref()
-        .expect("the frame-begin functions create the depth target")
-        .1;
+    let depth_target =
+        &loop_state.depth_target.as_ref().expect("the frame-begin functions create the depth target").1;
     for batch in &batches {
         let key = (format, batch.state, frame.samples);
         let buffer = &loop_state.frame_uniforms_segments[batch.segment];
@@ -3650,17 +3626,9 @@ fn dispatch_batches(
                         draw_params.clear();
                     }
                     let draw_id = draw_params.len() as u32;
-                    vertices.push(draw::LineVertex {
-                        coords: line.p1,
-                        draw_id,
-                    });
-                    vertices.push(draw::LineVertex {
-                        coords: line.p2,
-                        draw_id,
-                    });
-                    draw_params.push(draw::DrawParams {
-                        draw_color: line.color,
-                    });
+                    vertices.push(draw::LineVertex { coords: line.p1, draw_id });
+                    vertices.push(draw::LineVertex { coords: line.p2, draw_id });
+                    draw_params.push(draw::DrawParams { draw_color: line.color });
                 }
                 if !draw_params.is_empty() {
                     arena.push_line(pipeline, buffer, &vertices, &draw_params);
@@ -3688,35 +3656,19 @@ fn dispatch_batches(
                         draw_params.clear();
                     }
                     let draw_id = draw_params.len() as u32;
-                    let draw::TileQuadCorners {
-                        top_left,
-                        top_right,
-                        bottom_right,
-                        bottom_left,
-                    } = tile.corners;
+                    let draw::TileQuadCorners { top_left, top_right, bottom_right, bottom_left } =
+                        tile.corners;
                     // Real DrawTile.cpp:219-241's own two-triangle,
                     // shared-diagonal layout: top_left/bottom_right
                     // each appear in both triangles.
-                    vertices.push(draw::TileVertex {
-                        coords: top_left.0,
-                        draw_id,
-                        tex_coords: top_left.1,
-                    });
-                    vertices.push(draw::TileVertex {
-                        coords: top_right.0,
-                        draw_id,
-                        tex_coords: top_right.1,
-                    });
+                    vertices.push(draw::TileVertex { coords: top_left.0, draw_id, tex_coords: top_left.1 });
+                    vertices.push(draw::TileVertex { coords: top_right.0, draw_id, tex_coords: top_right.1 });
                     vertices.push(draw::TileVertex {
                         coords: bottom_right.0,
                         draw_id,
                         tex_coords: bottom_right.1,
                     });
-                    vertices.push(draw::TileVertex {
-                        coords: top_left.0,
-                        draw_id,
-                        tex_coords: top_left.1,
-                    });
+                    vertices.push(draw::TileVertex { coords: top_left.0, draw_id, tex_coords: top_left.1 });
                     vertices.push(draw::TileVertex {
                         coords: bottom_right.0,
                         draw_id,
@@ -3750,42 +3702,18 @@ fn dispatch_batches(
                         draw_params.clear();
                     }
                     let draw_id = draw_params.len() as u32;
-                    let draw::PointQuadCorners {
-                        top_left,
-                        top_right,
-                        bottom_right,
-                        bottom_left,
-                    } = point.corners;
+                    let draw::PointQuadCorners { top_left, top_right, bottom_right, bottom_left } =
+                        point.corners;
                     // Same real two-triangle, shared-diagonal layout
                     // as the Tiles arm's own TileQuadCorners (no
                     // tex_coords here -- LineVertex has none).
-                    vertices.push(draw::LineVertex {
-                        coords: top_left,
-                        draw_id,
-                    });
-                    vertices.push(draw::LineVertex {
-                        coords: top_right,
-                        draw_id,
-                    });
-                    vertices.push(draw::LineVertex {
-                        coords: bottom_right,
-                        draw_id,
-                    });
-                    vertices.push(draw::LineVertex {
-                        coords: top_left,
-                        draw_id,
-                    });
-                    vertices.push(draw::LineVertex {
-                        coords: bottom_right,
-                        draw_id,
-                    });
-                    vertices.push(draw::LineVertex {
-                        coords: bottom_left,
-                        draw_id,
-                    });
-                    draw_params.push(draw::DrawParams {
-                        draw_color: point.color,
-                    });
+                    vertices.push(draw::LineVertex { coords: top_left, draw_id });
+                    vertices.push(draw::LineVertex { coords: top_right, draw_id });
+                    vertices.push(draw::LineVertex { coords: bottom_right, draw_id });
+                    vertices.push(draw::LineVertex { coords: top_left, draw_id });
+                    vertices.push(draw::LineVertex { coords: bottom_right, draw_id });
+                    vertices.push(draw::LineVertex { coords: bottom_left, draw_id });
+                    draw_params.push(draw::DrawParams { draw_color: point.color });
                 }
                 if !draw_params.is_empty() {
                     arena.push_point(pipeline, buffer, &vertices, &draw_params);
@@ -3832,12 +3760,7 @@ fn dispatch_batches(
                     arena.push_gouraud(pipeline, buffer, &vertices, &draw_params, &cached.view, sampler);
                 }
             }
-            BatchPayload::Complex {
-                diffuse_cache_id,
-                light_map_cache_id,
-                fog_map_cache_id,
-                surfaces,
-            } => {
+            BatchPayload::Complex { diffuse_cache_id, light_map_cache_id, fog_map_cache_id, surfaces } => {
                 // Same real reachable-transient-condition reasoning
                 // as the Tiles/Triangles arms above -- the real
                 // diffuse texture specifically, not degradable the
@@ -3883,15 +3806,24 @@ fn dispatch_batches(
                     // is one draw_id/one draw_params entry, regardless
                     // of its own variable vertex count.
                     if draw_params.len() >= draw::MAX_DRAWS {
-                        arena.push_complex(pipeline, buffer, &vertices, &draw_params, [(&diffuse_cached.view, sampler), (light_map_view, light_map_sampler), (fog_map_view, fog_map_sampler)]);
+                        arena.push_complex(
+                            pipeline,
+                            buffer,
+                            &vertices,
+                            &draw_params,
+                            [
+                                (&diffuse_cached.view, sampler),
+                                (light_map_view, light_map_sampler),
+                                (fog_map_view, fog_map_sampler),
+                            ],
+                        );
                         vertices.clear();
                         draw_params.clear();
                     }
                     let draw_id = draw_params.len() as u32;
-                    vertices.extend(surface.vertices.iter().map(|v| draw::ComplexVertex {
-                        coords: v.coords,
-                        draw_id,
-                    }));
+                    vertices.extend(
+                        surface.vertices.iter().map(|v| draw::ComplexVertex { coords: v.coords, draw_id }),
+                    );
                     draw_params.push(draw::ComplexDrawParams {
                         diffuse_uv: surface.diffuse_uv,
                         light_map_uv: surface.light_map_uv,
@@ -3904,7 +3836,17 @@ fn dispatch_batches(
                     });
                 }
                 if !draw_params.is_empty() {
-                    arena.push_complex(pipeline, buffer, &vertices, &draw_params, [(&diffuse_cached.view, sampler), (light_map_view, light_map_sampler), (fog_map_view, fog_map_sampler)]);
+                    arena.push_complex(
+                        pipeline,
+                        buffer,
+                        &vertices,
+                        &draw_params,
+                        [
+                            (&diffuse_cached.view, sampler),
+                            (light_map_view, light_map_sampler),
+                            (fog_map_view, fog_map_sampler),
+                        ],
+                    );
                 }
             }
         }
@@ -3986,7 +3928,8 @@ pub fn unlock_frame(created: &CreatedDevice, loop_state: &mut RenderLoop, presen
     if present && let Some(output) = frame.output.take() {
         loop_state.record_post_process(created, &mut frame, &output);
     }
-    if timed && let (Some(timing), Some(sample)) = (loop_state.gpu_timing.as_ref(), frame.gpu_sample.as_ref()) {
+    if timed && let (Some(timing), Some(sample)) = (loop_state.gpu_timing.as_ref(), frame.gpu_sample.as_ref())
+    {
         timing.finish(&mut frame.encoder, sample);
     }
     let pacing = native_pacing_enabled();
@@ -3995,9 +3938,12 @@ pub fn unlock_frame(created: &CreatedDevice, loop_state: &mut RenderLoop, presen
     loop_state.encoded_texture_reads.clear();
     if pacing {
         let end = native_pacing_now_ns();
-        NATIVE_PACING_RECORDS.with(|records| records.borrow_mut().push(NativePacingRecord::Submit { start: submit_start, end }));
+        NATIVE_PACING_RECORDS.with(|records| {
+            records.borrow_mut().push(NativePacingRecord::Submit { start: submit_start, end })
+        });
     }
-    if timed && let (Some(timing), Some(sample)) = (loop_state.gpu_timing.as_mut(), frame.gpu_sample.as_ref()) {
+    if timed && let (Some(timing), Some(sample)) = (loop_state.gpu_timing.as_mut(), frame.gpu_sample.as_ref())
+    {
         timing.submitted(sample);
     }
     match frame.presentable {
@@ -4010,7 +3956,8 @@ pub fn unlock_frame(created: &CreatedDevice, loop_state: &mut RenderLoop, presen
             created.queue.present(texture);
             if pacing {
                 let end = native_pacing_now_ns();
-                NATIVE_PACING_RECORDS.with(|records| records.borrow_mut().push(NativePacingRecord::Present { start, end }));
+                NATIVE_PACING_RECORDS
+                    .with(|records| records.borrow_mut().push(NativePacingRecord::Present { start, end }));
             }
             loop_state.counts.presented += 1;
         }
@@ -4043,11 +3990,7 @@ pub fn unlock_frame(created: &CreatedDevice, loop_state: &mut RenderLoop, presen
 /// could not get `COPY_SRC` (`lock_frame`'s own capability check), or an
 /// unsupported surface format, disables capture with one warning instead
 /// of failing every frame -- same as XOpenGL's own write-failure path.
-fn capture_presented_frame(
-    created: &CreatedDevice,
-    loop_state: &mut RenderLoop,
-    texture: &wgpu::Texture,
-) {
+fn capture_presented_frame(created: &CreatedDevice, loop_state: &mut RenderLoop, texture: &wgpu::Texture) {
     let Some(frame_capture) = loop_state.capture.as_mut() else {
         return;
     };
@@ -4199,12 +4142,10 @@ pub mod macos {
         ns_view: *mut c_void,
     ) -> Result<wgpu::Surface<'static>, wgpu::CreateSurfaceError> {
         let ns_view = NonNull::new(ns_view).expect("ns_view must not be null");
-        let raw_window_handle = raw_window_handle::RawWindowHandle::AppKit(
-            raw_window_handle::AppKitWindowHandle::new(ns_view),
-        );
-        let raw_display_handle = raw_window_handle::RawDisplayHandle::AppKit(
-            raw_window_handle::AppKitDisplayHandle::new(),
-        );
+        let raw_window_handle =
+            raw_window_handle::RawWindowHandle::AppKit(raw_window_handle::AppKitWindowHandle::new(ns_view));
+        let raw_display_handle =
+            raw_window_handle::RawDisplayHandle::AppKit(raw_window_handle::AppKitDisplayHandle::new());
         // SAFETY: The caller guarantees main-thread access and a live NSView
         // that outlives the returned surface; the raw handles describe that view.
         let surface = unsafe {
@@ -4237,13 +4178,18 @@ mod tests {
             super::texture_input_fingerprint([b"he".as_slice(), b"llo".as_slice()]),
             super::texture_input_fingerprint([b"hello".as_slice()])
         );
-        assert_ne!(super::texture_input_fingerprint([b"hello".as_slice()]), super::texture_input_fingerprint([b"hellp".as_slice()]));
+        assert_ne!(
+            super::texture_input_fingerprint([b"hello".as_slice()]),
+            super::texture_input_fingerprint([b"hellp".as_slice()])
+        );
     }
 
     #[test]
     #[ignore = "requires a real GPU adapter"]
     fn fullscreen_target_preflight_applies_rejects_and_restores_on_real_gpu() {
-        let created = super::create_device_sync(super::BackendChoice::Auto, None::<super::HeadlessSurfaceCreator>).expect("GPU adapter");
+        let created =
+            super::create_device_sync(super::BackendChoice::Auto, None::<super::HeadlessSurfaceCreator>)
+                .expect("GPU adapter");
         let mut state = super::RenderLoop::new();
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let dimensions = |s: &super::RenderLoop| {
@@ -4267,7 +4213,9 @@ mod tests {
         assert_eq!(dimensions(&state), (800, 600, 800, 600));
         // BC1 cannot be a render attachment. This reaches WGPU validation,
         // rather than only exercising the size guard above.
-        assert!(state.prepare_logical_targets(&created.device, wgpu::TextureFormat::Bc1RgbaUnorm, 8, 8).is_err());
+        assert!(
+            state.prepare_logical_targets(&created.device, wgpu::TextureFormat::Bc1RgbaUnorm, 8, 8).is_err()
+        );
         assert_eq!(dimensions(&state), (800, 600, 800, 600));
         let revert = state.prepare_logical_targets(&created.device, format, 640, 480).unwrap();
         assert_eq!(dimensions(&state), (800, 600, 800, 600));
@@ -4278,39 +4226,87 @@ mod tests {
     #[test]
     #[ignore = "requires a real GPU adapter"]
     fn fullscreen_postprocess_letterbox_and_windowed_transition_on_gpu() {
-        let created = super::create_device_sync(super::BackendChoice::Auto, None::<super::HeadlessSurfaceCreator>).unwrap();
+        let created =
+            super::create_device_sync(super::BackendChoice::Auto, None::<super::HeadlessSurfaceCreator>)
+                .unwrap();
         let device = &created.device;
         let queue = &created.queue;
-        let texture = |width, height, usage| device.create_texture(&wgpu::TextureDescriptor {
-            label: None, size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm, usage, view_formats: &[],
-        });
-        let source = texture(4, 4, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
+        let texture = |width, height, usage| {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage,
+                view_formats: &[],
+            })
+        };
+        let source =
+            texture(4, 4, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
         let output = texture(8, 4, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC);
         let source_view = source.create_view(&Default::default());
         let output_view = output.create_view(&Default::default());
         let mut uniforms: super::FrameUniforms = bytemuck::Zeroable::zeroed();
         uniforms.gamma = 1.0;
         uniforms.y_scale = 1.0;
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: std::mem::size_of_val(&uniforms) as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: std::mem::size_of_val(&uniforms) as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         queue.write_buffer(&buffer, 0, bytemuck::bytes_of(&uniforms));
         let pipeline = super::draw::PostProcessPipeline::new(device, wgpu::TextureFormat::Rgba8Unorm);
-        let readback = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: 1024, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+        let readback = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 1024,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
         for fullscreen in [true, false, true] {
             let mut encoder = device.create_command_encoder(&Default::default());
             {
                 let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &source_view, depth_slice: None, resolve_target: None,
-                        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::RED), store: wgpu::StoreOp::Store } })],
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &source_view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::RED),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
                     ..Default::default()
                 });
             }
-            pipeline.record_with_viewport(device, &mut encoder, &buffer, &source_view, &output_view,
-                fullscreen.then(|| super::aspect_fit(8, 4, 4, 4)), None);
-            encoder.copy_texture_to_buffer(wgpu::TexelCopyTextureInfo { texture: &output, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-                wgpu::TexelCopyBufferInfo { buffer: &readback, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(256), rows_per_image: Some(4) } },
-                wgpu::Extent3d { width: 8, height: 4, depth_or_array_layers: 1 });
+            pipeline.record_with_viewport(
+                device,
+                &mut encoder,
+                &buffer,
+                &source_view,
+                &output_view,
+                fullscreen.then(|| super::aspect_fit(8, 4, 4, 4)),
+                None,
+            );
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &output,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &readback,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(256),
+                        rows_per_image: Some(4),
+                    },
+                },
+                wgpu::Extent3d { width: 8, height: 4, depth_or_array_layers: 1 },
+            );
             queue.submit(Some(encoder.finish()));
             let slice = readback.slice(..);
             slice.map_async(wgpu::MapMode::Read, |result| result.unwrap());
@@ -4328,15 +4324,20 @@ mod tests {
     #[test]
     #[ignore = "requires a real GPU adapter"]
     fn capture_only_matches_surface_letterboxing_on_gpu() {
-        let gpu = super::create_device_sync(super::BackendChoice::Auto, None::<super::HeadlessSurfaceCreator>).unwrap();
+        let gpu =
+            super::create_device_sync(super::BackendChoice::Auto, None::<super::HeadlessSurfaceCreator>)
+                .unwrap();
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let mut capture = super::RenderLoop::new();
         let mut surface = super::RenderLoop::new();
         let output = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("simulated acquired surface"),
             size: wgpu::Extent3d { width: 8, height: 4, depth_or_array_layers: 1 },
-            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
-            format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         for logical in [Some((4, 4)), None, Some((4, 4))] {
@@ -4350,14 +4351,21 @@ mod tests {
             surface.in_progress.as_mut().unwrap().output = Some(output.create_view(&Default::default()));
             assert!(super::unlock_frame(&gpu, &mut surface, true));
             assert!(super::unlock_frame(&gpu, &mut capture, true));
-            let actual = super::capture::read_texture_rgba8(&gpu, capture.capture_target.as_ref().unwrap()).unwrap();
+            let actual =
+                super::capture::read_texture_rgba8(&gpu, capture.capture_target.as_ref().unwrap()).unwrap();
             let expected = super::capture::read_texture_rgba8(&gpu, &output).unwrap();
             assert_eq!(actual, expected);
             let pixel = |x: usize, y: usize| &actual[(y * 8 + x) * 4..(y * 8 + x + 1) * 4];
             assert_eq!(pixel(0, 1), if logical.is_some() { &[0, 0, 0, 255] } else { &[255, 0, 0, 255] });
             assert_eq!(pixel(3, 1), &[255, 0, 0, 255]);
             assert_eq!(pixel(7, 1), if logical.is_some() { &[0, 0, 0, 255] } else { &[255, 0, 0, 255] });
-            assert_eq!((capture.scene_target.as_ref().unwrap().0.width(), capture.scene_target.as_ref().unwrap().0.height()), (width, height));
+            assert_eq!(
+                (
+                    capture.scene_target.as_ref().unwrap().0.width(),
+                    capture.scene_target.as_ref().unwrap().0.height()
+                ),
+                (width, height)
+            );
         }
     }
 
@@ -4405,22 +4413,9 @@ mod tests {
         // -- DrawSimple.cpp:80's own real formula, hand-computed
         // independently of draw_2d_line_screen_to_coords's own
         // implementation.
-        let out = draw_2d_line_screen_to_coords(
-            &reference_perspective_scene(),
-            50.0,
-            50.0,
-            [0.0, 50.0, 1.0],
-        );
-        assert!(
-            (out[0] - (-1.0)).abs() < 1e-5,
-            "expected x ~= -1.0, got {}",
-            out[0]
-        );
-        assert!(
-            (out[1] - 0.0).abs() < 1e-5,
-            "expected y ~= 0.0, got {}",
-            out[1]
-        );
+        let out = draw_2d_line_screen_to_coords(&reference_perspective_scene(), 50.0, 50.0, [0.0, 50.0, 1.0]);
+        assert!((out[0] - (-1.0)).abs() < 1e-5, "expected x ~= -1.0, got {}", out[0]);
+        assert!((out[1] - 0.0).abs() < 1e-5, "expected y ~= 0.0, got {}", out[1]);
         assert_eq!(out[2], 1.0, "expected z to pass through P.Z unchanged");
     }
 
@@ -4482,12 +4477,7 @@ mod tests {
         // derived behavior would instead ignore these and compute
         // x = -1.0, y = 0.0 (the same result the first test above
         // gets with fx2=fy2=50.0), a clearly different value.
-        let out = draw_2d_line_screen_to_coords(
-            &reference_perspective_scene(),
-            30.0,
-            70.0,
-            [0.0, 50.0, 1.0],
-        );
+        let out = draw_2d_line_screen_to_coords(&reference_perspective_scene(), 30.0, 70.0, [0.0, 50.0, 1.0]);
         assert!(
             (out[0] - (-0.6)).abs() < 1e-5,
             "expected x ~= -0.6 (from the passed fx2=30.0, not scene.fx*0.5=50.0), got {}",
@@ -4515,16 +4505,8 @@ mod tests {
             1.0,
             "ortho must force Z=1.0 even when the input Z is already positive"
         );
-        assert_eq!(
-            resolve_point_z(false, -7.0),
-            7.0,
-            "non-ortho must negate a negative Z"
-        );
-        assert_eq!(
-            resolve_point_z(false, 7.0),
-            7.0,
-            "non-ortho must leave a non-negative Z unchanged"
-        );
+        assert_eq!(resolve_point_z(false, -7.0), 7.0, "non-ortho must negate a negative Z");
+        assert_eq!(resolve_point_z(false, 7.0), 7.0, "non-ortho must leave a non-negative Z unchanged");
     }
 
     #[test]
@@ -4533,10 +4515,7 @@ mod tests {
         // XOpenGL.cpp's own Init: glm::scale(mat4(1), vec3(1,-1,-1)),
         // set once and never recomputed per frame -- not derived from
         // any SceneFrame field, so this must hold regardless of input.
-        assert_eq!(
-            out.view_mat,
-            glam::Mat4::from_scale(glam::Vec3::new(1.0, -1.0, -1.0))
-        );
+        assert_eq!(out.view_mat, glam::Mat4::from_scale(glam::Vec3::new(1.0, -1.0, -1.0)));
         assert_eq!(out.model_mat, glam::Mat4::IDENTITY);
         // modelview_mat = view_mat * model_mat, modelviewproj_mat =
         // proj_mat * modelview_mat -- SetOrthoProjection/SetProjection's
@@ -4564,10 +4543,7 @@ mod tests {
         assert_eq!(out.frame_coords.col(0), glam::Vec4::new(1.0, 2.0, 3.0, 0.0));
         assert_eq!(out.frame_coords.col(1), glam::Vec4::new(4.0, 5.0, 6.0, 0.0));
         assert_eq!(out.frame_coords.col(2), glam::Vec4::new(7.0, 8.0, 9.0, 0.0));
-        assert_eq!(
-            out.frame_coords.col(3),
-            glam::Vec4::new(10.0, 11.0, 12.0, 0.0)
-        );
+        assert_eq!(out.frame_coords.col(3), glam::Vec4::new(10.0, 11.0, 12.0, 0.0));
     }
 
     #[test]
@@ -4758,11 +4734,7 @@ mod tests {
             0,
             "no segment should exist before the first set_scene_node call"
         );
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         assert_eq!(loop_state.frame_uniforms_segment_count(), 1);
         let buffer_size = loop_state
             .frame_uniforms_segment(0)
@@ -4790,9 +4762,8 @@ mod tests {
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let mut encoder = created
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        let mut encoder =
+            created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
         encoder.copy_buffer_to_buffer(
             loop_state.frame_uniforms_segment(0).unwrap(),
             0,
@@ -4802,11 +4773,9 @@ mod tests {
         );
         created.queue.submit(std::iter::once(encoder.finish()));
         let (tx, rx) = std::sync::mpsc::channel();
-        readback
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
-                let _ = tx.send(result);
-            });
+        readback.slice(..).map_async(wgpu::MapMode::Read, move |result| {
+            let _ = tx.send(result);
+        });
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -4837,11 +4806,7 @@ mod tests {
         // real `Buffer` at all, caught by actually building it, not
         // assumed from memory of a different wgpu version's API).
         let first_buffer = loop_state.frame_uniforms_segment(0).unwrap().clone();
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         assert_eq!(loop_state.frame_uniforms_segment_count(), 2);
         assert_eq!(
             loop_state.frame_uniforms_segment(0).unwrap(),
@@ -4888,11 +4853,7 @@ mod tests {
         let mut loop_state = RenderLoop::new();
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("render_loop offscreen test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -4916,11 +4877,7 @@ mod tests {
         begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLUE);
         // Real production call: creates frame_uniforms_segments[0]
         // via the same real path a real SetSceneNode call uses.
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         // Overwrite modelviewproj_mat (bytes [256..320), the last of
         // FrameUniforms' five leading Mat4 fields -- proj_mat/
         // view_mat/model_mat/modelview_mat/modelviewproj_mat, each 64
@@ -4935,9 +4892,7 @@ mod tests {
             identity_diagonal[i * 20..i * 20 + 4].copy_from_slice(&1.0f32.to_le_bytes());
         }
         created.queue.write_buffer(
-            loop_state
-                .frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1)
-                .unwrap(),
+            loop_state.frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1).unwrap(),
             256,
             &identity_diagonal,
         );
@@ -4954,24 +4909,14 @@ mod tests {
         // straight through to clip space, the left half of the
         // 64px-wide target (Z is irrelevant: the pipeline has no
         // depth attachment).
-        loop_state.queue_line(
-            [0.0, 50.0, 1.0],
-            [50.0, 50.0, 1.0],
-            50.0,
-            50.0,
-            [0.0, 1.0, 0.0, 1.0],
-            0,
-        );
+        loop_state.queue_line([0.0, 50.0, 1.0], [50.0, 50.0, 1.0], 50.0, 50.0, [0.0, 1.0, 0.0, 1.0], 0);
         // Real unlock_frame: flushes the queued line into the frame's
         // own still-unsubmitted encoder (Load mode, after the clear),
         // then submits exactly once. present=false: no real surface
         // to present to anyway (FramePresentable::Offscreen), and
         // this matches a real hit-testing-style Unlock(Blit=0) call.
         let did_unlock = unlock_frame(&created, &mut loop_state, false);
-        assert!(
-            did_unlock,
-            "expected unlock_frame to find the frame begin_offscreen_frame began"
-        );
+        assert!(did_unlock, "expected unlock_frame to find the frame begin_offscreen_frame began");
         assert_eq!(
             loop_state.counts().presented,
             0,
@@ -4994,12 +4939,9 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut readback_encoder =
-            created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("render_loop offscreen test readback encoder"),
-                });
+        let mut readback_encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("render_loop offscreen test readback encoder"),
+        });
         readback_encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &render_target,
@@ -5015,15 +4957,9 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
-        created
-            .queue
-            .submit(std::iter::once(readback_encoder.finish()));
+        created.queue.submit(std::iter::once(readback_encoder.finish()));
         let slice = readback_buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |result| {
             result.expect("readback buffer map_async should succeed on a working device");
@@ -5076,11 +5012,7 @@ mod tests {
         let mut loop_state = RenderLoop::new();
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("render_loop tile offscreen test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -5094,19 +5026,13 @@ mod tests {
         // lock_unlock_path above -- that test's own doc has the full
         // reasoning for both.
         begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLUE);
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         let mut identity_diagonal = [0u8; 64];
         for i in 0..4 {
             identity_diagonal[i * 20..i * 20 + 4].copy_from_slice(&1.0f32.to_le_bytes());
         }
         created.queue.write_buffer(
-            loop_state
-                .frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1)
-                .unwrap(),
+            loop_state.frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1).unwrap(),
             256,
             &identity_diagonal,
         );
@@ -5158,10 +5084,7 @@ mod tests {
             fy2: 50.0,
         });
         let did_unlock = unlock_frame(&created, &mut loop_state, false);
-        assert!(
-            did_unlock,
-            "expected unlock_frame to find the frame begin_offscreen_frame began"
-        );
+        assert!(did_unlock, "expected unlock_frame to find the frame begin_offscreen_frame began");
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -5173,12 +5096,9 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut readback_encoder =
-            created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("render_loop tile offscreen test readback encoder"),
-                });
+        let mut readback_encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("render_loop tile offscreen test readback encoder"),
+        });
         readback_encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &render_target,
@@ -5194,15 +5114,9 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
-        created
-            .queue
-            .submit(std::iter::once(readback_encoder.finish()));
+        created.queue.submit(std::iter::once(readback_encoder.finish()));
         let slice = readback_buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |result| {
             result.expect("readback buffer map_async should succeed on a working device");
@@ -5263,11 +5177,7 @@ mod tests {
         let mut loop_state = RenderLoop::new();
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("render_loop mid-frame reupload offscreen test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -5276,25 +5186,14 @@ mod tests {
             view_formats: &[],
         });
 
-        begin_offscreen_frame(
-            &created,
-            &mut loop_state,
-            &render_target,
-            wgpu::Color::GREEN,
-        );
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::GREEN);
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         let mut identity_diagonal = [0u8; 64];
         for i in 0..4 {
             identity_diagonal[i * 20..i * 20 + 4].copy_from_slice(&1.0f32.to_le_bytes());
         }
         created.queue.write_buffer(
-            loop_state
-                .frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1)
-                .unwrap(),
+            loop_state.frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1).unwrap(),
             256,
             &identity_diagonal,
         );
@@ -5380,10 +5279,7 @@ mod tests {
         );
 
         let did_unlock = unlock_frame(&created, &mut loop_state, false);
-        assert!(
-            did_unlock,
-            "expected unlock_frame to find the frame begin_offscreen_frame began"
-        );
+        assert!(did_unlock, "expected unlock_frame to find the frame begin_offscreen_frame began");
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -5395,12 +5291,9 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut readback_encoder =
-            created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("render_loop mid-frame reupload offscreen test readback encoder"),
-                });
+        let mut readback_encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("render_loop mid-frame reupload offscreen test readback encoder"),
+        });
         readback_encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &render_target,
@@ -5416,15 +5309,9 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
-        created
-            .queue
-            .submit(std::iter::once(readback_encoder.finish()));
+        created.queue.submit(std::iter::once(readback_encoder.finish()));
         let slice = readback_buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |result| {
             result.expect("readback buffer map_async should succeed on a working device");
@@ -5470,11 +5357,7 @@ mod tests {
         let mut loop_state = RenderLoop::new();
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("render_loop point offscreen test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -5487,19 +5370,13 @@ mod tests {
         // as render_loop_flushes_queued_line_draws_through_the_real_
         // lock_unlock_path above.
         begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLUE);
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         let mut identity_diagonal = [0u8; 64];
         for i in 0..4 {
             identity_diagonal[i * 20..i * 20 + 4].copy_from_slice(&1.0f32.to_le_bytes());
         }
         created.queue.write_buffer(
-            loop_state
-                .frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1)
-                .unwrap(),
+            loop_state.frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1).unwrap(),
             256,
             &identity_diagonal,
         );
@@ -5518,10 +5395,7 @@ mod tests {
         // bottom_left=(-1.0,0.01,1).
         loop_state.queue_point(0.5, 50.0, 49.5, 50.0, 1.0, 50.0, 50.0, [0.0, 1.0, 0.0], 0);
         let did_unlock = unlock_frame(&created, &mut loop_state, false);
-        assert!(
-            did_unlock,
-            "expected unlock_frame to find the frame begin_offscreen_frame began"
-        );
+        assert!(did_unlock, "expected unlock_frame to find the frame begin_offscreen_frame began");
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -5533,12 +5407,9 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut readback_encoder =
-            created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("render_loop point offscreen test readback encoder"),
-                });
+        let mut readback_encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("render_loop point offscreen test readback encoder"),
+        });
         readback_encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &render_target,
@@ -5554,15 +5425,9 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
-        created
-            .queue
-            .submit(std::iter::once(readback_encoder.finish()));
+        created.queue.submit(std::iter::once(readback_encoder.finish()));
         let slice = readback_buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |result| {
             result.expect("readback buffer map_async should succeed on a working device");
@@ -5607,19 +5472,12 @@ mod tests {
         // a viewport term that fails to cancel shows up as a corner mismatch.
         let close = |a: [f32; 3], b: [f32; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-5);
         for (fx, fy) in [(100.0_f32, 100.0_f32), (200.0, 100.0)] {
-            let scene = SceneFrame {
-                fx,
-                fy,
-                ..reference_perspective_scene()
-            };
+            let scene = SceneFrame { fx, fy, ..reference_perspective_scene() };
             let (rfx2, rfy2) = scene_rfx2_rfy2(&scene);
             let aspect = fy / fx;
             let c = draw::flash_quad_corners(rfx2, rfy2, fx, fy);
             let check = |name: &str, got: [f32; 3], want: [f32; 3]| {
-                assert!(
-                    close(got, want),
-                    "fx={fx} fy={fy} {name}: got {got:?}, want {want:?}"
-                );
+                assert!(close(got, want), "fx={fx} fy={fy} {name}: got {got:?}, want {want:?}");
             };
             check("top_left", c.top_left, [-1.0, -aspect, 1.0]);
             check("top_right", c.top_right, [1.0, -aspect, 1.0]);
@@ -5652,11 +5510,7 @@ mod tests {
         let mut loop_state = RenderLoop::new();
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("render_loop 2D cross-frame test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -5670,16 +5524,9 @@ mod tests {
 
         // Frame 1 sets the scene and draws the point.
         begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLUE);
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         draw_point(&mut loop_state);
-        assert!(
-            unlock_frame(&created, &mut loop_state, false),
-            "expected unlock_frame to end frame 1"
-        );
+        assert!(unlock_frame(&created, &mut loop_state, false), "expected unlock_frame to end frame 1");
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -5689,10 +5536,7 @@ mod tests {
         // Frame 2 never calls set_scene_node; it inherits frame 1's projection.
         begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLUE);
         draw_point(&mut loop_state);
-        assert!(
-            unlock_frame(&created, &mut loop_state, false),
-            "expected unlock_frame to end frame 2"
-        );
+        assert!(unlock_frame(&created, &mut loop_state, false), "expected unlock_frame to end frame 2");
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -5700,12 +5544,7 @@ mod tests {
         let frame_without_scene = read_64px_row(&created, &render_target);
 
         let is_green = |px: &[u8; 4]| px[1] >= 250 && px[0] <= 5 && px[2] <= 5;
-        let green_in_frame_1 = frame_with_scene
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .filter(|px| is_green(px))
-            .count();
+        let green_in_frame_1 = frame_with_scene.as_chunks::<4>().0.iter().filter(|px| is_green(px)).count();
         assert!(
             green_in_frame_1 > 0,
             "frame 1 point must cover at least one pixel, or this test proves nothing"
@@ -5726,11 +5565,7 @@ mod tests {
         let mut loop_state = RenderLoop::new();
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("render_loop end_flash blend test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -5740,11 +5575,7 @@ mod tests {
         });
 
         begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLUE);
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         assert!(
             loop_state.queue_end_flash(color),
             "expected queue_end_flash to queue with a scene and an open frame"
@@ -5802,11 +5633,7 @@ mod tests {
         let mut loop_state = RenderLoop::new();
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("render_loop end_flash last_scene test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -5823,10 +5650,7 @@ mod tests {
         scene.viewport_fov_angle = 60.0;
         begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLUE);
         loop_state.set_scene_node(&created.device, &created.queue, &scene);
-        assert!(
-            unlock_frame(&created, &mut loop_state, false),
-            "expected unlock_frame to end frame 1"
-        );
+        assert!(unlock_frame(&created, &mut loop_state, false), "expected unlock_frame to end frame 1");
 
         // Frame 2 has no set_scene_node. The frame-start seed must give the
         // flash frame 1's real projection. At 60 degrees RProjZ ~= 0.577, so
@@ -5837,10 +5661,7 @@ mod tests {
             loop_state.queue_end_flash([1.0, 0.0, 0.0, 0.5]),
             "expected queue_end_flash to queue from the frame-start seed"
         );
-        assert!(
-            unlock_frame(&created, &mut loop_state, false),
-            "expected unlock_frame to end frame 2"
-        );
+        assert!(unlock_frame(&created, &mut loop_state, false), "expected unlock_frame to end frame 2");
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -5864,11 +5685,7 @@ mod tests {
         let mut loop_state = RenderLoop::new();
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("render_loop triangles offscreen test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -5883,26 +5700,18 @@ mod tests {
         // gouraud_pipeline_renders_a_real_textured_triangle_mesh_
         // into_an_offscreen_texture's own doc (draw.rs).
         begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLUE);
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         let mut identity_diagonal = [0u8; 64];
         for i in 0..4 {
             identity_diagonal[i * 20..i * 20 + 4].copy_from_slice(&1.0f32.to_le_bytes());
         }
         created.queue.write_buffer(
-            loop_state
-                .frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1)
-                .unwrap(),
+            loop_state.frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1).unwrap(),
             256,
             &identity_diagonal,
         );
         created.queue.write_buffer(
-            loop_state
-                .frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1)
-                .unwrap(),
+            loop_state.frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1).unwrap(),
             520,
             &1.0f32.to_le_bytes(),
         );
@@ -5975,10 +5784,7 @@ mod tests {
             &vertices,
         );
         let did_unlock = unlock_frame(&created, &mut loop_state, false);
-        assert!(
-            did_unlock,
-            "expected unlock_frame to find the frame begin_offscreen_frame began"
-        );
+        assert!(did_unlock, "expected unlock_frame to find the frame begin_offscreen_frame began");
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -5990,12 +5796,9 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut readback_encoder =
-            created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("render_loop triangles offscreen test readback encoder"),
-                });
+        let mut readback_encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("render_loop triangles offscreen test readback encoder"),
+        });
         readback_encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &render_target,
@@ -6011,15 +5814,9 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
-        created
-            .queue
-            .submit(std::iter::once(readback_encoder.finish()));
+        created.queue.submit(std::iter::once(readback_encoder.finish()));
         let slice = readback_buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |result| {
             result.expect("readback buffer map_async should succeed on a working device");
@@ -6057,18 +5854,13 @@ mod tests {
 
     #[test]
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
-    fn render_loop_queue_complex_surface_renders_a_real_surface_through_the_real_lock_unlock_path()
-    {
+    fn render_loop_queue_complex_surface_renders_a_real_surface_through_the_real_lock_unlock_path() {
         let created = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
             .expect("expected a real device to be created");
         let mut loop_state = RenderLoop::new();
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("render_loop complex offscreen test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -6078,11 +5870,7 @@ mod tests {
         });
 
         begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLUE);
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         let mut identity_diagonal = [0u8; 64];
         for i in 0..4 {
             identity_diagonal[i * 20..i * 20 + 4].copy_from_slice(&1.0f32.to_le_bytes());
@@ -6115,24 +5903,12 @@ mod tests {
         // ComplexPipeline test above (a 1x1 texture makes the exact
         // UV value irrelevant to the sampled color).
         let vertices = [
-            draw::ComplexVertexInput {
-                coords: [-1.0, -1.0, 0.0],
-            },
-            draw::ComplexVertexInput {
-                coords: [0.0, -1.0, 0.0],
-            },
-            draw::ComplexVertexInput {
-                coords: [0.0, 1.0, 0.0],
-            },
-            draw::ComplexVertexInput {
-                coords: [-1.0, -1.0, 0.0],
-            },
-            draw::ComplexVertexInput {
-                coords: [0.0, 1.0, 0.0],
-            },
-            draw::ComplexVertexInput {
-                coords: [-1.0, 1.0, 0.0],
-            },
+            draw::ComplexVertexInput { coords: [-1.0, -1.0, 0.0] },
+            draw::ComplexVertexInput { coords: [0.0, -1.0, 0.0] },
+            draw::ComplexVertexInput { coords: [0.0, 1.0, 0.0] },
+            draw::ComplexVertexInput { coords: [-1.0, -1.0, 0.0] },
+            draw::ComplexVertexInput { coords: [0.0, 1.0, 0.0] },
+            draw::ComplexVertexInput { coords: [-1.0, 1.0, 0.0] },
         ];
         loop_state.queue_complex_surface(
             ComplexSurfaceDrawRequest {
@@ -6154,10 +5930,7 @@ mod tests {
             &vertices,
         );
         let did_unlock = unlock_frame(&created, &mut loop_state, false);
-        assert!(
-            did_unlock,
-            "expected unlock_frame to find the frame begin_offscreen_frame began"
-        );
+        assert!(did_unlock, "expected unlock_frame to find the frame begin_offscreen_frame began");
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -6169,12 +5942,9 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut readback_encoder =
-            created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("render_loop complex offscreen test readback encoder"),
-                });
+        let mut readback_encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("render_loop complex offscreen test readback encoder"),
+        });
         readback_encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &render_target,
@@ -6190,15 +5960,9 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
-        created
-            .queue
-            .submit(std::iter::once(readback_encoder.finish()));
+        created.queue.submit(std::iter::once(readback_encoder.finish()));
         let slice = readback_buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |result| {
             result.expect("readback buffer map_async should succeed on a working device");
@@ -6258,11 +6022,7 @@ mod tests {
         let mut loop_state = RenderLoop::new();
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("render_loop interleave offscreen test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -6272,19 +6032,13 @@ mod tests {
         });
 
         begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLUE);
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         let mut identity_diagonal = [0u8; 64];
         for i in 0..4 {
             identity_diagonal[i * 20..i * 20 + 4].copy_from_slice(&1.0f32.to_le_bytes());
         }
         created.queue.write_buffer(
-            loop_state
-                .frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1)
-                .unwrap(),
+            loop_state.frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1).unwrap(),
             256,
             &identity_diagonal,
         );
@@ -6325,14 +6079,7 @@ mod tests {
         // blend: None (replace, not blend) -- whichever actually
         // renders *last* wins the overlap outright, an unambiguous
         // test oracle for real call-order compositing.
-        loop_state.queue_line(
-            [0.0, 50.0, 1.0],
-            [50.0, 50.0, 1.0],
-            50.0,
-            50.0,
-            [0.0, 1.0, 0.0, 1.0],
-            0,
-        );
+        loop_state.queue_line([0.0, 50.0, 1.0], [50.0, 50.0, 1.0], 50.0, 50.0, [0.0, 1.0, 0.0, 1.0], 0);
         let did_unlock = unlock_frame(&created, &mut loop_state, false);
         assert!(did_unlock);
         created
@@ -6346,12 +6093,9 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut readback_encoder =
-            created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("render_loop interleave offscreen test readback encoder"),
-                });
+        let mut readback_encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("render_loop interleave offscreen test readback encoder"),
+        });
         readback_encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &render_target,
@@ -6367,15 +6111,9 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
-        created
-            .queue
-            .submit(std::iter::once(readback_encoder.finish()));
+        created.queue.submit(std::iter::once(readback_encoder.finish()));
         let slice = readback_buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |result| {
             result.expect("readback buffer map_async should succeed on a working device");
@@ -6421,11 +6159,7 @@ mod tests {
         let mut loop_state = RenderLoop::new();
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("multi-segment test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -6435,29 +6169,18 @@ mod tests {
         });
         // Real lock_frame logic, clear BLACK (distinct from both
         // lines' own real colors below).
-        begin_offscreen_frame(
-            &created,
-            &mut loop_state,
-            &render_target,
-            wgpu::Color::BLACK,
-        );
+        begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLACK);
 
         // Segment 0: identity modelviewproj_mat (same real technique
         // as render_loop_flushes_queued_line_draws_through_the_real_
         // lock_unlock_path above).
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         let mut identity_diagonal = [0u8; 64];
         for i in 0..4 {
             identity_diagonal[i * 20..i * 20 + 4].copy_from_slice(&1.0f32.to_le_bytes());
         }
         created.queue.write_buffer(
-            loop_state
-                .frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1)
-                .unwrap(),
+            loop_state.frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1).unwrap(),
             256,
             &identity_diagonal,
         );
@@ -6465,14 +6188,7 @@ mod tests {
         // -> pre-matrix coords (-1,0,1)-(0,0,1) (same real derivation
         // as the single-segment test above) -> under identity, spans
         // NDC x in [-1.0, 0.0] (left half, pixels 0-31).
-        loop_state.queue_line(
-            [0.0, 50.0, 1.0],
-            [50.0, 50.0, 1.0],
-            50.0,
-            50.0,
-            [0.0, 1.0, 0.0, 1.0],
-            0,
-        );
+        loop_state.queue_line([0.0, 50.0, 1.0], [50.0, 50.0, 1.0], 50.0, 50.0, [0.0, 1.0, 0.0, 1.0], 0);
 
         // Segment 1: a genuinely different modelviewproj_mat -- same
         // identity diagonal except m00 = -1.0 instead of 1.0 (flips X
@@ -6481,17 +6197,11 @@ mod tests {
         // on it: a point at pre-matrix x=-1 maps to x=-1*-1=1, a point
         // at x=0 maps to x=0*-1=0, so a line spanning [-1,0] under
         // identity spans [0,1] under this matrix instead).
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         let mut x_flip_diagonal = identity_diagonal;
         x_flip_diagonal[0..4].copy_from_slice(&(-1.0f32).to_le_bytes());
         created.queue.write_buffer(
-            loop_state
-                .frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1)
-                .unwrap(),
+            loop_state.frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1).unwrap(),
             256,
             &x_flip_diagonal,
         );
@@ -6500,14 +6210,7 @@ mod tests {
         // matrix differs, isolating this test to that one real
         // variable. Under the X-flip matrix, spans NDC x in [0.0,
         // 1.0] (right half, pixels 32-63).
-        loop_state.queue_line(
-            [0.0, 50.0, 1.0],
-            [50.0, 50.0, 1.0],
-            50.0,
-            50.0,
-            [1.0, 0.0, 0.0, 1.0],
-            0,
-        );
+        loop_state.queue_line([0.0, 50.0, 1.0], [50.0, 50.0, 1.0], 50.0, 50.0, [1.0, 0.0, 0.0, 1.0], 0);
 
         unlock_frame(&created, &mut loop_state, false);
         created
@@ -6521,12 +6224,9 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut readback_encoder =
-            created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("multi-segment test readback encoder"),
-                });
+        let mut readback_encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("multi-segment test readback encoder"),
+        });
         readback_encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &render_target,
@@ -6542,15 +6242,9 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
-        created
-            .queue
-            .submit(std::iter::once(readback_encoder.finish()));
+        created.queue.submit(std::iter::once(readback_encoder.finish()));
         let slice = readback_buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |result| {
             result.expect("readback buffer map_async should succeed on a working device");
@@ -6605,11 +6299,7 @@ mod tests {
         let mut loop_state = RenderLoop::new();
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("max-draws chunking test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -6617,25 +6307,14 @@ mod tests {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        begin_offscreen_frame(
-            &created,
-            &mut loop_state,
-            &render_target,
-            wgpu::Color::BLACK,
-        );
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLACK);
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         let mut identity_diagonal = [0u8; 64];
         for i in 0..4 {
             identity_diagonal[i * 20..i * 20 + 4].copy_from_slice(&1.0f32.to_le_bytes());
         }
         created.queue.write_buffer(
-            loop_state
-                .frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1)
-                .unwrap(),
+            loop_state.frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1).unwrap(),
             256,
             &identity_diagonal,
         );
@@ -6645,28 +6324,14 @@ mod tests {
         // tests above) -- forces exactly one chunk flush inside
         // unlock_frame.
         for _ in 0..draw::MAX_DRAWS {
-            loop_state.queue_line(
-                [0.0, 50.0, 1.0],
-                [50.0, 50.0, 1.0],
-                50.0,
-                50.0,
-                [0.0, 0.0, 1.0, 1.0],
-                0,
-            );
+            loop_state.queue_line([0.0, 50.0, 1.0], [50.0, 50.0, 1.0], 50.0, 50.0, [0.0, 0.0, 1.0, 1.0], 0);
         }
         // The 257th line: P1=(50,50,1)-P2=(100,50,1) -> NDC x in
         // [0.0, 1.0] (right half, hand-verified independently before
         // relying on it, not assumed from the left-half case alone),
         // a genuinely different, non-overlapping position from every
         // filler line above.
-        loop_state.queue_line(
-            [50.0, 50.0, 1.0],
-            [100.0, 50.0, 1.0],
-            50.0,
-            50.0,
-            [0.0, 1.0, 0.0, 1.0],
-            0,
-        );
+        loop_state.queue_line([50.0, 50.0, 1.0], [100.0, 50.0, 1.0], 50.0, 50.0, [0.0, 1.0, 0.0, 1.0], 0);
         unlock_frame(&created, &mut loop_state, false);
         created
             .device
@@ -6679,12 +6344,9 @@ mod tests {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut readback_encoder =
-            created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("max-draws chunking test readback encoder"),
-                });
+        let mut readback_encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("max-draws chunking test readback encoder"),
+        });
         readback_encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &render_target,
@@ -6700,15 +6362,9 @@ mod tests {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
-        created
-            .queue
-            .submit(std::iter::once(readback_encoder.finish()));
+        created.queue.submit(std::iter::once(readback_encoder.finish()));
         let slice = readback_buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |result| {
             result.expect("readback buffer map_async should succeed on a working device");
@@ -6752,84 +6408,36 @@ mod tests {
         let mut adapters = [
             (
                 "Microsoft Basic Render Driver",
-                rank(
-                    "Microsoft Basic Render Driver",
-                    0x1414,
-                    0x8c,
-                    DeviceType::Cpu,
-                    Backend::Dx12,
-                ),
+                rank("Microsoft Basic Render Driver", 0x1414, 0x8c, DeviceType::Cpu, Backend::Dx12),
             ),
             // OpenGL over the D3D12 software rasterizer reports itself as "Other".
             (
                 "GL on WARP",
-                rank(
-                    "D3D12 (Microsoft Basic Render Driver)",
-                    0,
-                    0,
-                    DeviceType::Other,
-                    Backend::Gl,
-                ),
+                rank("D3D12 (Microsoft Basic Render Driver)", 0, 0, DeviceType::Other, Backend::Gl),
             ),
             (
                 "integrated Vulkan",
-                rank(
-                    "Intel(R) UHD Graphics",
-                    0x8086,
-                    0x9a49,
-                    DeviceType::IntegratedGpu,
-                    Backend::Vulkan,
-                ),
+                rank("Intel(R) UHD Graphics", 0x8086, 0x9a49, DeviceType::IntegratedGpu, Backend::Vulkan),
             ),
             (
                 "discrete GL",
-                rank(
-                    "NVIDIA GeForce RTX 4070/PCIe/SSE2",
-                    0x10de,
-                    0x2786,
-                    DeviceType::Other,
-                    Backend::Gl,
-                ),
+                rank("NVIDIA GeForce RTX 4070/PCIe/SSE2", 0x10de, 0x2786, DeviceType::Other, Backend::Gl),
             ),
             (
                 "discrete Vulkan",
-                rank(
-                    "NVIDIA GeForce RTX 4070",
-                    0x10de,
-                    0x2786,
-                    DeviceType::DiscreteGpu,
-                    Backend::Vulkan,
-                ),
+                rank("NVIDIA GeForce RTX 4070", 0x10de, 0x2786, DeviceType::DiscreteGpu, Backend::Vulkan),
             ),
             (
                 "integrated DX12",
-                rank(
-                    "Intel(R) UHD Graphics",
-                    0x8086,
-                    0x9a49,
-                    DeviceType::IntegratedGpu,
-                    Backend::Dx12,
-                ),
+                rank("Intel(R) UHD Graphics", 0x8086, 0x9a49, DeviceType::IntegratedGpu, Backend::Dx12),
             ),
             (
                 "discrete DX12",
-                rank(
-                    "NVIDIA GeForce RTX 4070",
-                    0x10de,
-                    0x2786,
-                    DeviceType::DiscreteGpu,
-                    Backend::Dx12,
-                ),
+                rank("NVIDIA GeForce RTX 4070", 0x10de, 0x2786, DeviceType::DiscreteGpu, Backend::Dx12),
             ),
             (
                 "virtual DX12",
-                rank(
-                    "Parallels Display Adapter (WDDM)",
-                    0x1ab8,
-                    0x10,
-                    DeviceType::VirtualGpu,
-                    Backend::Dx12,
-                ),
+                rank("Parallels Display Adapter (WDDM)", 0x1ab8, 0x10, DeviceType::VirtualGpu, Backend::Dx12),
             ),
         ];
         adapters.sort_by_key(|(_, rank)| *rank);
@@ -6848,14 +6456,7 @@ mod tests {
             ]
         );
         assert!(
-            rank(
-                "llvmpipe (LLVM 17.0.6, 256 bits)",
-                0x10005,
-                0,
-                DeviceType::Other,
-                Backend::Vulkan
-            )
-            .software
+            rank("llvmpipe (LLVM 17.0.6, 256 bits)", 0x10005, 0, DeviceType::Other, Backend::Vulkan).software
         );
     }
 
@@ -6867,10 +6468,7 @@ mod tests {
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn request_adapter_sync_finds_a_real_adapter_on_this_machine() {
         let result = request_adapter_sync(BackendChoice::Auto);
-        assert!(
-            result.is_some(),
-            "expected a real GPU adapter to be available"
-        );
+        assert!(result.is_some(), "expected a real GPU adapter to be available");
         let (name, backend) = result.unwrap();
         assert!(!name.is_empty(), "adapter name should not be empty");
         println!("found adapter {name:?} backend {}", backend_name(backend));
@@ -6895,9 +6493,7 @@ mod tests {
             created.adapter_limits,
             "the device must report exactly the limits it was created with"
         );
-        let encoder = created
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        let encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
         created.queue.submit(std::iter::once(encoder.finish()));
         created
             .device
@@ -6909,10 +6505,7 @@ mod tests {
             created.adapter_name,
             backend_name(created.backend),
             created.adapter_limits.max_texture_dimension_2d,
-            created
-                .device
-                .features()
-                .contains(wgpu::Features::TEXTURE_COMPRESSION_BC)
+            created.device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC)
         );
     }
 
@@ -6984,11 +6577,8 @@ mod tests {
 
     #[test]
     fn resolve_present_mode_uses_the_requested_mode_when_supported() {
-        let supported = [
-            wgpu::PresentMode::Fifo,
-            wgpu::PresentMode::Immediate,
-            wgpu::PresentMode::FifoRelaxed,
-        ];
+        let supported =
+            [wgpu::PresentMode::Fifo, wgpu::PresentMode::Immediate, wgpu::PresentMode::FifoRelaxed];
         assert_eq!(
             resolve_present_mode(wgpu::PresentMode::Immediate, &supported),
             wgpu::PresentMode::Immediate
@@ -6997,10 +6587,7 @@ mod tests {
             resolve_present_mode(wgpu::PresentMode::FifoRelaxed, &supported),
             wgpu::PresentMode::FifoRelaxed
         );
-        assert_eq!(
-            resolve_present_mode(wgpu::PresentMode::Fifo, &supported),
-            wgpu::PresentMode::Fifo
-        );
+        assert_eq!(resolve_present_mode(wgpu::PresentMode::Fifo, &supported), wgpu::PresentMode::Fifo);
     }
 
     #[test]
@@ -7022,10 +6609,7 @@ mod tests {
         );
         // Even an empty supported list (degenerate, but not a panic
         // case) must fall back, not index out of bounds or crash.
-        assert_eq!(
-            resolve_present_mode(wgpu::PresentMode::Fifo, &[]),
-            wgpu::PresentMode::Fifo
-        );
+        assert_eq!(resolve_present_mode(wgpu::PresentMode::Fifo, &[]), wgpu::PresentMode::Fifo);
     }
 
     #[test]
@@ -7040,14 +6624,8 @@ mod tests {
         assert_eq!(surface_color_format(&caps, false), Some(Bgra8Unorm));
         assert_eq!(surface_color_format(&caps, true), Some(Bgra8UnormSrgb));
         // Wanted twin unsupported: keep the preferred format.
-        assert_eq!(
-            surface_color_format(&[Bgra8UnormSrgb], false),
-            Some(Bgra8UnormSrgb)
-        );
-        assert_eq!(
-            surface_color_format(&[Rgba16Float], true),
-            Some(Rgba16Float)
-        );
+        assert_eq!(surface_color_format(&[Bgra8UnormSrgb], false), Some(Bgra8UnormSrgb));
+        assert_eq!(surface_color_format(&[Rgba16Float], true), Some(Rgba16Float));
         assert_eq!(surface_color_format(&[], false), None);
     }
 
@@ -7064,26 +6642,11 @@ mod tests {
     // for this. No GPU needed.
     #[test]
     fn from_ffi_discriminant_matches_the_real_ue1_enum_order() {
-        assert_eq!(
-            BackendChoice::from_ffi_discriminant(0),
-            Some(BackendChoice::Auto)
-        );
-        assert_eq!(
-            BackendChoice::from_ffi_discriminant(1),
-            Some(BackendChoice::Metal)
-        );
-        assert_eq!(
-            BackendChoice::from_ffi_discriminant(2),
-            Some(BackendChoice::Vulkan)
-        );
-        assert_eq!(
-            BackendChoice::from_ffi_discriminant(3),
-            Some(BackendChoice::Dx12)
-        );
-        assert_eq!(
-            BackendChoice::from_ffi_discriminant(4),
-            Some(BackendChoice::Gl)
-        );
+        assert_eq!(BackendChoice::from_ffi_discriminant(0), Some(BackendChoice::Auto));
+        assert_eq!(BackendChoice::from_ffi_discriminant(1), Some(BackendChoice::Metal));
+        assert_eq!(BackendChoice::from_ffi_discriminant(2), Some(BackendChoice::Vulkan));
+        assert_eq!(BackendChoice::from_ffi_discriminant(3), Some(BackendChoice::Dx12));
+        assert_eq!(BackendChoice::from_ffi_discriminant(4), Some(BackendChoice::Gl));
         assert_eq!(
             BackendChoice::from_ffi_discriminant(5),
             None,
@@ -7124,19 +6687,15 @@ mod tests {
                 naga::valid::ValidationFlags::default(),
                 naga::valid::Capabilities::empty(),
             );
-            validator
-                .validate(&module)
-                .unwrap_or_else(|e| panic!("{label} failed naga validation: {e}"));
+            validator.validate(&module).unwrap_or_else(|e| panic!("{label} failed naga validation: {e}"));
         }
 
         let shader_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/shaders");
         let mut checked = 0usize;
-        for entry in std::fs::read_dir(shader_dir)
-            .unwrap_or_else(|e| panic!("failed to list {shader_dir}: {e}"))
+        for entry in
+            std::fs::read_dir(shader_dir).unwrap_or_else(|e| panic!("failed to list {shader_dir}: {e}"))
         {
-            let path = entry
-                .unwrap_or_else(|e| panic!("failed to list {shader_dir}: {e}"))
-                .path();
+            let path = entry.unwrap_or_else(|e| panic!("failed to list {shader_dir}: {e}")).path();
             if path.extension().and_then(|e| e.to_str()) != Some("wgsl") {
                 continue;
             }
@@ -7157,7 +6716,14 @@ mod tests {
                 // Fragments composed by draw::world_post_source (feature consts
                 // prepended, the AO helper appended); validated as composed. Every
                 // feature combination is covered in world_scale's tests.
-                let all = draw::WorldPost { bloom: true, bloom_strength: 100, ambient_occlusion: true, color_grading: true, sharpen: true, fxaa: true };
+                let all = draw::WorldPost {
+                    bloom: true,
+                    bloom_strength: 100,
+                    ambient_occlusion: true,
+                    color_grading: true,
+                    sharpen: true,
+                    fxaa: true,
+                };
                 validate(&format!("{stem}.wgsl (composed)"), &draw::world_post_source(all, 1));
             } else {
                 // Every other shader is validated the same way real
@@ -7165,10 +6731,7 @@ mod tests {
                 // common.wgsl concatenated in front, via the same
                 // shader_source() helper, not a second ad hoc
                 // concatenation that could drift out of sync with it.
-                validate(
-                    &format!("{stem}.wgsl (+ common.wgsl)"),
-                    &shader_source(stem),
-                );
+                validate(&format!("{stem}.wgsl (+ common.wgsl)"), &shader_source(stem));
             }
             checked += 1;
         }
@@ -7267,21 +6830,19 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     #[ignore = "needs a real GPU adapter; run explicitly with `cargo test -p hp2-wgpu -- --ignored`"]
     fn simple_wgsl_pipeline_builds_under_webgl2_downlevel_limits() {
         let instance = build_instance(BackendChoice::Auto);
-        let adapter =
-            request_adapter_raw(&instance, None).expect("expected a real GPU adapter to exist");
+        let adapter = request_adapter_raw(&instance, None).expect("expected a real GPU adapter to exist");
         let downlevel_limits = wgpu::Limits::downlevel_webgl2_defaults();
-        let (device, _queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-                label: Some("hp2-wgpu device (WebGL2 downlevel limits)"),
-                required_limits: downlevel_limits,
-                ..Default::default()
-            }))
-            .unwrap_or_else(|e| {
-                panic!(
-                    "expected this adapter to support WebGL2's downlevel limits (it supports \
+        let (device, _queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("hp2-wgpu device (WebGL2 downlevel limits)"),
+            required_limits: downlevel_limits,
+            ..Default::default()
+        }))
+        .unwrap_or_else(|e| {
+            panic!(
+                "expected this adapter to support WebGL2's downlevel limits (it supports \
                      strictly more than a real WebGL2 backend would): {e}"
-                )
-            });
+            )
+        });
         // Proves the constraint is actually in force on this device,
         // not merely requested -- wgpu's own docs describe
         // required_limits as a *minimum* the device must support, not
@@ -7304,16 +6865,8 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             source: wgpu::ShaderSource::Wgsl(shader_source("simple").into()),
         });
         let vertex_attributes = [
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 0,
-                shader_location: 0,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Uint32,
-                offset: 12,
-                shader_location: 1,
-            },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Uint32, offset: 12, shader_location: 1 },
         ];
         let _pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("simple.wgsl pipeline (WebGL2 downlevel limits)"),
@@ -7356,9 +6909,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
                  prevent: {err}"
             );
         }
-        println!(
-            "simple.wgsl's pipeline built successfully under wgpu::Limits::downlevel_webgl2_defaults()"
-        );
+        println!("simple.wgsl's pipeline built successfully under wgpu::Limits::downlevel_webgl2_defaults()");
     }
 
     // Negative control for the two real-GPU pipeline tests below: proves
@@ -7376,62 +6927,53 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     fn mismatched_vertex_layout_is_caught_by_the_error_scope() {
         let created = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
             .expect("expected a real device to be created");
-        let scope = created
-            .device
-            .push_error_scope(wgpu::ErrorFilter::Validation);
-        let module = created
-            .device
-            .create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("simple.wgsl (negative control)"),
-                source: wgpu::ShaderSource::Wgsl(shader_source("simple").into()),
-            });
+        let scope = created.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let module = created.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("simple.wgsl (negative control)"),
+            source: wgpu::ShaderSource::Wgsl(shader_source("simple").into()),
+        });
         // Only location 0 (coords) -- vs_main's location 1 (draw_id) is
         // left undeclared on purpose.
-        let incomplete_attributes = [wgpu::VertexAttribute {
-            format: wgpu::VertexFormat::Float32x3,
-            offset: 0,
-            shader_location: 0,
-        }];
-        let _pipeline = created
-            .device
-            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("simple.wgsl pipeline (negative control)"),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: 12,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &incomplete_attributes,
-                    })],
-                },
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                // Real fragment stage + color target, identical to the
-                // passing pipeline test below -- the *only* difference
-                // from that test is the incomplete vertex attributes
-                // above, so a caught error here can only be attributed
-                // to that mismatch, not (as an earlier draft of this
-                // test did, caught by actually reading its real error
-                // message instead of trusting `is_some()`) to an
-                // unrelated "no render target specified" error from
-                // `fragment: None`.
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: wgpu::TextureFormat::Bgra8Unorm,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            });
+        let incomplete_attributes =
+            [wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 }];
+        let _pipeline = created.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("simple.wgsl pipeline (negative control)"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: 12,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &incomplete_attributes,
+                })],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            // Real fragment stage + color target, identical to the
+            // passing pipeline test below -- the *only* difference
+            // from that test is the incomplete vertex attributes
+            // above, so a caught error here can only be attributed
+            // to that mismatch, not (as an earlier draft of this
+            // test did, caught by actually reading its real error
+            // message instead of trusting `is_some()`) to an
+            // unrelated "no render target specified" error from
+            // `fragment: None`.
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Bgra8Unorm,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -7495,61 +7037,51 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     fn simple_wgsl_builds_a_render_pipeline_on_a_real_adapter() {
         let created = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
             .expect("expected a real device to be created");
-        let validation_scope = created
-            .device
-            .push_error_scope(wgpu::ErrorFilter::Validation);
+        let validation_scope = created.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let internal_scope = created.device.push_error_scope(wgpu::ErrorFilter::Internal);
-        let module = created
-            .device
-            .create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("simple.wgsl"),
-                source: wgpu::ShaderSource::Wgsl(shader_source("simple").into()),
-            });
+        let module = created.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("simple.wgsl"),
+            source: wgpu::ShaderSource::Wgsl(shader_source("simple").into()),
+        });
         // Matches VertexInput: @location(0) coords: vec3<f32>,
         // @location(1) draw_id: u32.
         let vertex_attributes = [
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 0,
-                shader_location: 0,
-            },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
             wgpu::VertexAttribute {
                 format: wgpu::VertexFormat::Uint32,
                 offset: 12, // size_of::<[f32; 3]>()
                 shader_location: 1,
             },
         ];
-        let _pipeline = created
-            .device
-            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("simple.wgsl pipeline"),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: 16, // 3 * size_of::<f32>() + size_of::<u32>()
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &vertex_attributes,
-                    })],
-                },
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: wgpu::TextureFormat::Bgra8Unorm,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            });
+        let _pipeline = created.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("simple.wgsl pipeline"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: 16, // 3 * size_of::<f32>() + size_of::<u32>()
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &vertex_attributes,
+                })],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Bgra8Unorm,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -7584,66 +7116,48 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     fn tile_wgsl_builds_a_render_pipeline_on_a_real_adapter() {
         let created = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
             .expect("expected a real device to be created");
-        let validation_scope = created
-            .device
-            .push_error_scope(wgpu::ErrorFilter::Validation);
+        let validation_scope = created.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let internal_scope = created.device.push_error_scope(wgpu::ErrorFilter::Internal);
-        let module = created
-            .device
-            .create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("tile.wgsl"),
-                source: wgpu::ShaderSource::Wgsl(shader_source("tile").into()),
-            });
+        let module = created.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("tile.wgsl"),
+            source: wgpu::ShaderSource::Wgsl(shader_source("tile").into()),
+        });
         // Matches VertexInput: @location(0) coords: vec3<f32>,
         // @location(1) draw_id: u32, @location(2) tex_coords: vec2<f32>.
         let vertex_attributes = [
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 0,
-                shader_location: 0,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Uint32,
-                offset: 12,
-                shader_location: 1,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x2,
-                offset: 16,
-                shader_location: 2,
-            },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Uint32, offset: 12, shader_location: 1 },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x2, offset: 16, shader_location: 2 },
         ];
-        let _pipeline = created
-            .device
-            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("tile.wgsl pipeline"),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: 24, // 3*f32 + u32 + 2*f32 = 12 + 4 + 8
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &vertex_attributes,
-                    })],
-                },
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: wgpu::TextureFormat::Bgra8Unorm,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            });
+        let _pipeline = created.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("tile.wgsl pipeline"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: 24, // 3*f32 + u32 + 2*f32 = 12 + 4 + 8
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &vertex_attributes,
+                })],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Bgra8Unorm,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -7679,77 +7193,51 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     fn gouraud_wgsl_builds_a_render_pipeline_on_a_real_adapter() {
         let created = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
             .expect("expected a real device to be created");
-        let validation_scope = created
-            .device
-            .push_error_scope(wgpu::ErrorFilter::Validation);
+        let validation_scope = created.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let internal_scope = created.device.push_error_scope(wgpu::ErrorFilter::Internal);
-        let module = created
-            .device
-            .create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("gouraud.wgsl"),
-                source: wgpu::ShaderSource::Wgsl(shader_source("gouraud").into()),
-            });
+        let module = created.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("gouraud.wgsl"),
+            source: wgpu::ShaderSource::Wgsl(shader_source("gouraud").into()),
+        });
         // Matches VertexInput: @location(0) coords: vec3<f32>,
         // @location(1) draw_id: u32, @location(2) tex_coords: vec2<f32>,
         // @location(3) light_color: vec4<f32>, @location(4) fog_color: vec4<f32>.
         let vertex_attributes = [
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 0,
-                shader_location: 0,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Uint32,
-                offset: 12,
-                shader_location: 1,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x2,
-                offset: 16,
-                shader_location: 2,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x4,
-                offset: 24,
-                shader_location: 3,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x4,
-                offset: 40,
-                shader_location: 4,
-            },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Uint32, offset: 12, shader_location: 1 },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x2, offset: 16, shader_location: 2 },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 24, shader_location: 3 },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 40, shader_location: 4 },
         ];
-        let _pipeline = created
-            .device
-            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("gouraud.wgsl pipeline"),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: 56, // 12 + 4 + 8 + 16 + 16
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &vertex_attributes,
-                    })],
-                },
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: wgpu::TextureFormat::Bgra8Unorm,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            });
+        let _pipeline = created.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("gouraud.wgsl pipeline"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: 56, // 12 + 4 + 8 + 16 + 16
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &vertex_attributes,
+                })],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Bgra8Unorm,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -7782,61 +7270,47 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     fn complex_wgsl_builds_a_render_pipeline_on_a_real_adapter() {
         let created = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
             .expect("expected a real device to be created");
-        let validation_scope = created
-            .device
-            .push_error_scope(wgpu::ErrorFilter::Validation);
+        let validation_scope = created.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let internal_scope = created.device.push_error_scope(wgpu::ErrorFilter::Internal);
-        let module = created
-            .device
-            .create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("complex.wgsl"),
-                source: wgpu::ShaderSource::Wgsl(shader_source("complex").into()),
-            });
+        let module = created.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("complex.wgsl"),
+            source: wgpu::ShaderSource::Wgsl(shader_source("complex").into()),
+        });
         // Matches VertexInput: @location(0) coords: vec3<f32>,
         // @location(1) draw_id: u32.
         let vertex_attributes = [
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 0,
-                shader_location: 0,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Uint32,
-                offset: 12,
-                shader_location: 1,
-            },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x3, offset: 0, shader_location: 0 },
+            wgpu::VertexAttribute { format: wgpu::VertexFormat::Uint32, offset: 12, shader_location: 1 },
         ];
-        let _pipeline = created
-            .device
-            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("complex.wgsl pipeline"),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: 16, // 3*f32 + u32
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &vertex_attributes,
-                    })],
-                },
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: wgpu::TextureFormat::Bgra8Unorm,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            });
+        let _pipeline = created.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("complex.wgsl pipeline"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: 16, // 3*f32 + u32
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &vertex_attributes,
+                })],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Bgra8Unorm,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -7870,46 +7344,40 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     fn postprocess_wgsl_builds_a_render_pipeline_on_a_real_adapter() {
         let created = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
             .expect("expected a real device to be created");
-        let validation_scope = created
-            .device
-            .push_error_scope(wgpu::ErrorFilter::Validation);
+        let validation_scope = created.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let internal_scope = created.device.push_error_scope(wgpu::ErrorFilter::Internal);
-        let module = created
-            .device
-            .create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("postprocess.wgsl"),
-                source: wgpu::ShaderSource::Wgsl(shader_source("postprocess").into()),
-            });
-        let _pipeline = created
-            .device
-            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("postprocess.wgsl pipeline"),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[],
-                },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..wgpu::PrimitiveState::default()
-                },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs_main"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: wgpu::TextureFormat::Bgra8Unorm,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            });
+        let module = created.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("postprocess.wgsl"),
+            source: wgpu::ShaderSource::Wgsl(shader_source("postprocess").into()),
+        });
+        let _pipeline = created.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("postprocess.wgsl pipeline"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..wgpu::PrimitiveState::default()
+            },
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs_main"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Bgra8Unorm,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -7958,11 +7426,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         // WebGPU's top texel row) is red, row 1 is blue.
         let source_texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("uv flip test source"),
-            size: wgpu::Extent3d {
-                width: 2,
-                height: 2,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 2, height: 2, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -7983,16 +7447,8 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
                 aspect: wgpu::TextureAspect::All,
             },
             &source_pixels,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(8),
-                rows_per_image: Some(2),
-            },
-            wgpu::Extent3d {
-                width: 2,
-                height: 2,
-                depth_or_array_layers: 1,
-            },
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(8), rows_per_image: Some(2) },
+            wgpu::Extent3d { width: 2, height: 2, depth_or_array_layers: 1 },
         );
         let source_view = source_texture.create_view(&wgpu::TextureViewDescriptor::default());
         let source_sampler = device.create_sampler(&wgpu::SamplerDescriptor::default());
@@ -8050,10 +7506,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         let frame_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("uv flip test frame bind group"),
             layout: &pipeline.get_bind_group_layout(0),
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: frame_buffer.as_entire_binding(),
-            }],
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: frame_buffer.as_entire_binding() }],
         });
         let source_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("uv flip test source bind group"),
@@ -8072,11 +7525,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 
         let render_target = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("uv flip test render target"),
-            size: wgpu::Extent3d {
-                width: 2,
-                height: 2,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 2, height: 2, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -8086,8 +7535,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         });
         let render_target_view = render_target.create_view(&wgpu::TextureViewDescriptor::default());
 
-        let mut encoder =
-            device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("uv flip test render pass"),
@@ -8136,11 +7584,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
                     rows_per_image: Some(2),
                 },
             },
-            wgpu::Extent3d {
-                width: 2,
-                height: 2,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 2, height: 2, depth_or_array_layers: 1 },
         );
         queue.submit(std::iter::once(encoder.finish()));
 
@@ -8194,19 +7638,11 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         let dir = std::env::temp_dir().join(format!("hp2-capture-lib-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("expected a writable temp directory");
         let mut loop_state = RenderLoop::new();
-        loop_state.capture = Some(capture::FrameCapture::new(
-            dir.clone(),
-            "Entry".to_string(),
-            Some(30),
-        ));
+        loop_state.capture = Some(capture::FrameCapture::new(dir.clone(), "Entry".to_string(), Some(30)));
         loop_state.set_backing_scale(2.0);
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("capture_presented_frame test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -8216,19 +7652,13 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         });
 
         begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLUE);
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         let mut identity_diagonal = [0u8; 64];
         for i in 0..4 {
             identity_diagonal[i * 20..i * 20 + 4].copy_from_slice(&1.0f32.to_le_bytes());
         }
         created.queue.write_buffer(
-            loop_state
-                .frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1)
-                .unwrap(),
+            loop_state.frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1).unwrap(),
             256,
             &identity_diagonal,
         );
@@ -8261,10 +7691,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             fy2: 50.0,
         });
         let did_unlock = unlock_frame(&created, &mut loop_state, false);
-        assert!(
-            did_unlock,
-            "expected unlock_frame to find the frame begin_offscreen_frame began"
-        );
+        assert!(did_unlock, "expected unlock_frame to find the frame begin_offscreen_frame began");
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -8280,25 +7707,10 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         .expect("expected a readable PNG header");
         assert_eq!(reader.info().color_type, png::ColorType::Rgb);
         assert_eq!((reader.info().width, reader.info().height), (64, 1));
-        let mut buffer = vec![
-            0;
-            reader
-                .output_buffer_size()
-                .expect("expected a PNG buffer size")
-        ];
-        reader
-            .next_frame(&mut buffer)
-            .expect("expected the PNG pixel data to decode");
-        assert_eq!(
-            &buffer[8 * 3..8 * 3 + 3],
-            &[0u8, 255, 0],
-            "expected green at pixel 8"
-        );
-        assert_eq!(
-            &buffer[56 * 3..56 * 3 + 3],
-            &[0u8, 0, 255],
-            "expected the blue clear at pixel 56"
-        );
+        let mut buffer = vec![0; reader.output_buffer_size().expect("expected a PNG buffer size")];
+        reader.next_frame(&mut buffer).expect("expected the PNG pixel data to decode");
+        assert_eq!(&buffer[8 * 3..8 * 3 + 3], &[0u8, 255, 0], "expected green at pixel 8");
+        assert_eq!(&buffer[56 * 3..56 * 3 + 3], &[0u8, 0, 255], "expected the blue clear at pixel 56");
         let meta = std::fs::read_to_string(dir.join("frame_meta.json"))
             .expect("expected frame_meta.json to be written");
         assert_eq!(
@@ -8316,20 +7728,13 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     fn capture_presented_frame_disables_capture_when_texture_lacks_copy_src() {
         let created = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
             .expect("expected a real device to be created");
-        let dir = std::env::temp_dir().join(format!(
-            "hp2-capture-lib-test-{}-nocopy",
-            std::process::id()
-        ));
+        let dir = std::env::temp_dir().join(format!("hp2-capture-lib-test-{}-nocopy", std::process::id()));
         std::fs::create_dir_all(&dir).expect("expected a writable temp directory");
         let mut loop_state = RenderLoop::new();
         loop_state.capture = Some(capture::FrameCapture::new(dir.clone(), String::new(), None));
         let texture = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("capture_presented_frame no COPY_SRC test texture"),
-            size: wgpu::Extent3d {
-                width: 4,
-                height: 4,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 4, height: 4, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -8379,7 +7784,12 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             ));
         std::fs::create_dir_all(&directory).unwrap();
         let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "tests::capture_only_frame_initializes_png_capture_without_a_surface", "--ignored", "--nocapture"])
+            .args([
+                "--exact",
+                "tests::capture_only_frame_initializes_png_capture_without_a_surface",
+                "--ignored",
+                "--nocapture",
+            ])
             .env(CHILD, "1")
             .env("HP2_CAPTURE_FRAMES", &directory)
             .env_remove("HP2_CAPTURE_FRAME_INDICES")
@@ -8393,7 +7803,9 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         );
         let mut reader = png::Decoder::new(std::io::BufReader::new(
             std::fs::File::open(directory.join("frame_000000.png")).expect("headless frame capture"),
-        )).read_info().unwrap();
+        ))
+        .read_info()
+        .unwrap();
         assert_eq!((reader.info().width, reader.info().height), (4, 2));
         assert_eq!(reader.info().color_type, png::ColorType::Rgb);
         let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
@@ -8418,11 +7830,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         ));
         std::fs::create_dir_all(&dir).expect("expected a writable temp directory");
         let mut loop_state = RenderLoop::new();
-        loop_state.capture = Some(capture::FrameCapture::new(
-            dir.clone(),
-            "Entry".into(),
-            None,
-        ));
+        loop_state.capture = Some(capture::FrameCapture::new(dir.clone(), "Entry".into(), None));
         loop_state.set_backing_scale(2.0);
 
         // Bgra8Unorm: the real macOS swapchain format family, so the
@@ -8436,10 +7844,8 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             wgpu::Color::RED,
         );
         assert!(unlock_frame(&created, &mut loop_state, true));
-        let first_target = loop_state
-            .capture_target
-            .clone()
-            .expect("expected the capture target to be kept for reuse");
+        let first_target =
+            loop_state.capture_target.clone().expect("expected the capture target to be kept for reuse");
         // Blit=0: no capture point, same as a surface frame.
         begin_capture_only_frame(
             &created,
@@ -8456,14 +7862,8 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             "expected a same-shape capture-only frame to reuse its target"
         );
 
-        assert_eq!(
-            loop_state.counts.presented, 0,
-            "a capture-only frame is never presented"
-        );
-        assert!(
-            !dir.join("frame_000001.png").exists(),
-            "Blit=0 must not capture"
-        );
+        assert_eq!(loop_state.counts.presented, 0, "a capture-only frame is never presented");
+        assert!(!dir.join("frame_000001.png").exists(), "Blit=0 must not capture");
         let mut reader = png::Decoder::new(std::io::BufReader::new(
             std::fs::File::open(dir.join("frame_000000.png"))
                 .expect("expected frame_000000.png to be written"),
@@ -8472,14 +7872,8 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         .expect("expected a valid PNG header");
         assert_eq!((reader.info().width, reader.info().height), (4, 2));
         let mut buffer = vec![0; reader.output_buffer_size().expect("expected a frame size")];
-        reader
-            .next_frame(&mut buffer)
-            .expect("expected the PNG pixel data to decode");
-        assert_eq!(
-            buffer,
-            [255, 0, 0].repeat(8),
-            "expected the red clear color, RGB order"
-        );
+        reader.next_frame(&mut buffer).expect("expected the PNG pixel data to decode");
+        assert_eq!(buffer, [255, 0, 0].repeat(8), "expected the red clear color, RGB order");
         let meta = std::fs::read_to_string(dir.join("frame_meta.json"))
             .expect("expected frame_meta.json to be written");
         assert_eq!(
@@ -8500,11 +7894,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         let mut loop_state = RenderLoop::new();
         let render_target = created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("render_loop tile repeat test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -8514,19 +7904,13 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         });
 
         begin_offscreen_frame(&created, &mut loop_state, &render_target, wgpu::Color::BLUE);
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         let mut identity_diagonal = [0u8; 64];
         for i in 0..4 {
             identity_diagonal[i * 20..i * 20 + 4].copy_from_slice(&1.0f32.to_le_bytes());
         }
         created.queue.write_buffer(
-            loop_state
-                .frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1)
-                .unwrap(),
+            loop_state.frame_uniforms_segment(loop_state.frame_uniforms_segment_count() - 1).unwrap(),
             256,
             &identity_diagonal,
         );
@@ -8539,11 +7923,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             &[255, 0, 0, 255, 0, 0, 255, 255],
             crate::texture::TextureOptions {
                 srgb: false,
-                sampler_key: crate::texture::SamplerKey {
-                    clamp_u: false,
-                    clamp_v: false,
-                    no_smooth: true,
-                },
+                sampler_key: crate::texture::SamplerKey { clamp_u: false, clamp_v: false, no_smooth: true },
             },
         );
         // fx2=50 maps x in 0..100 onto NDC -1..1, so xl=100 covers the whole
@@ -8571,10 +7951,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             fy2: 50.0,
         });
         let did_unlock = unlock_frame(&created, &mut loop_state, false);
-        assert!(
-            did_unlock,
-            "expected unlock_frame to find the frame begin_offscreen_frame began"
-        );
+        assert!(did_unlock, "expected unlock_frame to find the frame begin_offscreen_frame began");
         created
             .device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -8586,12 +7963,9 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut readback_encoder =
-            created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("render_loop tile repeat test readback encoder"),
-                });
+        let mut readback_encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("render_loop tile repeat test readback encoder"),
+        });
         readback_encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &render_target,
@@ -8607,15 +7981,9 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
-        created
-            .queue
-            .submit(std::iter::once(readback_encoder.finish()));
+        created.queue.submit(std::iter::once(readback_encoder.finish()));
         let slice = readback_buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |result| {
             result.expect("readback buffer map_async should succeed on a working device");
@@ -8629,16 +7997,8 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             .expect("buffer should be mapped after a successful map_async + device.poll");
         let row = &mapped[..256];
         let pixel = |column: usize| &row[column * 4..column * 4 + 4];
-        assert_eq!(
-            pixel(4),
-            &[255u8, 0, 0, 255],
-            "expected texel 0 (red) at column 4, full row {row:?}"
-        );
-        assert_eq!(
-            pixel(20),
-            &[0u8, 0, 255, 255],
-            "expected texel 1 (blue) at column 20, full row {row:?}"
-        );
+        assert_eq!(pixel(4), &[255u8, 0, 0, 255], "expected texel 0 (red) at column 4, full row {row:?}");
+        assert_eq!(pixel(20), &[0u8, 0, 255, 255], "expected texel 1 (blue) at column 20, full row {row:?}");
         assert_eq!(
             pixel(36),
             &[255u8, 0, 0, 255],
@@ -8655,11 +8015,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     fn new_64px_target(created: &CreatedDevice) -> wgpu::Texture {
         created.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("render_loop tile blend/depth test target"),
-            size: wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -8679,11 +8035,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         clear_color: wgpu::Color,
     ) {
         begin_offscreen_frame(created, loop_state, target, clear_color);
-        loop_state.set_scene_node(
-            &created.device,
-            &created.queue,
-            &reference_perspective_scene(),
-        );
+        loop_state.set_scene_node(&created.device, &created.queue, &reference_perspective_scene());
         let mut identity_diagonal = [0u8; 64];
         for i in 0..4 {
             identity_diagonal[i * 20..i * 20 + 4].copy_from_slice(&1.0f32.to_le_bytes());
@@ -8781,17 +8133,25 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         // A detached layer provides a real Metal surface without opening or
         // presenting a window on the display used by the running UI test.
         unsafe {
-            let send: unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void = std::mem::transmute(objc_msgSend as *const ());
+            let send: unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+                std::mem::transmute(objc_msgSend as *const ());
             let class = objc_getClass(c"CAMetalLayer".as_ptr());
             assert!(!class.is_null());
             let allocated = send(class, sel_registerName(c"alloc".as_ptr()));
             let layer = send(allocated, sel_registerName(c"init".as_ptr()));
             assert!(!layer.is_null());
-            let make_surface = |instance: &wgpu::Instance| instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(layer));
-            let gpu = try_create_device_once(BackendChoice::Metal, Some(&make_surface)).expect("Metal surface and adapter");
+            let make_surface = |instance: &wgpu::Instance| {
+                instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(layer))
+            };
+            let gpu = try_create_device_once(BackendChoice::Metal, Some(&make_surface))
+                .expect("Metal surface and adapter");
             let caps = gpu.surface.as_ref().unwrap().get_capabilities(&gpu.adapter);
             if let Some(dir) = std::env::var_os("HP2_ARTIFACT_DIR") {
-                std::fs::write(std::path::PathBuf::from(dir).join("metal-present-modes.txt"), format!("{:?}\n", caps.present_modes)).unwrap();
+                std::fs::write(
+                    std::path::PathBuf::from(dir).join("metal-present-modes.txt"),
+                    format!("{:?}\n", caps.present_modes),
+                )
+                .unwrap();
             }
             let mut renderer = RenderLoop::new();
             configure_surface_for_vsync_strict(&gpu, &mut renderer, 64, 64, 1).unwrap();
@@ -8805,7 +8165,8 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
                 assert!(configure_surface_for_vsync_strict(&gpu, &mut renderer, 64, 64, 2).is_err());
                 assert_eq!(renderer.vsync_mode_live(), Some(1));
             }
-            let sync_enabled: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i8 = std::mem::transmute(objc_msgSend as *const ());
+            let sync_enabled: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i8 =
+                std::mem::transmute(objc_msgSend as *const ());
             let sync_selector = sel_registerName(c"displaySyncEnabled".as_ptr());
             assert_ne!(sync_enabled(layer, sync_selector), 0);
             for (setting, mode) in [(0, wgpu::PresentMode::Immediate), (2, wgpu::PresentMode::FifoRelaxed)] {
@@ -8813,7 +8174,9 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
                 if caps.present_modes.contains(&mode) {
                     result.unwrap();
                     assert_eq!(renderer.vsync_mode_live(), Some(setting));
-                    if setting == 0 { assert_eq!(sync_enabled(layer, sync_selector), 0); }
+                    if setting == 0 {
+                        assert_eq!(sync_enabled(layer, sync_selector), 0);
+                    }
                     renderer.set_vsync_mode_live(&gpu, 1).unwrap();
                     assert_eq!(renderer.vsync_mode_live(), Some(1));
                     assert_ne!(sync_enabled(layer, sync_selector), 0);
@@ -8827,9 +8190,12 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("VSync frame boundary test"),
                 size: wgpu::Extent3d { width: 8, height: 8, depth_or_array_layers: 1 },
-                mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
                 format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT, view_formats: &[],
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
             });
             begin_offscreen_frame(&gpu, &mut renderer, &target, wgpu::Color::BLACK);
             assert!(renderer.set_vsync_live(&gpu, false).is_err());
@@ -8839,7 +8205,8 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             drop(gpu);
             // Recreate both renderer and GPU device, then reapply the saved
             // mode before acquiring the replacement surface's first frame.
-            let gpu = try_create_device_once(BackendChoice::Metal, Some(&make_surface)).expect("replacement Metal surface and adapter");
+            let gpu = try_create_device_once(BackendChoice::Metal, Some(&make_surface))
+                .expect("replacement Metal surface and adapter");
             let mut renderer = RenderLoop::new();
             let saved = if caps.present_modes.contains(&wgpu::PresentMode::Immediate) { 0 } else { 1 };
             configure_surface_for_vsync_strict(&gpu, &mut renderer, 64, 64, saved).unwrap();
@@ -8847,7 +8214,8 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             assert_eq!(sync_enabled(layer, sync_selector) != 0, saved == 1);
             drop(renderer);
             drop(gpu);
-            let release: unsafe extern "C" fn(*mut c_void, *mut c_void) = std::mem::transmute(objc_msgSend as *const ());
+            let release: unsafe extern "C" fn(*mut c_void, *mut c_void) =
+                std::mem::transmute(objc_msgSend as *const ());
             release(layer, sel_registerName(c"release".as_ptr()));
         }
     }
@@ -8857,9 +8225,16 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     fn world_scale_and_msaa_availability_are_independent_across_scopes() {
         let gpu = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>).unwrap();
         let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("multi scope availability"), size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
-            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[],
+            label: Some("multi scope availability"),
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
         });
         let mut renderer = RenderLoop::new();
         begin_identity_frame(&gpu, &mut renderer, &target, wgpu::Color::BLACK);
@@ -8872,7 +8247,10 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         assert!(!renderer.msaa_observed(), "availability publishes only at frame completion");
         unlock_frame(&gpu, &mut renderer, false);
         assert!(renderer.msaa_unavailable());
-        assert!(!renderer.world_scale_unavailable(), "100% scale is not unavailable when only MSAA is blocked");
+        assert!(
+            !renderer.world_scale_unavailable(),
+            "100% scale is not unavailable when only MSAA is blocked"
+        );
         begin_identity_frame(&gpu, &mut renderer, &target, wgpu::Color::BLACK);
         renderer.set_msaa(&gpu, 0).unwrap();
         renderer.set_world_scale(&gpu, 50).unwrap();
@@ -8899,9 +8277,14 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         let gpu = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>).unwrap();
         let mut renderer = RenderLoop::new();
         let initial = gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("sampleable world"), size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
-            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING, view_formats: &[],
+            label: Some("sampleable world"),
+            size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
         });
         begin_identity_frame(&gpu, &mut renderer, &initial, wgpu::Color::BLACK);
         renderer.set_world_scale(&gpu, 50).unwrap();
@@ -8924,7 +8307,12 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         assert!(renderer.set_anisotropy_live(&gpu, 3).is_err());
         assert_eq!(renderer.anisotropy_live(), 0);
         assert!(renderer.set_vsync_live(&gpu, true).is_err()); // headless
-        if gpu.adapter.get_downlevel_capabilities().flags.contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING) {
+        if gpu
+            .adapter
+            .get_downlevel_capabilities()
+            .flags
+            .contains(wgpu::DownlevelFlags::ANISOTROPIC_FILTERING)
+        {
             renderer.set_anisotropy_live(&gpu, 4).unwrap();
             assert_eq!(renderer.anisotropy_live(), 4);
             assert_eq!(renderer.samplers.len(), 8);
@@ -8948,9 +8336,13 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("MSAA world scope test"),
             size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
-            mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         begin_identity_frame(&gpu, &mut renderer, &target, wgpu::Color::BLACK);
@@ -8961,7 +8353,10 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         assert_eq!(renderer.msaa(), 4);
         assert!(!renderer.msaa_observed());
         match renderer.set_msaa(&gpu, 2) {
-            Ok(()) => { assert_eq!(renderer.msaa(), 2); renderer.set_msaa(&gpu, 4).unwrap(); }
+            Ok(()) => {
+                assert_eq!(renderer.msaa(), 2);
+                renderer.set_msaa(&gpu, 4).unwrap();
+            }
             Err(_) => assert_eq!(renderer.msaa(), 4),
         }
         assert!(renderer.begin_scaled_world(&gpu).unwrap());
@@ -9009,9 +8404,16 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         let render = |scale, flush_prior, world_flags| {
             let mut renderer = RenderLoop::new();
             let target = gpu.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("prior UI world-scale target"), size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
-                mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC, view_formats: &[],
+                label: Some("prior UI world-scale target"),
+                size: wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
             });
             begin_identity_frame(&gpu, &mut renderer, &target, wgpu::Color::BLACK);
             for (id, rgba) in [(1, [200, 100, 50, 255]), (2, [80, 160, 220, 128]), (3, [0, 255, 0, 255])] {
@@ -9019,7 +8421,9 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             }
             renderer.set_world_scale(&gpu, scale).unwrap();
             renderer.queue_tile(full_row_tile(1, 0.5, 0));
-            if flush_prior { renderer.clear_z(&gpu); }
+            if flush_prior {
+                renderer.clear_z(&gpu);
+            }
             let scaled = renderer.begin_scaled_world(&gpu).unwrap();
             assert!(!scaled, "prior UI requires a full-resolution fallback");
             let stats = renderer.world_scale_observations();
@@ -9056,12 +8460,9 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut readback_encoder =
-            created
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("render_loop tile blend/depth test readback encoder"),
-                });
+        let mut readback_encoder = created.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("render_loop tile blend/depth test readback encoder"),
+        });
         readback_encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: target,
@@ -9077,15 +8478,9 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
                     rows_per_image: Some(1),
                 },
             },
-            wgpu::Extent3d {
-                width: 64,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
+            wgpu::Extent3d { width: 64, height: 1, depth_or_array_layers: 1 },
         );
-        created
-            .queue
-            .submit(std::iter::once(readback_encoder.finish()));
+        created.queue.submit(std::iter::once(readback_encoder.finish()));
         let slice = readback_buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |result| {
             result.expect("readback buffer map_async should succeed on a working device");
@@ -9111,12 +8506,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             &created,
             &mut loop_state,
             &target,
-            wgpu::Color {
-                r: 0.0,
-                g: 0.0,
-                b: 0.5,
-                a: 1.0,
-            },
+            wgpu::Color { r: 0.0, g: 0.0, b: 0.5, a: 1.0 },
         );
         loop_state.upload_texture(
             &created,
@@ -9157,30 +8547,34 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         let mut loop_state = RenderLoop::new();
         let target = new_64px_target(&created);
         loop_state.upload_texture(
-            &created, 401, 1, 1, &[255, 0, 0, 255],
+            &created,
+            401,
+            1,
+            1,
+            &[255, 0, 0, 255],
             crate::texture::TextureOptions::default(),
         );
         loop_state.upload_texture(
-            &created, 402, 1, 1, &[0, 255, 0, 255],
+            &created,
+            402,
+            1,
+            1,
+            &[0, 255, 0, 255],
             crate::texture::TextureOptions::default(),
         );
 
-        let vertices = |z| [
-            draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
-            draw::ComplexVertexInput { coords: [1.0, -1.0, z] },
-            draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
-            draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
-            draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
-            draw::ComplexVertexInput { coords: [-1.0, 1.0, z] },
-        ];
+        let vertices = |z| {
+            [
+                draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
+                draw::ComplexVertexInput { coords: [1.0, -1.0, z] },
+                draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
+                draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
+                draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
+                draw::ComplexVertexInput { coords: [-1.0, 1.0, z] },
+            ]
+        };
         let request = |cache_id, poly_flags, c_alpha| ComplexSurfaceDrawRequest {
-            diffuse: ComplexTextureLayer {
-                cache_id,
-                u_scale: 1.0,
-                v_scale: 1.0,
-                pan_x: 0.0,
-                pan_y: 0.0,
-            },
+            diffuse: ComplexTextureLayer { cache_id, u_scale: 1.0, v_scale: 1.0, pan_x: 0.0, pan_y: 0.0 },
             light_map: None,
             fog_map: None,
             poly_flags,
@@ -9210,8 +8604,10 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             let row = read_64px_row(&created, &target);
             let pixel = &row[32 * 4..32 * 4 + 4];
             for (channel, (&got, want)) in pixel.iter().zip(expected).enumerate() {
-                assert!(got.abs_diff(want) <= 2,
-                    "flags={flags:#010x} alpha={alpha} probe_z={probe_z:?} channel={channel}: expected {want} +-2, got {got}; pixel={pixel:?}");
+                assert!(
+                    got.abs_diff(want) <= 2,
+                    "flags={flags:#010x} alpha={alpha} probe_z={probe_z:?} channel={channel}: expected {want} +-2, got {got}; pixel={pixel:?}"
+                );
             }
         }
     }
@@ -9222,9 +8618,8 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         let gpu = create_device_sync(BackendChoice::Auto, None::<HeadlessSurfaceCreator>)
             .expect("real GPU adapter");
         let options = texture::TextureOptions::default();
-        let layer = |cache_id| ComplexTextureLayer {
-            cache_id, u_scale: 1.0, v_scale: 1.0, pan_x: 0.0, pan_y: 0.0,
-        };
+        let layer =
+            |cache_id| ComplexTextureLayer { cache_id, u_scale: 1.0, v_scale: 1.0, pan_x: 0.0, pan_y: 0.0 };
         let request = |id, light| ComplexSurfaceDrawRequest {
             diffuse: layer(1),
             light_map: if light { Some(layer(id)) } else { None },
@@ -9235,14 +8630,16 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             x_axis: [1.0, 0.0, 0.0, 0.0],
             y_axis: [0.0, 1.0, 0.0, 0.0],
         };
-        let vertices = |left, right| [
-            draw::ComplexVertexInput { coords: [left, -1.0, 0.5] },
-            draw::ComplexVertexInput { coords: [right, -1.0, 0.5] },
-            draw::ComplexVertexInput { coords: [right, 1.0, 0.5] },
-            draw::ComplexVertexInput { coords: [left, -1.0, 0.5] },
-            draw::ComplexVertexInput { coords: [right, 1.0, 0.5] },
-            draw::ComplexVertexInput { coords: [left, 1.0, 0.5] },
-        ];
+        let vertices = |left, right| {
+            [
+                draw::ComplexVertexInput { coords: [left, -1.0, 0.5] },
+                draw::ComplexVertexInput { coords: [right, -1.0, 0.5] },
+                draw::ComplexVertexInput { coords: [right, 1.0, 0.5] },
+                draw::ComplexVertexInput { coords: [left, -1.0, 0.5] },
+                draw::ComplexVertexInput { coords: [right, 1.0, 0.5] },
+                draw::ComplexVertexInput { coords: [left, 1.0, 0.5] },
+            ]
+        };
         for light in [true, false] {
             for encoded in [false, true] {
                 let render = |overwrite| {
@@ -9260,7 +8657,10 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
                     if overwrite {
                         renderer.upload_texture(&gpu, 2, 1, 1, &[0, 127, 0, 0], options);
                     }
-                    renderer.queue_complex_surface(request(if overwrite { 2 } else { 3 }, light), &vertices(0.0, 1.0));
+                    renderer.queue_complex_surface(
+                        request(if overwrite { 2 } else { 3 }, light),
+                        &vertices(0.0, 1.0),
+                    );
                     assert!(unlock_frame(&gpu, &mut renderer, false));
                     read_64px_row(&gpu, &target)
                 };
@@ -9289,22 +8689,20 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             (414, [0, 0, 0, 32]),
             (415, [0, 255, 0, 255]),
         ] {
-            loop_state.upload_texture(
-                &created, id, 1, 1, &texel,
-                crate::texture::TextureOptions::default(),
-            );
+            loop_state.upload_texture(&created, id, 1, 1, &texel, crate::texture::TextureOptions::default());
         }
-        let vertices = |z| [
-            draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
-            draw::ComplexVertexInput { coords: [1.0, -1.0, z] },
-            draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
-            draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
-            draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
-            draw::ComplexVertexInput { coords: [-1.0, 1.0, z] },
-        ];
-        let layer = |cache_id| ComplexTextureLayer {
-            cache_id, u_scale: 1.0, v_scale: 1.0, pan_x: 0.0, pan_y: 0.0,
+        let vertices = |z| {
+            [
+                draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
+                draw::ComplexVertexInput { coords: [1.0, -1.0, z] },
+                draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
+                draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
+                draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
+                draw::ComplexVertexInput { coords: [-1.0, 1.0, z] },
+            ]
         };
+        let layer =
+            |cache_id| ComplexTextureLayer { cache_id, u_scale: 1.0, v_scale: 1.0, pan_x: 0.0, pan_y: 0.0 };
         let request = |cache_id, flags, fog_map| ComplexSurfaceDrawRequest {
             diffuse: layer(cache_id),
             light_map: None,
@@ -9339,8 +8737,10 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             let row = read_64px_row(&created, &target);
             let pixel = &row[32 * 4..32 * 4 + 4];
             for (channel, (&got, want)) in pixel.iter().zip(expected).enumerate() {
-                assert!(got.abs_diff(want) <= 2,
-                    "diffuse={diffuse} occlude={occlude} fog={fog} probe={probe} channel={channel}: expected {want} +-2, got {got}; pixel={pixel:?}");
+                assert!(
+                    got.abs_diff(want) <= 2,
+                    "diffuse={diffuse} occlude={occlude} fog={fog} probe={probe} channel={channel}: expected {want} +-2, got {got}; pixel={pixel:?}"
+                );
             }
         }
     }
@@ -9352,28 +8752,23 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             .expect("expected a real device to be created");
         let mut loop_state = RenderLoop::new();
         let target = new_64px_target(&created);
-        for (id, texel) in [
-            (421, [128, 0, 0, 255]),
-            (422, [64, 64, 64, 255]),
-            (423, [0, 16, 0, 0]),
-            (424, [0, 0, 255, 255]),
-        ] {
-            loop_state.upload_texture(
-                &created, id, 1, 1, &texel,
-                crate::texture::TextureOptions::default(),
-            );
+        for (id, texel) in
+            [(421, [128, 0, 0, 255]), (422, [64, 64, 64, 255]), (423, [0, 16, 0, 0]), (424, [0, 0, 255, 255])]
+        {
+            loop_state.upload_texture(&created, id, 1, 1, &texel, crate::texture::TextureOptions::default());
         }
-        let vertices = |z| [
-            draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
-            draw::ComplexVertexInput { coords: [1.0, -1.0, z] },
-            draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
-            draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
-            draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
-            draw::ComplexVertexInput { coords: [-1.0, 1.0, z] },
-        ];
-        let layer = |cache_id| ComplexTextureLayer {
-            cache_id, u_scale: 1.0, v_scale: 1.0, pan_x: 0.0, pan_y: 0.0,
+        let vertices = |z| {
+            [
+                draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
+                draw::ComplexVertexInput { coords: [1.0, -1.0, z] },
+                draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
+                draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
+                draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
+                draw::ComplexVertexInput { coords: [-1.0, 1.0, z] },
+            ]
         };
+        let layer =
+            |cache_id| ComplexTextureLayer { cache_id, u_scale: 1.0, v_scale: 1.0, pan_x: 0.0, pan_y: 0.0 };
         let request = |cache_id, flags, alpha, light_map, fog_map| ComplexSurfaceDrawRequest {
             diffuse: layer(cache_id),
             light_map,
@@ -9400,15 +8795,18 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
                         );
                         let flags = if candidate { 0x8000_0008 } else { 0x8080_0048 };
                         loop_state.queue_complex_surface(
-                            request(421, flags, if candidate { 255 } else { 0 },
+                            request(
+                                421,
+                                flags,
+                                if candidate { 255 } else { 0 },
                                 if light { Some(layer(422)) } else { None },
-                                if fog { Some(layer(423)) } else { None }),
+                                if fog { Some(layer(423)) } else { None },
+                            ),
                             &vertices(0.5),
                         );
                         if probe {
-                            loop_state.queue_complex_surface(
-                                request(424, 0, 255, None, None), &vertices(0.9),
-                            );
+                            loop_state
+                                .queue_complex_surface(request(424, 0, 255, None, None), &vertices(0.9));
                         }
                         assert!(unlock_frame(&created, &mut loop_state, false));
                         let row = read_64px_row(&created, &target);
@@ -9420,8 +8818,10 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
                             if candidate { 255 } else { 0 },
                         ];
                         for (channel, (&got, want)) in pixel.iter().zip(expected).enumerate() {
-                            assert!(got.abs_diff(want) <= 2,
-                                "candidate={candidate} light={light} fog={fog} probe={probe} channel={channel}: expected {want} +-2, got {got}; pixel={pixel:?}");
+                            assert!(
+                                got.abs_diff(want) <= 2,
+                                "candidate={candidate} light={light} fog={fog} probe={probe} channel={channel}: expected {want} +-2, got {got}; pixel={pixel:?}"
+                            );
                         }
                     }
                 }
@@ -9436,27 +8836,21 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             .expect("expected a real device to be created");
         let mut loop_state = RenderLoop::new();
         let target = new_64px_target(&created);
-        for (id, texel) in [
-            (431, [0, 0, 255, 255]),
-            (432, [255, 0, 0, 128]),
-            (433, [0, 16, 0, 32]),
-        ] {
-            loop_state.upload_texture(
-                &created, id, 1, 1, &texel,
-                crate::texture::TextureOptions::default(),
-            );
+        for (id, texel) in [(431, [0, 0, 255, 255]), (432, [255, 0, 0, 128]), (433, [0, 16, 0, 32])] {
+            loop_state.upload_texture(&created, id, 1, 1, &texel, crate::texture::TextureOptions::default());
         }
-        let vertices = |z| [
-            draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
-            draw::ComplexVertexInput { coords: [1.0, -1.0, z] },
-            draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
-            draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
-            draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
-            draw::ComplexVertexInput { coords: [-1.0, 1.0, z] },
-        ];
-        let layer = |cache_id| ComplexTextureLayer {
-            cache_id, u_scale: 1.0, v_scale: 1.0, pan_x: 0.0, pan_y: 0.0,
+        let vertices = |z| {
+            [
+                draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
+                draw::ComplexVertexInput { coords: [1.0, -1.0, z] },
+                draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
+                draw::ComplexVertexInput { coords: [-1.0, -1.0, z] },
+                draw::ComplexVertexInput { coords: [1.0, 1.0, z] },
+                draw::ComplexVertexInput { coords: [-1.0, 1.0, z] },
+            ]
         };
+        let layer =
+            |cache_id| ComplexTextureLayer { cache_id, u_scale: 1.0, v_scale: 1.0, pan_x: 0.0, pan_y: 0.0 };
         let request = |cache_id, flags, alpha, fog_map| ComplexSurfaceDrawRequest {
             diffuse: layer(cache_id),
             light_map: None,
@@ -9484,8 +8878,10 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             let row = read_64px_row(&created, &target);
             let pixel = &row[32 * 4..32 * 4 + 4];
             for (channel, (&got, want)) in pixel.iter().zip(expected).enumerate() {
-                assert!(got.abs_diff(want) <= 2,
-                    "flags={flags:#010x} alpha={alpha} z={z} channel={channel}: expected {want} +-2, got {got}; pixel={pixel:?}");
+                assert!(
+                    got.abs_diff(want) <= 2,
+                    "flags={flags:#010x} alpha={alpha} z={z} channel={channel}: expected {want} +-2, got {got}; pixel={pixel:?}"
+                );
             }
         }
     }
@@ -9599,12 +8995,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             2,
             1,
             wgpu::TextureFormat::Rgba8Unorm,
-            wgpu::Color {
-                r: gray,
-                g: gray,
-                b: gray,
-                a: 1.0,
-            },
+            wgpu::Color { r: gray, g: gray, b: gray, a: 1.0 },
         );
         let mut scene = reference_perspective_scene();
         scene.gamma = 2.0;
@@ -9618,9 +9009,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         .read_info()
         .expect("expected a valid PNG header");
         let mut buffer = vec![0; reader.output_buffer_size().expect("expected a frame size")];
-        reader
-            .next_frame(&mut buffer)
-            .expect("expected the PNG pixel data to decode");
+        reader.next_frame(&mut buffer).expect("expected the PNG pixel data to decode");
         for (index, channel) in buffer.iter().enumerate() {
             assert!(
                 channel.abs_diff(128) <= 1,
@@ -9677,24 +9066,12 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             calls += 1;
             Some(vec![255u8; 8])
         };
-        assert!(loop_state.draw_native_text(
-            &created,
-            &layout,
-            &glyphs,
-            &[],
-            50.0,
-            50.0,
-            &mut rasterize,
-        ));
+        assert!(loop_state.draw_native_text(&created, &layout, &glyphs, &[], 50.0, 50.0, &mut rasterize,));
         assert_eq!(calls, 1, "a cache miss must rasterize exactly once");
         assert!(unlock_frame(&created, &mut loop_state, false));
         let row = read_64px_row(&created, &target);
         assert!(row[2 * 4] > 200, "glyph column 2 should be lit: {row:?}");
-        assert_eq!(
-            row[60 * 4],
-            0,
-            "column 60 is past the glyph and must stay black"
-        );
+        assert_eq!(row[60 * 4], 0, "column 60 is past the glyph and must stay black");
 
         // Second frame, same glyph: the atlas hit must not rasterize again.
         begin_identity_frame(&created, &mut loop_state, &target, wgpu::Color::BLACK);
@@ -9703,22 +9080,11 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
             calls += 1;
             Some(vec![255u8; 8])
         };
-        assert!(loop_state.draw_native_text(
-            &created,
-            &layout,
-            &glyphs,
-            &[],
-            50.0,
-            50.0,
-            &mut rasterize,
-        ));
+        assert!(loop_state.draw_native_text(&created, &layout, &glyphs, &[], 50.0, 50.0, &mut rasterize,));
         assert_eq!(calls, 0, "a cache hit must not rasterize");
         assert!(unlock_frame(&created, &mut loop_state, false));
         let row = read_64px_row(&created, &target);
-        assert!(
-            row[2 * 4] > 200,
-            "cached glyph column 2 should still be lit"
-        );
+        assert!(row[2 * 4] > 200, "cached glyph column 2 should still be lit");
     }
 
     #[test]
@@ -9733,14 +9099,19 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
         // Reuse the same glyph across both transitions: stale atlas hits must not hide it.
         for mipmaps in [true, false, true] {
             loop_state.set_quality(Quality {
-                mipmaps, alpha_to_coverage: true, smooth_lightmaps: true,
-                post: draw::WorldPost::default(), hdr: false,
+                mipmaps,
+                alpha_to_coverage: true,
+                smooth_lightmaps: true,
+                post: draw::WorldPost::default(),
+                hdr: false,
             });
             begin_identity_frame(&created, &mut loop_state, &target, wgpu::Color::BLACK);
-            assert!(loop_state.draw_native_text(
-                &created, &layout, &glyphs, &[], 50.0, 50.0,
-                &mut |_| Some(vec![255u8; 8]),
-            ), "glyph submission after mipmaps={mipmaps}");
+            assert!(
+                loop_state.draw_native_text(&created, &layout, &glyphs, &[], 50.0, 50.0, &mut |_| Some(
+                    vec![255u8; 8]
+                ),),
+                "glyph submission after mipmaps={mipmaps}"
+            );
             assert!(unlock_frame(&created, &mut loop_state, false));
             let row = read_64px_row(&created, &target);
             assert!(row[2 * 4] > 200, "glyph disappeared after mipmaps={mipmaps}");
@@ -9760,15 +9131,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 
         begin_identity_frame(&created, &mut loop_state, &target, wgpu::Color::BLACK);
         let mut rasterize = |_index: usize| None;
-        assert!(!loop_state.draw_native_text(
-            &created,
-            &layout,
-            &glyphs,
-            &[],
-            50.0,
-            50.0,
-            &mut rasterize,
-        ));
+        assert!(!loop_state.draw_native_text(&created, &layout, &glyphs, &[], 50.0, 50.0, &mut rasterize,));
         assert!(unlock_frame(&created, &mut loop_state, false));
         let row = read_64px_row(&created, &target);
         assert!(
@@ -9790,18 +9153,7 @@ fn f(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 
         begin_identity_frame(&created, &mut loop_state, &target, wgpu::Color::BLACK);
         let mut rasterize = |_index: usize| Some(vec![255u8; 8]);
-        assert!(loop_state.draw_native_text(
-            &created,
-            &layout,
-            &glyphs,
-            &[],
-            50.0,
-            50.0,
-            &mut rasterize,
-        ));
-        assert!(
-            loop_state.batches.is_empty(),
-            "a fully clipped glyph must queue no tile"
-        );
+        assert!(loop_state.draw_native_text(&created, &layout, &glyphs, &[], 50.0, 50.0, &mut rasterize,));
+        assert!(loop_state.batches.is_empty(), "a fully clipped glyph must queue no tile");
     }
 }

@@ -155,14 +155,7 @@ impl RenderLoop {
         }
         // `PinnedPages` (L413) lives for this one pass.
         self.text_atlas.begin_draw();
-        let drawn = self.draw_native_text_passes(
-            created,
-            layout,
-            glyphs,
-            underlines,
-            (fx2, fy2),
-            rasterize,
-        );
+        let drawn = self.draw_native_text_passes(created, layout, glyphs, underlines, (fx2, fy2), rasterize);
         self.text_atlas.end_draw();
         drawn
     }
@@ -199,19 +192,14 @@ impl RenderLoop {
                         height: glyph.raster_height,
                         coverage: &coverage,
                     };
-                    let Ok(prepared) = self.text_atlas.prepare_glyph(glyph.key.clone(), &raster)
-                    else {
+                    let Ok(prepared) = self.text_atlas.prepare_glyph(glyph.key.clone(), &raster) else {
                         return false;
                     };
                     self.apply_native_text_upload(created, &prepared);
                     prepared.slot
                 }
             };
-            placed.push(PlacedGlyph {
-                left: glyph.draw_left as f32,
-                top: glyph.draw_top as f32,
-                slot,
-            });
+            placed.push(PlacedGlyph { left: glyph.draw_left as f32, top: glyph.draw_top as f32, slot });
         }
 
         // Solid pixel for underlines (L428-430), only when underlines exist.
@@ -265,8 +253,7 @@ impl RenderLoop {
             };
             let rect = AtlasRect {
                 offset_x: underline.start as f32,
-                offset_y: (underline.baseline - underline.position - underline.thickness * 0.5)
-                    as f32,
+                offset_y: (underline.baseline - underline.position - underline.thickness * 0.5) as f32,
                 width,
                 height: underline.thickness as f32,
             };
@@ -291,10 +278,7 @@ impl RenderLoop {
     ) -> bool {
         // Page lookup (L702-705). Pages not in the texture cache are missing.
         let cache_id = native_text_page_cache_id(slot.page);
-        let page_ready = self
-            .texture_cache
-            .get(cache_id)
-            .is_some_and(|page| page.width > 0);
+        let page_ready = self.texture_cache.get(cache_id).is_some_and(|page| page.width > 0);
         if !page_ready || rect.width <= 0.0 || rect.height <= 0.0 {
             return false;
         }
@@ -426,11 +410,7 @@ impl RenderLoop {
                     cache_id,
                     page_size,
                     page_size,
-                    SamplerKey {
-                        clamp_u: true,
-                        clamp_v: true,
-                        no_smooth: false,
-                    },
+                    SamplerKey { clamp_u: true, clamp_v: true, no_smooth: false },
                 );
             }
             let written = self.texture_cache.write_rgba8_region(

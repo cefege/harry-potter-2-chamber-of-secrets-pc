@@ -41,7 +41,8 @@ fn preserve_coverage(rgba: &mut [u8], target: f32) {
         if coverage(rgba, mid) < target { lo = mid } else { hi = mid }
     }
     // Coverage moves in steps; take whichever bound lands closer to the target.
-    let scale = if (coverage(rgba, lo) - target).abs() < (coverage(rgba, hi) - target).abs() { lo } else { hi };
+    let scale =
+        if (coverage(rgba, lo) - target).abs() < (coverage(rgba, hi) - target).abs() { lo } else { hi };
     for p in rgba.as_chunks_mut::<4>().0 {
         p[3] = (f32::from(p[3]) * scale).round().clamp(0., 255.) as u8;
     }
@@ -164,7 +165,11 @@ mod tests {
         }
         let target = coverage(&img, 1.);
         for (_, _, level) in generate(32, 32, &img, false).iter().take(3) {
-            assert!((coverage(level, 1.) - target).abs() < 0.08, "coverage {} vs {target}", coverage(level, 1.));
+            assert!(
+                (coverage(level, 1.) - target).abs() < 0.08,
+                "coverage {} vs {target}",
+                coverage(level, 1.)
+            );
         }
     }
 }

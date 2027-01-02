@@ -114,13 +114,7 @@ impl Page {
     /// Empty page. Cursor starts at `(1, 0)`: texel `(0, 0)` is reserved for the
     /// solid white texel (`NativeText.cpp` L233-237, L260-261).
     fn fresh(size: u32) -> Self {
-        Self {
-            size,
-            next_x: 1,
-            next_y: 0,
-            row_height: 1,
-            last_use: 0,
-        }
+        Self { size, next_x: 1, next_y: 0, row_height: 1, last_use: 0 }
     }
 
     /// Pure shelf placement. Mirrors the wrap rule in `FindPageForRectangle`
@@ -133,10 +127,7 @@ impl Page {
             x = 0;
             y = y.saturating_add(self.row_height);
         }
-        if width > self.size
-            || x.saturating_add(width) > self.size
-            || y.saturating_add(height) > self.size
-        {
+        if width > self.size || x.saturating_add(width) > self.size || y.saturating_add(height) > self.size {
             return None;
         }
         Some((x, y))
@@ -149,11 +140,7 @@ impl Page {
         let (x, y) = self.place(width, height)?;
         self.next_x = x + width;
         self.next_y = y;
-        self.row_height = if wrapped {
-            height
-        } else {
-            self.row_height.max(height)
-        };
+        self.row_height = if wrapped { height } else { self.row_height.max(height) };
         Some((x, y))
     }
 }
@@ -277,28 +264,15 @@ impl TextAtlas {
         glyph: &RasterizedGlyph<'_>,
     ) -> Result<PreparedSlot, AtlasError> {
         if let Some(slot) = self.touch_cached_glyph(&key) {
-            return Ok(PreparedSlot {
-                slot,
-                uploads: Vec::new(),
-                evicted_page: None,
-            });
+            return Ok(PreparedSlot { slot, uploads: Vec::new(), evicted_page: None });
         }
 
-        let outer_width = glyph
-            .width
-            .checked_add(PADDING * 2)
-            .ok_or(AtlasError::GlyphTooLarge)?;
-        let outer_height = glyph
-            .height
-            .checked_add(PADDING * 2)
-            .ok_or(AtlasError::GlyphTooLarge)?;
+        let outer_width = glyph.width.checked_add(PADDING * 2).ok_or(AtlasError::GlyphTooLarge)?;
+        let outer_height = glyph.height.checked_add(PADDING * 2).ok_or(AtlasError::GlyphTooLarge)?;
 
         // Preflight: the padded rectangle must fit on an empty page, or no eviction
         // can ever make room. Checked before any page is created or evicted.
-        if Page::fresh(self.page_size)
-            .place(outer_width, outer_height)
-            .is_none()
-        {
+        if Page::fresh(self.page_size).place(outer_width, outer_height).is_none() {
             return Err(AtlasError::GlyphTooLarge);
         }
 
@@ -331,11 +305,7 @@ impl TextAtlas {
         self.touch_page(placed.page);
         self.pin(placed.page);
 
-        Ok(PreparedSlot {
-            slot,
-            uploads,
-            evicted_page: placed.evicted_page,
-        })
+        Ok(PreparedSlot { slot, uploads, evicted_page: placed.evicted_page })
     }
 
     /// Slot of the solid white texel at `(0, 0)` of page 0. Mirrors
@@ -349,13 +319,7 @@ impl TextAtlas {
         self.touch_page(0);
         self.pin(0);
         Ok(PreparedSlot {
-            slot: AtlasSlot {
-                page: 0,
-                x: 0,
-                y: 0,
-                width: 1,
-                height: 1,
-            },
+            slot: AtlasSlot { page: 0, x: 0, y: 0, width: 1, height: 1 },
             uploads,
             evicted_page: None,
         })
@@ -371,23 +335,13 @@ impl TextAtlas {
     ) -> Option<Placed> {
         for (index, page) in self.pages.iter_mut().enumerate() {
             if let Some((x, y)) = page.allocate(width, height) {
-                return Some(Placed {
-                    page: index as u32,
-                    x,
-                    y,
-                    evicted_page: None,
-                });
+                return Some(Placed { page: index as u32, x, y, evicted_page: None });
             }
         }
 
         if let Some(index) = self.create_page(uploads) {
             let (x, y) = self.pages[index as usize].allocate(width, height)?;
-            return Some(Placed {
-                page: index,
-                x,
-                y,
-                evicted_page: None,
-            });
+            return Some(Placed { page: index, x, y, evicted_page: None });
         }
 
         // Strict `<` over ascending page index: ties go to the lowest index.
@@ -409,12 +363,7 @@ impl TextAtlas {
         self.glyphs.retain(|_, slot| slot.page != victim_page);
         self.generation += 1;
         let (x, y) = self.pages[victim].allocate(width, height)?;
-        Some(Placed {
-            page: victim_page,
-            x,
-            y,
-            evicted_page: Some(victim_page),
-        })
+        Some(Placed { page: victim_page, x, y, evicted_page: Some(victim_page) })
     }
 
     /// Mirrors `CreatePage` (`NativeText.cpp` L224-282). Enforces the page limit and the
@@ -455,11 +404,7 @@ impl TextAtlas {
 /// Expands 8-bit coverage into the padded RGBA8 outer rectangle (`NativeText.cpp` L148-160):
 /// zeroed outer rectangle, then each glyph texel at `(row + PADDING, col + PADDING)` as
 /// `(255, 255, 255, coverage)`.
-fn pack_outer_rectangle(
-    glyph: &RasterizedGlyph<'_>,
-    outer_width: u32,
-    outer_height: u32,
-) -> Vec<u8> {
+fn pack_outer_rectangle(glyph: &RasterizedGlyph<'_>, outer_width: u32, outer_height: u32) -> Vec<u8> {
     let outer_w = outer_width as usize;
     let width = glyph.width as usize;
     let height = glyph.height as usize;
@@ -496,45 +441,18 @@ mod tests {
     fn first_glyph_lands_after_solid_texel() {
         let mut atlas = TextAtlas::new();
         let cov = [1u8, 2, 3, 4];
-        let glyph = RasterizedGlyph {
-            width: 2,
-            height: 2,
-            coverage: &cov,
-        };
+        let glyph = RasterizedGlyph { width: 2, height: 2, coverage: &cov };
         atlas.begin_draw();
         let prepared = atlas.prepare_glyph(key(1), &glyph).unwrap();
         atlas.end_draw();
 
-        assert_eq!(
-            prepared.slot,
-            AtlasSlot {
-                page: 0,
-                x: 2,
-                y: 1,
-                width: 2,
-                height: 2
-            }
-        );
+        assert_eq!(prepared.slot, AtlasSlot { page: 0, x: 2, y: 1, width: 2, height: 2 });
         assert_eq!(prepared.uploads.len(), 2);
         assert_eq!(
             prepared.uploads[0],
-            PageUpload {
-                page: 0,
-                x: 0,
-                y: 0,
-                width: 1,
-                height: 1,
-                rgba: vec![255; 4],
-            }
+            PageUpload { page: 0, x: 0, y: 0, width: 1, height: 1, rgba: vec![255; 4] }
         );
-        assert_eq!(
-            (
-                prepared.uploads[1].page,
-                prepared.uploads[1].x,
-                prepared.uploads[1].y
-            ),
-            (0, 1, 0)
-        );
+        assert_eq!((prepared.uploads[1].page, prepared.uploads[1].x, prepared.uploads[1].y), (0, 1, 0));
         assert_eq!(prepared.uploads[1].width, 4);
         assert_eq!(prepared.uploads[1].height, 4);
         assert_eq!(prepared.evicted_page, None);
@@ -546,26 +464,9 @@ mod tests {
         let cov_a = [1u8; 4];
         let cov_b = [1u8; 6];
         atlas.begin_draw();
-        atlas
-            .prepare_glyph(
-                key(1),
-                &RasterizedGlyph {
-                    width: 2,
-                    height: 2,
-                    coverage: &cov_a,
-                },
-            )
-            .unwrap();
-        let second = atlas
-            .prepare_glyph(
-                key(2),
-                &RasterizedGlyph {
-                    width: 3,
-                    height: 2,
-                    coverage: &cov_b,
-                },
-            )
-            .unwrap();
+        atlas.prepare_glyph(key(1), &RasterizedGlyph { width: 2, height: 2, coverage: &cov_a }).unwrap();
+        let second =
+            atlas.prepare_glyph(key(2), &RasterizedGlyph { width: 3, height: 2, coverage: &cov_b }).unwrap();
         atlas.end_draw();
 
         assert_eq!(second.slot.page, 0);
@@ -578,11 +479,7 @@ mod tests {
     fn shelf_wraps_to_next_row_then_new_page() {
         let mut atlas = TextAtlas::with_page_size(10);
         let cov = [1u8; 9];
-        let glyph = RasterizedGlyph {
-            width: 3,
-            height: 3,
-            coverage: &cov,
-        };
+        let glyph = RasterizedGlyph { width: 3, height: 3, coverage: &cov };
         atlas.begin_draw();
         let a = atlas.prepare_glyph(key(1), &glyph).unwrap();
         let b = atlas.prepare_glyph(key(2), &glyph).unwrap();
@@ -590,53 +487,14 @@ mod tests {
         let d = atlas.prepare_glyph(key(4), &glyph).unwrap();
         atlas.end_draw();
 
-        assert_eq!(
-            a.slot,
-            AtlasSlot {
-                page: 0,
-                x: 2,
-                y: 1,
-                width: 3,
-                height: 3
-            }
-        );
-        assert_eq!(
-            b.slot,
-            AtlasSlot {
-                page: 0,
-                x: 1,
-                y: 6,
-                width: 3,
-                height: 3
-            }
-        );
-        assert_eq!(
-            c.slot,
-            AtlasSlot {
-                page: 0,
-                x: 6,
-                y: 6,
-                width: 3,
-                height: 3
-            }
-        );
-        assert_eq!(
-            d.slot,
-            AtlasSlot {
-                page: 1,
-                x: 2,
-                y: 1,
-                width: 3,
-                height: 3
-            }
-        );
+        assert_eq!(a.slot, AtlasSlot { page: 0, x: 2, y: 1, width: 3, height: 3 });
+        assert_eq!(b.slot, AtlasSlot { page: 0, x: 1, y: 6, width: 3, height: 3 });
+        assert_eq!(c.slot, AtlasSlot { page: 0, x: 6, y: 6, width: 3, height: 3 });
+        assert_eq!(d.slot, AtlasSlot { page: 1, x: 2, y: 1, width: 3, height: 3 });
         assert_eq!(d.uploads.len(), 2);
         assert_eq!(d.uploads[0].page, 1);
         assert_eq!(d.uploads[0].rgba, vec![255; 4]);
-        assert_eq!(
-            (d.uploads[1].page, d.uploads[1].x, d.uploads[1].y),
-            (1, 1, 0)
-        );
+        assert_eq!((d.uploads[1].page, d.uploads[1].x, d.uploads[1].y), (1, 1, 0));
         assert_eq!(atlas.page_count(), 2);
     }
 
@@ -644,11 +502,7 @@ mod tests {
     fn existing_key_returns_same_slot_without_upload() {
         let mut atlas = TextAtlas::new();
         let cov = [9u8; 4];
-        let glyph = RasterizedGlyph {
-            width: 2,
-            height: 2,
-            coverage: &cov,
-        };
+        let glyph = RasterizedGlyph { width: 2, height: 2, coverage: &cov };
         atlas.begin_draw();
         let first = atlas.prepare_glyph(key(1), &glyph).unwrap();
         let second = atlas.prepare_glyph(key(1), &glyph).unwrap();
@@ -663,11 +517,7 @@ mod tests {
     fn rgba_layout_for_2x2_glyph() {
         let mut atlas = TextAtlas::new();
         let cov = [10u8, 20, 30, 40];
-        let glyph = RasterizedGlyph {
-            width: 2,
-            height: 2,
-            coverage: &cov,
-        };
+        let glyph = RasterizedGlyph { width: 2, height: 2, coverage: &cov };
         atlas.begin_draw();
         let prepared = atlas.prepare_glyph(key(1), &glyph).unwrap();
         atlas.end_draw();
@@ -698,11 +548,7 @@ mod tests {
     fn lru_evicts_least_recently_used_unpinned_page() {
         let mut atlas = TextAtlas::with_page_size(10);
         let cov = [7u8; 49];
-        let glyph = RasterizedGlyph {
-            width: 7,
-            height: 7,
-            coverage: &cov,
-        };
+        let glyph = RasterizedGlyph { width: 7, height: 7, coverage: &cov };
         for n in 1..=4 {
             atlas.begin_draw();
             let prepared = atlas.prepare_glyph(key(n), &glyph).unwrap();
@@ -733,11 +579,7 @@ mod tests {
     fn pinned_page_is_skipped_by_eviction() {
         let mut atlas = TextAtlas::with_page_size(10);
         let cov = [7u8; 49];
-        let glyph = RasterizedGlyph {
-            width: 7,
-            height: 7,
-            coverage: &cov,
-        };
+        let glyph = RasterizedGlyph { width: 7, height: 7, coverage: &cov };
         for n in 1..=4 {
             atlas.begin_draw();
             atlas.prepare_glyph(key(n), &glyph).unwrap();
@@ -759,11 +601,7 @@ mod tests {
     fn all_pages_pinned_returns_no_page_available() {
         let mut atlas = TextAtlas::with_page_size(10);
         let cov = [7u8; 49];
-        let glyph = RasterizedGlyph {
-            width: 7,
-            height: 7,
-            coverage: &cov,
-        };
+        let glyph = RasterizedGlyph { width: 7, height: 7, coverage: &cov };
         for n in 1..=4 {
             atlas.begin_draw();
             atlas.prepare_glyph(key(n), &glyph).unwrap();
@@ -787,11 +625,7 @@ mod tests {
     fn reset_clears_everything() {
         let mut atlas = TextAtlas::new();
         let cov = [0u8; 4];
-        let glyph = RasterizedGlyph {
-            width: 2,
-            height: 2,
-            coverage: &cov,
-        };
+        let glyph = RasterizedGlyph { width: 2, height: 2, coverage: &cov };
         atlas.begin_draw();
         atlas.prepare_glyph(key(1), &glyph).unwrap();
         atlas.end_draw();
@@ -815,25 +649,11 @@ mod tests {
         let cov8 = [0u8; 64];
         let cov9 = [0u8; 81];
         assert_eq!(
-            atlas.prepare_glyph(
-                key(1),
-                &RasterizedGlyph {
-                    width: 8,
-                    height: 8,
-                    coverage: &cov8,
-                },
-            ),
+            atlas.prepare_glyph(key(1), &RasterizedGlyph { width: 8, height: 8, coverage: &cov8 },),
             Err(AtlasError::GlyphTooLarge)
         );
         assert_eq!(
-            atlas.prepare_glyph(
-                key(2),
-                &RasterizedGlyph {
-                    width: 9,
-                    height: 9,
-                    coverage: &cov9,
-                },
-            ),
+            atlas.prepare_glyph(key(2), &RasterizedGlyph { width: 9, height: 9, coverage: &cov9 },),
             Err(AtlasError::GlyphTooLarge)
         );
         assert_eq!(atlas.page_count(), 0);
@@ -843,24 +663,11 @@ mod tests {
     fn wide_glyph_wraps_onto_second_row_and_fits() {
         let mut atlas = TextAtlas::with_page_size(10);
         let cov = [5u8; 8];
-        let glyph = RasterizedGlyph {
-            width: 8,
-            height: 1,
-            coverage: &cov,
-        };
+        let glyph = RasterizedGlyph { width: 8, height: 1, coverage: &cov };
         atlas.begin_draw();
         let prepared = atlas.prepare_glyph(key(1), &glyph).unwrap();
         atlas.end_draw();
-        assert_eq!(
-            prepared.slot,
-            AtlasSlot {
-                page: 0,
-                x: 1,
-                y: 2,
-                width: 8,
-                height: 1
-            }
-        );
+        assert_eq!(prepared.slot, AtlasSlot { page: 0, x: 1, y: 2, width: 8, height: 1 });
         assert_eq!((prepared.uploads[1].x, prepared.uploads[1].y), (0, 1));
     }
 
@@ -869,14 +676,7 @@ mod tests {
         let mut atlas = TextAtlas::new();
         let cov = [1u8; 3];
         assert_eq!(
-            atlas.prepare_glyph(
-                key(1),
-                &RasterizedGlyph {
-                    width: 2,
-                    height: 2,
-                    coverage: &cov,
-                },
-            ),
+            atlas.prepare_glyph(key(1), &RasterizedGlyph { width: 2, height: 2, coverage: &cov },),
             Err(AtlasError::InvalidCoverage)
         );
         assert_eq!(atlas.page_count(), 0);
@@ -888,16 +688,7 @@ mod tests {
         atlas.begin_draw();
         let prepared = atlas.prepare_solid_pixel().unwrap();
         atlas.end_draw();
-        assert_eq!(
-            prepared.slot,
-            AtlasSlot {
-                page: 0,
-                x: 0,
-                y: 0,
-                width: 1,
-                height: 1
-            }
-        );
+        assert_eq!(prepared.slot, AtlasSlot { page: 0, x: 0, y: 0, width: 1, height: 1 });
         assert_eq!(prepared.uploads.len(), 1);
         assert_eq!(prepared.uploads[0].rgba, vec![255; 4]);
         assert_eq!(atlas.page_count(), 1);
@@ -908,20 +699,10 @@ mod tests {
         let mut atlas = TextAtlas::with_page_size(PADDING * 2 + 1);
         let cov: [u8; 0] = [];
         assert_eq!(
-            atlas.prepare_glyph(
-                key(1),
-                &RasterizedGlyph {
-                    width: 0,
-                    height: 0,
-                    coverage: &cov,
-                },
-            ),
+            atlas.prepare_glyph(key(1), &RasterizedGlyph { width: 0, height: 0, coverage: &cov },),
             Err(AtlasError::NoPageAvailable)
         );
-        assert_eq!(
-            atlas.prepare_solid_pixel(),
-            Err(AtlasError::NoPageAvailable)
-        );
+        assert_eq!(atlas.prepare_solid_pixel(), Err(AtlasError::NoPageAvailable));
         assert_eq!(atlas.page_count(), 0);
     }
 }

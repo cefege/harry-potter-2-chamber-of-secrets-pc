@@ -18,8 +18,15 @@ fn select_format_features(
 }
 
 /// Format capabilities available to the created device, not merely its adapter.
-pub(crate) fn effective_format_features(created: &CreatedDevice, format: wgpu::TextureFormat) -> wgpu::TextureFormatFeatures {
-    select_format_features(format, created.device.features(), created.adapter.get_texture_format_features(format))
+pub(crate) fn effective_format_features(
+    created: &CreatedDevice,
+    format: wgpu::TextureFormat,
+) -> wgpu::TextureFormatFeatures {
+    select_format_features(
+        format,
+        created.device.features(),
+        created.adapter.get_texture_format_features(format),
+    )
 }
 
 /// The persisted UI values are 0 (off), 2 and 4; WGPU uses 1 for off.
@@ -91,32 +98,24 @@ impl PreparedMsaa {
             return Err("MSAA target dimensions exceed device limits".into());
         }
         if count.get() == 1 {
-            return Ok(Self {
-                count,
-                size,
-                format,
-                color: None,
-                depth: None,
-            });
+            return Ok(Self { count, size, format, color: None, depth: None });
         }
         let color_features = effective_format_features(created, format);
         let depth_features = effective_format_features(created, draw::DEPTH_FORMAT);
-        if !color_features
-            .allowed_usages
-            .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
-            || !depth_features
-                .allowed_usages
-                .contains(wgpu::TextureUsages::RENDER_ATTACHMENT | if sampleable_depth { wgpu::TextureUsages::TEXTURE_BINDING } else { wgpu::TextureUsages::empty() })
+        if !color_features.allowed_usages.contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
+            || !depth_features.allowed_usages.contains(
+                wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | if sampleable_depth {
+                        wgpu::TextureUsages::TEXTURE_BINDING
+                    } else {
+                        wgpu::TextureUsages::empty()
+                    },
+            )
             || !color_features.flags.sample_count_supported(count.get())
             || !depth_features.flags.sample_count_supported(count.get())
-            || !color_features
-                .flags
-                .contains(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_RESOLVE)
+            || !color_features.flags.contains(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_RESOLVE)
         {
-            return Err(format!(
-                "{}x MSAA is unsupported for the color/depth formats",
-                count.get()
-            ));
+            return Err(format!("{}x MSAA is unsupported for the color/depth formats", count.get()));
         }
         let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
@@ -124,11 +123,7 @@ impl PreparedMsaa {
         let make = |label, format, usage| {
             let texture = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
-                size: wgpu::Extent3d {
-                    width: size.0,
-                    height: size.1,
-                    depth_or_array_layers: 1,
-                },
+                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
                 mip_level_count: 1,
                 sample_count: count.get(),
                 dimension: wgpu::TextureDimension::D2,
@@ -140,7 +135,12 @@ impl PreparedMsaa {
             (texture, view)
         };
         let color = make("hp2 MSAA color", format, wgpu::TextureUsages::RENDER_ATTACHMENT);
-        let depth_usage = wgpu::TextureUsages::RENDER_ATTACHMENT | if sampleable_depth { wgpu::TextureUsages::TEXTURE_BINDING } else { wgpu::TextureUsages::empty() };
+        let depth_usage = wgpu::TextureUsages::RENDER_ATTACHMENT
+            | if sampleable_depth {
+                wgpu::TextureUsages::TEXTURE_BINDING
+            } else {
+                wgpu::TextureUsages::empty()
+            };
         let depth = make("hp2 MSAA depth", draw::DEPTH_FORMAT, depth_usage);
         let poll = device.poll(wgpu::PollType::wait_indefinitely());
         let memory_error = pollster::block_on(memory.pop());
@@ -151,13 +151,7 @@ impl PreparedMsaa {
         if let Some(error) = error {
             return Err(format!("MSAA allocation failed: {error}"));
         }
-        Ok(Self {
-            count,
-            size,
-            format,
-            color: Some(color),
-            depth: Some(depth),
-        })
+        Ok(Self { count, size, format, color: Some(color), depth: Some(depth) })
     }
 }
 
@@ -172,7 +166,8 @@ mod tests {
         let ordinary = select_format_features(format, wgpu::Features::empty(), adapter);
         assert!(!ordinary.flags.sample_count_supported(2));
         assert!(ordinary.flags.sample_count_supported(4));
-        let enabled = select_format_features(format, wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, adapter);
+        let enabled =
+            select_format_features(format, wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, adapter);
         assert_eq!(enabled, adapter);
         assert!(enabled.flags.sample_count_supported(2));
     }
@@ -190,11 +185,9 @@ mod tests {
 
     #[test]
     fn real_gpu_prepares_and_resolves_and_rejected_change_keeps_previous() {
-        let gpu = crate::create_device_sync(
-            crate::BackendChoice::Auto,
-            None::<crate::HeadlessSurfaceCreator>,
-        )
-        .expect("GPU adapter required");
+        let gpu =
+            crate::create_device_sync(crate::BackendChoice::Auto, None::<crate::HeadlessSurfaceCreator>)
+                .expect("GPU adapter required");
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let count = [4, 2]
             .into_iter()
@@ -206,19 +199,12 @@ mod tests {
         let canceled = PreparedMsaa::prepare(&gpu, format, (8, 8), count).unwrap();
         drop(canceled);
         assert!(PreparedMsaa::prepare(&gpu, format, (0, 16), count).is_err());
-        assert!(
-            PreparedMsaa::prepare(&gpu, wgpu::TextureFormat::Bc1RgbaUnorm, (16, 16), count)
-                .is_err()
-        );
+        assert!(PreparedMsaa::prepare(&gpu, wgpu::TextureFormat::Bc1RgbaUnorm, (16, 16), count).is_err());
         let active = targets.active().unwrap();
         assert_eq!(active.size, (16, 16));
         let resolve = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("MSAA resolve test"),
-            size: wgpu::Extent3d {
-                width: 16,
-                height: 16,
-                depth_or_array_layers: 1,
-            },
+            size: wgpu::Extent3d { width: 16, height: 16, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -229,44 +215,43 @@ mod tests {
         let view = resolve.create_view(&Default::default());
         let validation = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let shader = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("MSAA coverage test"), source: wgpu::ShaderSource::Wgsl(r#"
+            label: Some("MSAA coverage test"),
+            source: wgpu::ShaderSource::Wgsl(
+                r#"
                 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
                     let p = array<vec2f, 3>(vec2f(-0.91, -0.91), vec2f(0.91, -0.91), vec2f(-0.91, 0.83));
                     return vec4f(p[i], 0., 1.);
                 }
                 @fragment fn fs() -> @location(0) vec4f { return vec4f(1., 0., 0., 1.); }
-            "#.into()),
+            "#
+                .into(),
+            ),
         });
-        let pipeline = gpu
-            .device
-            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("MSAA coverage test"),
-                layout: None,
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vs"),
-                    compilation_options: Default::default(),
-                    buffers: &[],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some("fs"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: None,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                primitive: Default::default(),
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState {
-                    count: count.get(),
-                    ..Default::default()
-                },
-                multiview_mask: None,
-                cache: None,
-            });
+        let pipeline = gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("MSAA coverage test"),
+            layout: None,
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState { count: count.get(), ..Default::default() },
+            multiview_mask: None,
+            cache: None,
+        });
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         {
             let _depth = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -302,9 +287,7 @@ mod tests {
             pass.draw(0..3, 0..1);
         }
         gpu.queue.submit([encoder.finish()]);
-        gpu.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .unwrap();
+        gpu.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
         assert!(pollster::block_on(validation.pop()).is_none());
         let pixels = crate::capture::read_texture_rgba8(&gpu, &resolve).unwrap();
         assert!(
