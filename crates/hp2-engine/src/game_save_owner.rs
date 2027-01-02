@@ -15,16 +15,29 @@ struct CoreSaveGameOps<'a> {
     /// the "Saving" progress screen and the slow-task scope.
     quiet: bool,
     package_saved: Cell<bool>,
+    /// Threaded save (see `threaded`): the slot position whose package is serialized to
+    /// memory; its publication, hub-file step and persistent cache copy are deferred.
+    buffered: Option<i32>,
+    job: RefCell<Option<threaded::WriterJob>>,
 }
 
 impl<'a> CoreSaveGameOps<'a> {
     fn new(access: CoreAccess<'a>) -> Self {
-        Self { access, slow_task: RefCell::new(None), quiet: false, package_saved: Cell::new(false) }
+        Self {
+            access, slow_task: RefCell::new(None), quiet: false, package_saved: Cell::new(false),
+            buffered: None, job: RefCell::new(None),
+        }
     }
 
     #[cfg(unix)]
     fn quiet(access: CoreAccess<'a>) -> Self {
-        Self { access, slow_task: RefCell::new(None), quiet: true, package_saved: Cell::new(false) }
+        Self { quiet: true, ..Self::new(access) }
+    }
+
+    /// Like a forked child's operations (no progress screen or slow task, as the fork
+    /// parent shows neither) but on the live game: only the file publication moves.
+    fn buffered(access: CoreAccess<'a>, position: i32) -> Self {
+        Self { quiet: true, buffered: Some(position), ..Self::new(access) }
     }
 
 
@@ -163,9 +176,19 @@ impl crate::game_save::SaveGameOps for CoreSaveGameOps<'_> {
     unsafe fn level_save_package(&self, engine: *mut c_void, filename: *const u32) -> RuntimeResult<i32> {
         let level = self.level(engine)?;
         let path = unsafe { path_from_wide(filename)? };
+        let outer = unsafe { ptr::addr_of!((*level).base.base.outer).read_unaligned().cast::<UObject>() };
+        if let Some(position) = self.buffered {
+            // Same serialization and live-state effects as below; the writer thread then
+            // keeps the `.bak`, publishes the bytes and runs the hub-file step in that order.
+            let bytes = unsafe { self.access.save_package_to_memory(outer, level.cast(), 0, &path, None)? };
+            let hub_levels = unsafe { self.level_info_hub_stack_level(engine)? };
+            *self.job.try_borrow_mut().map_err(|_| RuntimeError::new("SaveGame writer job reentered"))? =
+                Some(threaded::WriterJob { bytes, path, slot_dir: self.slot_path()?, position, hub_levels });
+            // Nothing is committed yet: skip the in-line hub-file step.
+            return Ok(0);
+        }
         // Keep the previous good save as `<slot>.bak` before this save replaces it.
         crate::save_slot_recovery::preserve_previous(&path);
-        let outer = unsafe { ptr::addr_of!((*level).base.base.outer).read_unaligned().cast::<UObject>() };
         let saved = unsafe { self.access.save_package(outer, level.cast(), 0, &path, None)? };
         self.package_saved.set(saved);
         Ok(i32::from(saved))
@@ -178,26 +201,23 @@ impl crate::game_save::SaveGameOps for CoreSaveGameOps<'_> {
     }
 
     unsafe fn format_game_file(&self, out: *mut u32, index: i32) -> RuntimeResult<()> {
-        self.output_path(out, &format!("Game{index}.usa"))
+        self.output_path(out, &game_file_name(index))
     }
 
     unsafe fn format_save_hub_file(&self, out: *mut u32, position: i32, index: i32) -> RuntimeResult<()> {
-        self.output_path(out, &format!("Save{position}{index}.usa"))
+        self.output_path(out, &save_hub_file_name(position, index))
     }
 
     unsafe fn file_copy(&self, first: *const u32, second: *const u32) -> RuntimeResult<()> {
         let first = unsafe { path_from_wide(first)? };
         let second = unsafe { path_from_wide(second)? };
-        // The native callback passes (Src, Dest) directly to GFileManager::Copy,
-        // whose API is (Dest, Src); preserve that source argument ordering.
-        let _ = fs::copy(second, first);
+        file_copy_paths(&first, &second);
         Ok(())
     }
 
     unsafe fn file_size(&self, filename: *const u32) -> RuntimeResult<i32> {
         let path = unsafe { path_from_wide(filename)? };
-        let size = fs::metadata(path).map(|metadata| i32::try_from(metadata.len()).unwrap_or(-1)).unwrap_or(-1);
-        Ok(size)
+        Ok(file_size_path(&path))
     }
 
     unsafe fn file_delete(&self, filename: *const u32) -> RuntimeResult<()> {
@@ -250,8 +270,25 @@ impl crate::game_save::SaveGameOps for CoreSaveGameOps<'_> {
     }
 
     unsafe fn save_persistent_actor_cache(&self) -> RuntimeResult<()> {
+        // A threaded save copies the cache when its writer is reaped, after the slot commit,
+        // as the blocking save does. Everything that changes the cache reaps first.
+        if self.buffered.is_some() { return Ok(()); }
         hp2_core::native_runtime_init::save_persistent_cache(self.access)
     }
+}
+
+fn game_file_name(index: i32) -> String { format!("Game{index}.usa") }
+
+fn save_hub_file_name(position: i32, index: i32) -> String { format!("Save{position}{index}.usa") }
+
+/// The native callback passes (Src, Dest) directly to GFileManager::Copy, whose API is
+/// (Dest, Src); preserve that source argument ordering: `second` is copied over `first`.
+fn file_copy_paths(first: &Path, second: &Path) {
+    let _ = fs::copy(second, first);
+}
+
+fn file_size_path(path: &Path) -> i32 {
+    fs::metadata(path).map(|metadata| i32::try_from(metadata.len()).unwrap_or(-1)).unwrap_or(-1)
 }
 
 /// Creates the two source SaveGame directories, ignoring ordinary filesystem
@@ -340,17 +377,57 @@ pub(crate) unsafe fn save_game(access: CoreAccess<'_>, engine: *mut UGameEngine,
     let mut timing = save_perf::Timing::start(position);
     finish_pending_save(access)?;
     timing.mark(save_perf::Phase::WaitPrevious);
+    let mode = select_save_mode(
+        std::env::var_os("HP2_SYNC_SAVE").is_some(),
+        std::env::var_os("HP2_SAVE_MODE").as_deref(),
+        FORK_AVAILABLE,
+        THREAD_AVAILABLE,
+    );
     unsafe {
-        save_with_events(access, engine, &mut timing, |timing| {
+        save_with_events(access, engine, &mut timing, |timing| match mode {
             #[cfg(unix)]
-            if std::env::var_os("HP2_SYNC_SAVE").is_none() && hp2_platform::background_save_fork_allowed() {
+            SaveMode::Fork => {
                 timing.set_mode("fork");
-                return forked::save_game(access, engine, position);
+                forked::save_game(access, engine, position)
             }
-            let _ = timing;
-            save_game_sync(access, engine, position)
+            SaveMode::Thread => {
+                timing.set_mode("thread");
+                threaded::save_game(access, engine, position)
+            }
+            _ => save_game_sync(access, engine, position),
         })
     }
+}
+
+/// How `SAVEGAME` writes the slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SaveMode {
+    /// The blocking save.
+    Sync,
+    /// A forked copy-on-write child writes it (`forked`).
+    Fork,
+    /// Serialized to memory on the game thread, written by a thread (`threaded`).
+    Thread,
+}
+
+/// macOS and Linux fork; iOS and Android may not (the browser's fork fails at run time and
+/// falls back to the blocking save, as before).
+const FORK_AVAILABLE: bool = cfg!(unix) && hp2_platform::background_save_fork_allowed();
+/// Platforms that cannot fork write on a thread, except the browser (no threads there).
+const THREAD_AVAILABLE: bool = !cfg!(target_family = "wasm");
+// macOS/Linux keep the fork default; Windows, iOS and Android get the writer thread.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const _: () = assert!(FORK_AVAILABLE && THREAD_AVAILABLE);
+#[cfg(any(windows, target_os = "ios", target_os = "android"))]
+const _: () = assert!(!FORK_AVAILABLE && THREAD_AVAILABLE);
+
+/// `HP2_SYNC_SAVE` (any value) forces the blocking save. `HP2_SAVE_MODE=thread` selects the
+/// threaded save where forking is the default (a test and diagnosis switch); other values
+/// are ignored. Otherwise: fork where available, else the threaded save, else blocking.
+fn select_save_mode(sync: bool, requested: Option<&std::ffi::OsStr>, fork: bool, thread: bool) -> SaveMode {
+    if sync { return SaveMode::Sync; }
+    if requested == Some(std::ffi::OsStr::new("thread")) { return SaveMode::Thread; }
+    if fork { SaveMode::Fork } else if thread { SaveMode::Thread } else { SaveMode::Sync }
 }
 
 /// Script state must enter the snapshot before `fork`, not just the child's copy.
@@ -374,11 +451,12 @@ unsafe fn save_with_events(
 }
 
 /// `HP2_FRAME_TIMING=1` save timing: one `<HP2_PERF> save_game` engine-log line per save with
-/// the phases the game stalls for, like `load_map`'s profile. `mode` is `sync` (Windows and iOS always,
-/// or `HP2_SYNC_SAVE=1`), `fork` (POSIX background save: `serialize` is the fork plus the
-/// parent's state updates) or `retry` (the foreground save after a failed background child).
-/// POSIX also reports each reaped background child (`<HP2_PERF> save_background`). Timing
-/// only observes: it changes no save step, order or result.
+/// the phases the game stalls for, like `load_map`'s profile. `mode` is `sync` (the browser
+/// always, or `HP2_SYNC_SAVE=1`), `fork` (macOS/Linux background save: `serialize` is the fork
+/// plus the parent's state updates), `thread` (Windows, iOS, Android or `HP2_SAVE_MODE=thread`:
+/// `serialize` is the in-memory serialization) or `retry` (the foreground save after a failed
+/// background save). Each reaped background child or writer thread is also reported
+/// (`<HP2_PERF> save_background`). Timing only observes: it changes no save step, order or result.
 mod save_perf {
     use hp2_core::core_access::CoreAccess;
     use std::sync::LazyLock;
@@ -430,10 +508,6 @@ mod save_perf {
             }
         }
 
-        #[cfg_attr(
-            not(unix),
-            allow(dead_code, reason = "only POSIX forks background saves")
-        )]
         pub(super) fn set_mode(&mut self, mode: &'static str) {
             self.mode = mode;
         }
@@ -486,11 +560,7 @@ mod save_perf {
         line
     }
 
-    /// A reaped background save child: how long it ran and how it ended.
-    #[cfg_attr(
-        not(unix),
-        allow(dead_code, reason = "only POSIX forks background saves")
-    )]
+    /// A reaped background save child or writer thread: how long it ran and how it ended.
     pub(super) fn report_background(
         access: CoreAccess<'_>,
         slot: i32,
@@ -571,12 +641,12 @@ fn completed_save<E>(result: &std::result::Result<(), E>, package_saved: bool) -
     result.is_ok() && package_saved
 }
 
-/// Waits for a background save (see `forked`) before something reads or replaces its files.
+/// Waits for a background save (see `forked` and `threaded`) before something reads or
+/// replaces its files.
 pub(crate) fn finish_pending_save(access: CoreAccess<'_>) -> RuntimeResult<()> {
     #[cfg(unix)]
-    return forked::finish(access, true);
-    #[cfg(not(unix))]
-    { let _ = access; Ok(()) }
+    forked::finish(access, true)?;
+    threaded::finish(access, true)
 }
 
 /// Clears only engine-owned artifacts from a confirmed retail profile.
@@ -631,9 +701,8 @@ fn clear_retail_artifacts(path: &Path, cache: bool) -> RuntimeResult<()> {
 /// Non-blocking check for a finished background save; call once per tick.
 pub(crate) fn poll_pending_save(access: CoreAccess<'_>) -> RuntimeResult<()> {
     #[cfg(unix)]
-    return forked::finish(access, false);
-    #[cfg(not(unix))]
-    { let _ = access; Ok(()) }
+    forked::finish(access, false)?;
+    threaded::finish(access, false)
 }
 
 /// Background save by `fork`: the child is a copy-on-write snapshot of the whole process, so it
@@ -817,6 +886,171 @@ mod forked {
     }
 }
 
+/// Background save by a writer thread, for platforms that cannot fork (Windows, iOS, Android)
+/// or with `HP2_SAVE_MODE=thread`.
+///
+/// The game thread runs the unchanged `save_game_with` sequence (so every object, name, flag,
+/// GUID and log effect on the live game is the blocking save's), except that the package is
+/// serialized into memory (`save_package_to_memory`) and three file steps are deferred. The
+/// writer thread owns only the bytes and paths: it keeps the `.bak`, writes `Save.tmp`, fsyncs
+/// and renames it exactly as the blocking save does, then runs the hub-file step that follows a
+/// committed package. When the writer is reaped, the game thread copies the persistent actor
+/// cache (the blocking save's last step) and, only for a committed slot, shows "Game Saved".
+/// As with a forked child, the next save, loads, travel and shutdown wait for the writer, and a
+/// failed writer is replaced by a blocking save of the then-current world. A writer cannot be
+/// killed, so waiting has no timeout.
+mod threaded {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::thread::JoinHandle;
+    use std::time::Instant;
+
+    /// Everything the writer needs, owned: no engine pointer crosses to the thread.
+    #[derive(Debug)]
+    pub(crate) struct WriterJob {
+        pub(crate) bytes: Vec<u8>,
+        pub(crate) path: PathBuf,
+        pub(crate) slot_dir: PathBuf,
+        pub(crate) position: i32,
+        /// `LevelInfo.HubStackLevel` read on the game thread when the package was serialized.
+        pub(crate) hub_levels: i32,
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    pub(crate) enum WriterOutcome {
+        /// The slot was committed (the blocking save's `SavePackage` returned true).
+        Saved,
+        /// The temporary file was complete but could not be renamed over the slot.
+        Uncommitted,
+        /// Writing failed; the slot must be saved again in the foreground.
+        Failed(String),
+    }
+
+    impl WriterJob {
+        /// The blocking save's file effects after serialization, in its order.
+        pub(crate) fn run(self) -> WriterOutcome {
+            // Keep the previous good save as `<slot>.bak` before this save replaces it.
+            crate::save_slot_recovery::preserve_previous(&self.path);
+            match hp2_core::commit_package_bytes(&self.bytes, &self.path) {
+                Ok(true) => {
+                    self.hub_files();
+                    WriterOutcome::Saved
+                }
+                Ok(false) => WriterOutcome::Uncommitted,
+                Err(error) => WriterOutcome::Failed(error.to_string()),
+            }
+        }
+
+        /// `save_game_with`'s hub-file step for a committed package, on the same names.
+        fn hub_files(&self) {
+            let mut i = 0;
+            while i < self.hub_levels {
+                file_copy_paths(
+                    &self.slot_dir.join(game_file_name(i)),
+                    &self.slot_dir.join(save_hub_file_name(self.position, i)),
+                );
+                i += 1;
+            }
+            loop {
+                let path = self.slot_dir.join(save_hub_file_name(self.position, i));
+                if file_size_path(&path) <= 0 { break; }
+                let _ = fs::remove_file(path);
+                i += 1;
+            }
+        }
+    }
+
+    struct Pending { writer: JoinHandle<WriterOutcome>, started: Instant, engine: usize, position: i32 }
+
+    static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
+    /// Set while a writer is pending: lets the per-tick poll skip the mutex.
+    static HAS_PENDING: AtomicBool = AtomicBool::new(false);
+
+    /// Starts the writer thread; if the thread cannot start, hands the job back.
+    pub(crate) fn spawn_writer(job: WriterJob) -> Result<JoinHandle<WriterOutcome>, WriterJob> {
+        let slot = Arc::new(Mutex::new(Some(job)));
+        let theirs = Arc::clone(&slot);
+        let spawned = std::thread::Builder::new()
+            .name("hp2-save-writer".into())
+            .spawn(move || {
+                let job = theirs.lock().unwrap_or_else(|e| e.into_inner()).take();
+                job.map_or_else(|| WriterOutcome::Failed("save writer has no job".into()), WriterJob::run)
+            });
+        // A closure that never ran left the job in the slot.
+        spawned.map_err(|_| slot.lock().unwrap_or_else(|e| e.into_inner()).take()
+            .expect("an unstarted save writer leaves its job"))
+    }
+
+    pub(super) unsafe fn save_game(access: CoreAccess<'_>, engine: *mut UGameEngine, position: i32) -> RuntimeResult<bool> {
+        let ops = CoreSaveGameOps::buffered(access, position);
+        // SAFETY: the caller's engine is live; the sequence is the blocking save's.
+        unsafe { crate::game_save::save_game_with(&ops, engine.cast(), position)?; }
+        let job = ops.job.into_inner().ok_or_else(|| RuntimeError::new("Threaded SaveGame produced no package"))?;
+        let started = Instant::now();
+        match spawn_writer(job) {
+            Ok(writer) => {
+                *PENDING.lock().unwrap_or_else(|e| e.into_inner()) =
+                    Some(Pending { writer, started, engine: engine as usize, position });
+                HAS_PENDING.store(true, Ordering::Release);
+            }
+            // Like a failed fork: write on this thread, then complete as a reap would.
+            Err(job) => complete(access, engine as usize, position, started, job.run())?,
+        }
+        // PostSaveGame follows; "Game Saved" waits for the writer.
+        Ok(false)
+    }
+
+    /// Reaps the writer. With `block`, waits for it; otherwise only checks. A failed writer
+    /// triggers the blocking save it was meant to finish.
+    pub(super) fn finish(access: CoreAccess<'_>, block: bool) -> RuntimeResult<()> {
+        if !HAS_PENDING.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let pending = {
+            let mut guard = PENDING.lock().unwrap_or_else(|e| e.into_inner());
+            match guard.as_ref() {
+                None => return Ok(()),
+                Some(pending) if !block && !pending.writer.is_finished() => return Ok(()),
+                Some(_) => {}
+            }
+            HAS_PENDING.store(false, Ordering::Release);
+            guard.take()
+        };
+        let Some(pending) = pending else { return Ok(()) };
+        let outcome = pending.writer.join()
+            .unwrap_or_else(|_| WriterOutcome::Failed("save writer panicked".into()));
+        complete(access, pending.engine, pending.position, pending.started, outcome)
+    }
+
+    fn complete(access: CoreAccess<'_>, engine: usize, position: i32, started: Instant, outcome: WriterOutcome) -> RuntimeResult<()> {
+        save_perf::report_background(access, position, started.elapsed(), match outcome {
+            WriterOutcome::Saved => "saved",
+            WriterOutcome::Uncommitted => "uncommitted",
+            WriterOutcome::Failed(_) => "failed",
+        });
+        match outcome {
+            WriterOutcome::Saved => {
+                // The blocking save's last step; an error there also withholds "Game Saved".
+                hp2_core::native_runtime_init::save_persistent_cache(access)?;
+                crate::save_notification::notify(access);
+                Ok(())
+            }
+            WriterOutcome::Uncommitted => hp2_core::native_runtime_init::save_persistent_cache(access),
+            WriterOutcome::Failed(reason) => {
+                let ops = CoreSaveGameOps::new(access);
+                let _ = ops.log(&format!("Warning: background save of slot {position} failed ({reason}); saving again in the foreground"));
+                // SAFETY: the engine pointer was live when the save started and the owner outlives it.
+                unsafe {
+                    let engine = engine as *mut UGameEngine;
+                    let mut timing = save_perf::Timing::with_mode(position, "retry");
+                    save_with_events(access, engine, &mut timing, |_| save_game_sync(access, engine, position))
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "game_save_owner_lifecycle_tests.rs"]
 mod lifecycle_tests;
@@ -872,6 +1106,23 @@ mod tests {
             if self.fail_after_package { Err(()) } else { Ok(()) }
         }
         unsafe fn save_persistent_actor_cache(&self) -> Result<(), ()> { Ok(()) }
+    }
+
+    #[test]
+    fn save_mode_keeps_fork_default_and_sync_override() {
+        use std::ffi::OsStr;
+        let thread = Some(OsStr::new("thread"));
+        // macOS/Linux: fork unless asked otherwise; HP2_SYNC_SAVE wins over HP2_SAVE_MODE.
+        assert_eq!(select_save_mode(false, None, true, true), SaveMode::Fork);
+        assert_eq!(select_save_mode(false, Some(OsStr::new("other")), true, true), SaveMode::Fork);
+        assert_eq!(select_save_mode(false, thread, true, true), SaveMode::Thread);
+        assert_eq!(select_save_mode(true, thread, true, true), SaveMode::Sync);
+        // Windows, iOS, Android: the writer thread; HP2_SYNC_SAVE still blocks.
+        assert_eq!(select_save_mode(false, None, false, true), SaveMode::Thread);
+        assert_eq!(select_save_mode(true, None, false, true), SaveMode::Sync);
+        // No threads (browser): blocking unless explicitly requested.
+        assert_eq!(select_save_mode(false, None, false, false), SaveMode::Sync);
+        // The per-platform defaults are compile-time assertions beside `FORK_AVAILABLE`.
     }
 
     #[test]

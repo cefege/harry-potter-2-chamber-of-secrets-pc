@@ -160,3 +160,89 @@ fn saved_package_contains_presave_mirror_not_postsave_live_state() {
     assert_eq!(post_save_value, 99, "PostSaveGame changed the parent after the snapshot");
     reader.shutdown().unwrap();
 }
+
+fn artifact_root(name: &str) -> std::path::PathBuf {
+    let root = std::path::PathBuf::from(std::env::var_os("HP2_ARTIFACT_DIR").expect("isolated artifacts"))
+        .join(format!("{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    root
+}
+
+/// The package bytes with the summary GUID (random for every save, blocking ones included)
+/// zeroed, after checking that those bytes are the GUID the reader parses.
+fn without_guid(bytes: &[u8]) -> Vec<u8> {
+    const GUID: std::ops::Range<usize> = 36..52;
+    let package = hp2_core::package_archive::OwnedPackage::from_bytes(bytes.to_vec()).unwrap();
+    let guid = package.summary().guid.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<_>>();
+    assert_eq!(&bytes[GUID], guid.as_slice(), "summary GUID location");
+    let mut masked = bytes.to_vec();
+    masked[GUID].fill(0);
+    masked
+}
+
+#[test]
+fn threaded_writer_publishes_the_blocking_save_bytes() {
+    use super::threaded::{spawn_writer, WriterJob, WriterOutcome};
+    let root = artifact_root("save-thread-bytes");
+    fs::create_dir_all(root.join("System")).unwrap();
+    fs::write(root.join("System/Default.ini"), "[Core.System]\nPaths=../System/*.u\n").unwrap();
+    fs::write(root.join("System/DefUser.ini"), "").unwrap();
+    native_package_roots(&root);
+    let (first, threaded, second) = (root.join("first/Save1.usa"), root.join("thread/Save1.usa"), root.join("second/Save1.usa"));
+    for path in [&first, &threaded, &second] { fs::create_dir_all(path.parent().unwrap()).unwrap(); }
+    let slot_dir = threaded.parent().unwrap().to_owned();
+    let source = owner(&root);
+    let access = source.access();
+    let image;
+    // SAFETY: the package and actor are live records of this owner; saves run on this thread.
+    unsafe {
+        let package = construct(access, "Core.Package", ptr::null_mut(), "SaveThread");
+        let actor = construct(access, "Engine.Actor", package, "Player").cast::<AActor>();
+        (*actor).extra_tag = 7;
+        assert!(access.save_package(package, actor.cast(), 4, &first, None).unwrap(), "first blocking save commits");
+        // A previous good slot (kept as `.bak`) and hub files around the writer's slot.
+        fs::copy(&first, &threaded).unwrap();
+        for (name, text) in [("Save10.usa", "hub0"), ("Game0.usa", "old"), ("Save11.usa", "x"), ("Save12.usa", ""), ("Save13.usa", "y")] {
+            fs::write(slot_dir.join(name), text).unwrap();
+        }
+        image = access.save_package_to_memory(package, actor.cast(), 4, &threaded, None).unwrap();
+        let job = WriterJob { bytes: image.clone(), path: threaded.clone(), slot_dir: slot_dir.clone(), position: 1, hub_levels: 1 };
+        assert_eq!(spawn_writer(job).unwrap().join().unwrap(), WriterOutcome::Saved);
+        assert!(access.save_package(package, actor.cast(), 4, &second, None).unwrap(), "second blocking save commits");
+    }
+    source.shutdown().unwrap();
+
+    let (first_bytes, threaded_bytes, second_bytes) = (fs::read(&first).unwrap(), fs::read(&threaded).unwrap(), fs::read(&second).unwrap());
+    assert_eq!(threaded_bytes, image, "the writer publishes the memory image unchanged");
+    assert_eq!(without_guid(&threaded_bytes), without_guid(&second_bytes), "threaded save equals the following blocking save");
+    assert_eq!(without_guid(&first_bytes), without_guid(&threaded_bytes), "threaded save equals the preceding blocking save");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode();
+        assert_eq!(mode(&threaded), mode(&second), "same file creation mode");
+    }
+    assert!(!slot_dir.join("Save.tmp").exists(), "temporary file renamed away");
+    assert_eq!(fs::read(slot_dir.join("Save1.usa.bak")).unwrap(), first_bytes, "previous good slot kept as .bak");
+    assert_eq!(fs::read(slot_dir.join("Game0.usa")).unwrap(), b"hub0", "hub 0 copied over Game0");
+    assert!(slot_dir.join("Save10.usa").exists(), "copied hub file stays");
+    assert!(!slot_dir.join("Save11.usa").exists(), "hub file above the stack level deleted");
+    assert!(slot_dir.join("Save12.usa").exists() && slot_dir.join("Save13.usa").exists(), "deletion stops at the first empty file");
+}
+
+#[test]
+fn threaded_writer_reports_uncommitted_and_failed_writes() {
+    use super::threaded::{WriterJob, WriterOutcome};
+    let root = artifact_root("save-thread-outcomes");
+    // A non-empty directory where the slot should be: the rename fails after a complete write.
+    let blocked = root.join("Save2.usa");
+    fs::create_dir_all(&blocked).unwrap();
+    fs::write(blocked.join("keep"), "x").unwrap();
+    let job = |path: std::path::PathBuf| WriterJob { bytes: vec![1, 2, 3], slot_dir: root.clone(), path, position: 2, hub_levels: 0 };
+    fs::write(root.join("Save20.usa"), "hub").unwrap();
+    assert_eq!(job(blocked.clone()).run(), WriterOutcome::Uncommitted);
+    assert!(!root.join("Save.tmp").exists(), "uncommitted temporary file removed");
+    assert!(root.join("Save20.usa").exists(), "no hub-file step without a commit");
+    assert!(matches!(job(root.join("missing/Save2.usa")).run(), WriterOutcome::Failed(_)), "unwritable slot fails");
+}

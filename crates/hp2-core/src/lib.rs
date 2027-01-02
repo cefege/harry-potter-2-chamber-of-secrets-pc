@@ -53,6 +53,8 @@ mod core_property_text;
 pub mod core_records;
 mod core_reflection;
 mod core_save;
+/// Publishes a `CoreAccess::save_package_to_memory` image (any thread).
+pub use core_save::commit_package_bytes;
 pub mod core_ucc;
 mod core_vm;
 mod core_frame_free_natives;

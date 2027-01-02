@@ -68,6 +68,45 @@ impl CoreAccess<'_> {
         filename: &Path,
         conform: Option<&OwnedPackage>,
     ) -> RuntimeResult<bool> {
+        match unsafe { self.save_package_into(outer, base, top_level_flags, filename, conform, false)? } {
+            Finished::File(paths) => Ok(publish(&paths)),
+            Finished::Memory(_) => Err(save_error("File package save produced a memory image")),
+        }
+    }
+
+    /// Runs the same package save as [`Self::save_package`] with every object, name, flag,
+    /// GUID and log side effect unchanged, but builds the finished file image in memory
+    /// instead of `Save.tmp`. [`commit_package_bytes`] later writes that image exactly as
+    /// `save_package` publishes its file, so the committed bytes are the same.
+    ///
+    /// # Safety
+    /// As for [`Self::save_package`].
+    ///
+    /// # Errors
+    /// Returns the first traversal, archive, or cleanup error.
+    pub unsafe fn save_package_to_memory(
+        self,
+        outer: *mut UObject,
+        base: *mut UObject,
+        top_level_flags: u32,
+        filename: &Path,
+        conform: Option<&OwnedPackage>,
+    ) -> RuntimeResult<Vec<u8>> {
+        match unsafe { self.save_package_into(outer, base, top_level_flags, filename, conform, true)? } {
+            Finished::Memory(bytes) => Ok(bytes),
+            Finished::File(_) => Err(save_error("Memory package save produced a file")),
+        }
+    }
+
+    unsafe fn save_package_into(
+        self,
+        outer: *mut UObject,
+        base: *mut UObject,
+        top_level_flags: u32,
+        filename: &Path,
+        conform: Option<&OwnedPackage>,
+        memory: bool,
+    ) -> RuntimeResult<Finished> {
         let access = self;
         if outer.is_null() {
             return Err(save_error("Package save requires an outer"));
@@ -87,9 +126,8 @@ impl CoreAccess<'_> {
             let has_conform = conform.is_some();
             let mut conform_state = conform.map(|package| ConformState::from_package(access, package)).transpose()?;
             let final_path = filename.to_path_buf();
-            let temporary_path = final_path.parent()
-                .map(|parent| parent.join("Save.tmp"))
-                .unwrap_or_else(|| PathBuf::from("Save.tmp"));
+            // A memory save owns no temporary file; its committer derives the same name.
+            let temporary_path = if memory { PathBuf::new() } else { temporary_path_for(&final_path) };
             let mut summary = PackageSummary {
                 tag: hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.file_tag as u32,
                 version: hp2_abi::engine::generated::CORE_LINKER_CONSTANTS.version as u16,
@@ -116,11 +154,11 @@ impl CoreAccess<'_> {
                 unsafe { (*package).package_flags |= PKG_ALLOW_DOWNLOAD; }
                 summary.package_flags = unsafe { (*package).package_flags };
             }
-            let archive = RuntimeArchive::create(&temporary_path).map_err(|error| {
-                RuntimeError::new("Failed to create package archive")
-                    .with_context(&error.to_string())
-                    .with_source_path(&temporary_path)
-            })?;
+            let archive = if memory {
+                PackageSink::Memory(MemorySink::default())
+            } else {
+                PackageSink::File(create_archive(&temporary_path)?)
+            };
             let conform_state = conform_state.unwrap_or_default();
             let tail = SaveTail {
                 archive: Some(archive),
@@ -157,25 +195,142 @@ impl CoreAccess<'_> {
         let destroy = unsafe { access.destroy_slot(linker_index) };
         let free = unsafe { access.free_slot(linker_index) };
         match (result, destroy, free) {
-            (Ok(paths), Ok(()), Ok(())) => {
-                // Make the bytes durable before the rename publishes them, so a crash or power
-                // loss cannot leave a renamed-but-empty slot file.
-                if let Ok(file) = fs::File::open(&paths.temporary) {
-                    let _ = file.sync_all();
-                }
-                match fs::rename(&paths.temporary, &paths.final_path) {
-                    Ok(()) => Ok(true),
-                    Err(_) => {
-                        let _ = fs::remove_file(&paths.temporary);
-                        Ok(false)
-                    }
-                }
-            }
+            (Ok(finished), Ok(()), Ok(())) => Ok(finished),
             (Err(error), _, _) => Err(error),
-            (Ok(paths), Err(error), _) | (Ok(paths), Ok(()), Err(error)) => {
-                let _ = fs::remove_file(paths.temporary);
+            (Ok(finished), Err(error), _) | (Ok(finished), Ok(()), Err(error)) => {
+                if let Finished::File(paths) = finished {
+                    let _ = fs::remove_file(paths.temporary);
+                }
                 Err(error)
             }
+        }
+    }
+}
+
+/// Writes a [`CoreAccess::save_package_to_memory`] image to `filename` through the same
+/// `Save.tmp` creation, write, flush/close, fsync and rename that `save_package` performs.
+/// Touches no Core state, so it may run on any thread.
+///
+/// # Errors
+/// Returns a create, write, flush or close error; the temporary file is then removed.
+///
+/// # Return value
+/// Returns `false` if the finalized temporary file cannot be committed to `filename`.
+pub fn commit_package_bytes(bytes: &[u8], filename: &Path) -> RuntimeResult<bool> {
+    if filename.as_os_str().is_empty() {
+        return Err(save_error("Package save requires a filename"));
+    }
+    let paths = SavePaths { temporary: temporary_path_for(filename), final_path: filename.to_path_buf() };
+    let mut archive = create_archive(&paths.temporary)?;
+    let written = write_bytes(&mut archive, bytes);
+    let flush = archive_status(archive.flush(), "Package flush");
+    let close = archive_status(archive.close(), "Package close");
+    if let Err(error) = written.and(flush).and(close) {
+        let _ = fs::remove_file(&paths.temporary);
+        return Err(error);
+    }
+    Ok(publish(&paths))
+}
+
+fn temporary_path_for(final_path: &Path) -> PathBuf {
+    final_path.parent()
+        .map(|parent| parent.join("Save.tmp"))
+        .unwrap_or_else(|| PathBuf::from("Save.tmp"))
+}
+
+fn create_archive(temporary_path: &Path) -> RuntimeResult<RuntimeArchive> {
+    RuntimeArchive::create(temporary_path).map_err(|error| {
+        RuntimeError::new("Failed to create package archive")
+            .with_context(&error.to_string())
+            .with_source_path(temporary_path)
+    })
+}
+
+/// Makes the closed temporary file durable, then renames it over the slot.
+fn publish(paths: &SavePaths) -> bool {
+    // Make the bytes durable before the rename publishes them, so a crash or power
+    // loss cannot leave a renamed-but-empty slot file.
+    if let Ok(file) = fs::File::open(&paths.temporary) {
+        let _ = file.sync_all();
+    }
+    match fs::rename(&paths.temporary, &paths.final_path) {
+        Ok(()) => true,
+        Err(_) => {
+            let _ = fs::remove_file(&paths.temporary);
+            false
+        }
+    }
+}
+
+/// What a finished package save leaves to publish.
+enum Finished {
+    /// A closed `Save.tmp` that still needs its fsync and rename.
+    File(SavePaths),
+    /// The complete file image.
+    Memory(Vec<u8>),
+}
+
+/// The bytes a memory save has produced and its write cursor, with the file writer's
+/// positioning: writes overwrite at the cursor, extend the end, and only `seek(0)` is used.
+#[derive(Default)]
+struct MemorySink {
+    bytes: Vec<u8>,
+    position: usize,
+}
+
+/// The destination of one package save.
+enum PackageSink {
+    File(RuntimeArchive),
+    Memory(MemorySink),
+}
+
+impl PackageSink {
+    fn write(&mut self, bytes: &[u8]) -> RuntimeResult<()> {
+        match self {
+            Self::File(archive) => write_bytes(archive, bytes),
+            Self::Memory(sink) => {
+                let length = i32::try_from(bytes.len()).map_err(|_| save_error("Package write exceeds archive limit"))?;
+                if length == 0 { return Ok(()); }
+                let end = sink.position.checked_add(bytes.len())
+                    .filter(|end| i32::try_from(*end).is_ok())
+                    .ok_or_else(|| save_error("Package write failed (position out of range)"))?;
+                if sink.bytes.len() < end { sink.bytes.resize(end, 0); }
+                sink.bytes[sink.position..end].copy_from_slice(bytes);
+                sink.position = end;
+                Ok(())
+            }
+        }
+    }
+
+    fn tell(&mut self) -> Result<i32, i32> {
+        match self {
+            Self::File(archive) => archive.tell(),
+            // Every write keeps the cursor within `i32`.
+            Self::Memory(sink) => i32::try_from(sink.position).map_err(|_| -1),
+        }
+    }
+
+    fn seek(&mut self, offset: i32) -> Result<(), i32> {
+        match self {
+            Self::File(archive) => archive.seek(offset),
+            Self::Memory(sink) => {
+                sink.position = usize::try_from(offset).map_err(|_| -1)?;
+                Ok(())
+            }
+        }
+    }
+
+    fn flush(&mut self) -> Result<(), i32> {
+        match self {
+            Self::File(archive) => archive.flush(),
+            Self::Memory(_) => Ok(()),
+        }
+    }
+
+    fn close(&mut self) -> Result<(), i32> {
+        match self {
+            Self::File(archive) => archive.close(),
+            Self::Memory(_) => Ok(()),
         }
     }
 }
@@ -354,14 +509,15 @@ impl Drop for SaveTail {
         if let Some(mut archive) = self.archive.take() {
             let _ = archive.close();
         }
-        if !self.committed {
+        // A memory save has no temporary file (its path is empty).
+        if !self.committed && !self.temporary_path.as_os_str().is_empty() {
             let _ = fs::remove_file(&self.temporary_path);
         }
     }
 }
 
 struct SaveTail {
-    archive: Option<RuntimeArchive>,
+    archive: Option<PackageSink>,
     temporary_path: PathBuf,
     final_path: PathBuf,
     summary: PackageSummary,
@@ -441,7 +597,7 @@ impl<'a> DirectSaveOps<'a> {
         Ok(i32::from_ne_bytes(unsafe { (*object).name }))
     }
 
-    fn close_and_preserve(&mut self) -> RuntimeResult<SavePaths> {
+    fn close_and_preserve(&mut self) -> RuntimeResult<Finished> {
         self.with_tail(|tail| {
             let mut archive = tail.archive.take().ok_or_else(|| save_error("Package file already closed"))?;
             let flush = archive_status(archive.flush(), "Package flush");
@@ -449,7 +605,13 @@ impl<'a> DirectSaveOps<'a> {
             flush?;
             close?;
             tail.committed = true;
-            Ok(SavePaths { temporary: std::mem::take(&mut tail.temporary_path), final_path: std::mem::take(&mut tail.final_path) })
+            Ok(match archive {
+                PackageSink::File(_) => Finished::File(SavePaths {
+                    temporary: std::mem::take(&mut tail.temporary_path),
+                    final_path: std::mem::take(&mut tail.final_path),
+                }),
+                PackageSink::Memory(sink) => Finished::Memory(sink.bytes),
+            })
         })
     }
 
@@ -1110,7 +1272,7 @@ fn write_bytes(archive: &mut RuntimeArchive, bytes: &[u8]) -> RuntimeResult<()> 
 
 fn write_archive_bytes(tail: &mut SaveTail, bytes: &[u8]) -> RuntimeResult<()> {
     let archive = tail.archive.as_mut().ok_or_else(|| save_error("LinkerSave file is closed"))?;
-    write_bytes(archive, bytes)
+    archive.write(bytes)
 }
 
 fn append_wire(tail: &mut SaveTail, write: impl FnOnce(&mut PackageArchiveWriter) -> RuntimeResult<()>) -> RuntimeResult<()> {

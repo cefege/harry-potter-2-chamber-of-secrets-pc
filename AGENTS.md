@@ -96,7 +96,8 @@ show success. Preserve asynchronous saving and the existing canvas font compatib
 
 **Runtime behaviour to preserve.** Saving forks a copy-on-write child that writes the slot
 while the game keeps running (`game_save_owner`; `HP2_SYNC_SAVE=1` forces the blocking path;
-loads, travel and shutdown wait for it). The level-replacing fade is 25% of
+loads, travel and shutdown wait for it). Windows, iOS and Android cannot fork: they serialize on the game
+thread and write the slot on a writer thread (`HP2_SAVE_MODE=thread` selects that path elsewhere for tests). The level-replacing fade is 25% of
 `Console.FadeoutTime` (`HP2_LOAD_FADE_SCALE`). Image-quality features (`Mipmaps`,
 `AlphaToCoverage`, `SmoothLightmaps` in `[WgpuDrv.WgpuRenderDevice]`, render scale 50-200%)
 default on. Volumetric fog (`DistanceFog`, default on: original behaviour) is gated, as in
