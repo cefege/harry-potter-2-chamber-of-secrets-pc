@@ -42,14 +42,10 @@ fn hex_digest(digest: impl IntoIterator<Item = u8>) -> String {
 ///
 /// Returns an error string containing the path if opening or reading fails.
 pub fn hash(path: &Path) -> Result<(u64, String), String> {
-    let mut file = File::open(path)
-        .map_err(|_| format!("cannot hash {}: cannot open file", path.display()))?;
-    let mut sink = HashingSink {
-        hasher: Sha256::new(),
-        total: 0,
-    };
-    io::copy(&mut file, &mut sink)
-        .map_err(|_| format!("cannot hash {}: read error", path.display()))?;
+    let mut file =
+        File::open(path).map_err(|_| format!("cannot hash {}: cannot open file", path.display()))?;
+    let mut sink = HashingSink { hasher: Sha256::new(), total: 0 };
+    io::copy(&mut file, &mut sink).map_err(|_| format!("cannot hash {}: read error", path.display()))?;
     Ok((sink.total, hex_digest(sink.hasher.finalize())))
 }
 
@@ -97,14 +93,8 @@ mod tests {
 
     #[test]
     fn standard_sha256_vectors() {
-        assert_eq!(
-            hash_bytes(b""),
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-        );
-        assert_eq!(
-            hash_bytes(b"abc"),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
+        assert_eq!(hash_bytes(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        assert_eq!(hash_bytes(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
 
     #[test]
@@ -112,37 +102,25 @@ mod tests {
         let fixture = Fixture::new();
         let path = fixture.0.join("content");
         let content: Vec<u8> = (0..200_000).map(|i| (i % 251) as u8).collect();
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .expect("create owned fixture file");
+        let mut file =
+            OpenOptions::new().write(true).create_new(true).open(&path).expect("create owned fixture file");
         file.write_all(&content).expect("write fixture bytes");
         drop(file);
-        assert_eq!(
-            hash(&path).expect("hash fixture"),
-            (content.len() as u64, hash_bytes(&content))
-        );
+        assert_eq!(hash(&path).expect("hash fixture"), (content.len() as u64, hash_bytes(&content)));
     }
 
     #[test]
     fn missing_file_reports_open_failure() {
         let fixture = Fixture::new();
         let path = fixture.0.join("missing");
-        assert_eq!(
-            hash(&path),
-            Err(format!("cannot hash {}: cannot open file", path.display()))
-        );
+        assert_eq!(hash(&path), Err(format!("cannot hash {}: cannot open file", path.display())));
     }
 
     #[cfg(unix)]
     #[test]
     fn directory_reports_read_failure() {
         let fixture = Fixture::new();
-        assert_eq!(
-            hash(&fixture.0),
-            Err(format!("cannot hash {}: read error", fixture.0.display()))
-        );
+        assert_eq!(hash(&fixture.0), Err(format!("cannot hash {}: read error", fixture.0.display())));
     }
 
     /// Windows does not open a directory as a file, so the failure is reported at open.
@@ -150,10 +128,7 @@ mod tests {
     #[test]
     fn directory_reports_open_failure() {
         let fixture = Fixture::new();
-        assert_eq!(
-            hash(&fixture.0),
-            Err(format!("cannot hash {}: cannot open file", fixture.0.display()))
-        );
+        assert_eq!(hash(&fixture.0), Err(format!("cannot hash {}: cannot open file", fixture.0.display())));
     }
 
     #[test]
@@ -172,14 +147,8 @@ mod tests {
             }
         }
         let content = b"bytes after interruption";
-        let mut reader = InterruptedOnce {
-            remaining: content,
-            interrupted: false,
-        };
-        let mut sink = HashingSink {
-            hasher: Sha256::new(),
-            total: 0,
-        };
+        let mut reader = InterruptedOnce { remaining: content, interrupted: false };
+        let mut sink = HashingSink { hasher: Sha256::new(), total: 0 };
         let copied = io::copy(&mut reader, &mut sink).expect("copy retries interrupted read");
         assert!(reader.interrupted, "reader must inject an interruption");
         assert_eq!(copied, content.len() as u64);
