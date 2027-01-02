@@ -331,7 +331,7 @@ Every bound retail native (318 of 333 declarations) runs through the frame-free 
 `FrameFreeNativeSpec`): Core's 155 entries live in `core_frame_free_natives/`
 (`CORE_FRAME_FREE_NATIVES`), Engine's 163 in the per-module `FRAME_FREE_NATIVES`
 arrays listed by `engine_vm_native::ENGINE_FRAME_FREE_CATALOGS`. Interpreted
-bytecode reaches a native through `core_vm::call_marshalled`; compiled, lowered
+bytecode reaches a native through `core_vm::call_marshalled` (`core_vm_call.rs`); compiled, lowered
 and callback callers build a `NativeCall` and enter `execute_native_script_function`.
 Omitted optional arguments resolve through the spec's `default_for` at the
 omission point (original `P_GET_*_OPTX` order), and caller-lvalue arguments not
