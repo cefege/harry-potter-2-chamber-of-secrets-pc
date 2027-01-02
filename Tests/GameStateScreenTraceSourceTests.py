@@ -15,7 +15,9 @@ def source(relative):
 
 
 LEVEL = source("crates/hp2-engine/src/level.rs")
-LOAD = source("crates/hp2-engine/src/game_load_map_owner.rs")
+LOAD = source("crates/hp2-engine/src/game_load_map_owner.rs") + source(
+    "crates/hp2-engine/src/game_load_map_owner/load_map_ops.rs"
+)
 PERSIST = source("crates/hp2-engine/src/level_persist_owner.rs")
 
 
