@@ -10,8 +10,6 @@ use std::cell::RefCell;
 use std::ffi::{CStr, CString, OsString, c_char, c_void};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
-#[cfg(not(windows))]
-use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::ptr;
 
@@ -646,16 +644,8 @@ fn paths(args: &[CString]) -> RuntimeResult<PathBuf> {
     Ok(root)
 }
 
-#[cfg(not(windows))]
 fn bootstrap_path(bytes: &[u8]) -> RuntimeResult<PathBuf> {
-    Ok(PathBuf::from(std::ffi::OsStr::from_bytes(bytes)))
-}
-
-#[cfg(windows)]
-fn bootstrap_path(bytes: &[u8]) -> RuntimeResult<PathBuf> {
-    std::str::from_utf8(bytes)
-        .map(PathBuf::from)
-        .map_err(|_| RuntimeError::new("Game data root is not valid Unicode"))
+    crate::sys::path_from_bytes(bytes).ok_or_else(|| RuntimeError::new("Game data root is not valid Unicode"))
 }
 
 /// Runs the Rust-owned UCC session with process arguments including argv[0].

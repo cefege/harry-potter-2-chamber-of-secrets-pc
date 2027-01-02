@@ -92,9 +92,7 @@ impl CoreConfig {
         let language = language.map(terminated).unwrap_or(&self.language);
         let language = units_to_string(language)?;
         let path = self.data_root.join("System").join(format!("{package}.{language}"));
-        #[cfg(target_os = "emscripten")]
-        let path = browser_localization_path(path)?;
-        Ok(path)
+        crate::sys::localization_path(path)
     }
 
     /// Distinguishes a present empty section from an absent section.
@@ -539,38 +537,6 @@ fn prepare_file(file: &ConfigFile) -> RuntimeResult<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
-#[cfg(target_os = "emscripten")]
-fn browser_localization_path(path: PathBuf) -> RuntimeResult<PathBuf> {
-    // Retail scripts spell package names independently of the disc filenames.
-    // Browser MEMFS is case-sensitive, so recover only an unambiguous match.
-    let Some((parent, name)) = path.parent().zip(path.file_name().and_then(|name| name.to_str())) else {
-        return Ok(path);
-    };
-    match fs::symlink_metadata(&path) {
-        Ok(_) => return Ok(path),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(io_error("failed to inspect localization", &path, error)),
-    }
-    let entries = match fs::read_dir(parent) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(path),
-        Err(error) => return Err(io_error("failed to list localization directory", parent, error)),
-    };
-    let mut matched = None;
-    for entry in entries {
-        let entry =
-            entry.map_err(|error| io_error("failed to read localization directory", parent, error))?;
-        if entry.file_name().to_str().is_some_and(|candidate| candidate.eq_ignore_ascii_case(name)) {
-            if matched.is_some() {
-                return Err(RuntimeError::new("Ambiguous localization filename")
-                    .with_context(&path.display().to_string()));
-            }
-            matched = Some(entry.path());
-        }
-    }
-    Ok(matched.unwrap_or(path))
-}
-
 fn read_config_bytes(path: &Path) -> RuntimeResult<Option<Vec<u8>>> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if !metadata.file_type().is_file() => {
@@ -616,11 +582,7 @@ fn publish_file(path: &Path, original: &Option<Vec<u8>>, bytes: &[u8]) -> Runtim
         let candidate = parent.join(format!(".hp2-config-{}-{id}.tmp", std::process::id()));
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
+        crate::sys::create_owner_only(&mut options);
         match options.open(&candidate) {
             Ok(file) => break (candidate, file),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -681,6 +643,6 @@ fn units_to_string(units: &[u32]) -> RuntimeResult<String> {
         .map(|unit| char::from_u32(unit).ok_or_else(|| RuntimeError::new("Invalid configuration filename")))
         .collect()
 }
-fn io_error(operation: &str, path: &Path, error: std::io::Error) -> RuntimeError {
+pub(crate) fn io_error(operation: &str, path: &Path, error: std::io::Error) -> RuntimeError {
     RuntimeError::new(operation).with_context(&format!("{}: {error}", path.display()))
 }

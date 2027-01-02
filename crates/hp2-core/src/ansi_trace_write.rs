@@ -295,29 +295,6 @@ fn write_header(o: Out, st: &TraceState) -> bool {
         && o.lit(c",\"outputs\":[")
 }
 
-#[cfg(unix)]
-fn peak_process_rss_bytes() -> Option<u64> {
-    // SAFETY: getrusage initializes this structure and does not retain its pointer.
-    let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
-    if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } != 0 {
-        return None;
-    }
-    let rss = u64::try_from(usage.ru_maxrss).ok()?;
-    #[cfg(target_os = "macos")]
-    {
-        Some(rss)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        rss.checked_mul(1024)
-    }
-}
-
-#[cfg(not(unix))]
-fn peak_process_rss_bytes() -> Option<u64> {
-    None
-}
-
 /// The extended profile reports its allocated array sizes and string high-water mark.
 fn write_extended_storage(o: Out, st: &TraceState) -> bool {
     let reserved = st.samples.capacity() * std::mem::size_of::<Sample>()
@@ -330,7 +307,7 @@ fn write_extended_storage(o: Out, st: &TraceState) -> bool {
         && o.lit(c",\"peak_context_bytes\":")
         && o.num_usize(st.peak_context_bytes)
         && o.lit(c",\"peak_process_rss_bytes\":")
-        && match peak_process_rss_bytes() {
+        && match crate::sys::peak_process_rss_bytes() {
             Some(bytes) => o.num_u64(bytes),
             None => o.lit(c"null"),
         }

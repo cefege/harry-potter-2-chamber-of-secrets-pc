@@ -20,10 +20,7 @@ pub fn system_path<'p>(access: CoreAccess<'_>, path: &'p Path) -> Cow<'p, Path> 
     }
 }
 
-/// The native platform's package-excluded dynamic-library suffix, including NUL.
-pub fn dll_extension() -> &'static [u32] {
-    if cfg!(target_os = "macos") { crate::lit!(".dylib") } else { crate::lit!(".so") }
-}
+pub use crate::sys::dll_extension;
 
 struct Context<'a> {
     access: CoreAccess<'a>,

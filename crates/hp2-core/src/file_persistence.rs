@@ -493,7 +493,7 @@ impl SaveStringOps for FileSaveString<'_> {
     fn close(&mut self) -> Result<bool, Self::Error> {
         // File writes are unbuffered. Observe close failure instead of losing it
         // in File::drop, so the shared policy deletes a failed destination.
-        self.failed |= !close_file(self.file.take().expect("open writer"));
+        self.failed |= !crate::sys::close_file(self.file.take().expect("open writer"));
         Ok(!self.failed)
     }
     fn destroy(&mut self) -> Result<(), Self::Error> {
@@ -507,25 +507,4 @@ impl SaveStringOps for FileSaveString<'_> {
         }
         Ok(())
     }
-}
-
-#[cfg(not(windows))]
-fn close_file(file: std::fs::File) -> bool {
-    use std::os::fd::IntoRawFd;
-
-    // SAFETY: `into_raw_fd` transfers the open descriptor to this function.
-    unsafe { libc::close(file.into_raw_fd()) == 0 }
-}
-
-#[cfg(windows)]
-fn close_file(file: std::fs::File) -> bool {
-    use std::os::windows::io::{IntoRawHandle, RawHandle};
-
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn CloseHandle(handle: RawHandle) -> i32;
-    }
-
-    // SAFETY: `into_raw_handle` transfers the open file handle to this function.
-    unsafe { CloseHandle(file.into_raw_handle()) != 0 }
 }

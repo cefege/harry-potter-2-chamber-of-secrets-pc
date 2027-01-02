@@ -12,7 +12,7 @@ use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr;
 
-#[cfg(target_family = "wasm")]
+#[cfg(hp2_small_stack)]
 const RECURSIVE_MARK_LIMIT: usize = 32;
 
 /// Owned GC diagnostics contain copied names, so the consumer may reenter Core.
@@ -37,9 +37,9 @@ struct MarkState {
     ref_obj: Cell<*mut c_void>,
     references: Cell<i32>,
     archive: Cell<*const c_void>,
-    #[cfg(target_family = "wasm")]
+    #[cfg(hp2_small_stack)]
     depth: Cell<usize>,
-    #[cfg(target_family = "wasm")]
+    #[cfg(hp2_small_stack)]
     deferred: std::cell::RefCell<Vec<*mut c_void>>,
 }
 
@@ -50,9 +50,9 @@ impl Default for MarkState {
             ref_obj: Cell::new(ptr::null_mut()),
             references: Cell::new(0),
             archive: Cell::new(ptr::null()),
-            #[cfg(target_family = "wasm")]
+            #[cfg(hp2_small_stack)]
             depth: Cell::new(0),
-            #[cfg(target_family = "wasm")]
+            #[cfg(hp2_small_stack)]
             deferred: Default::default(),
         }
     }
@@ -78,7 +78,7 @@ struct DirectGc<'a, 'b> {
     no_gc: i32,
     /// Emit the per-object edge/destroy events (each copies full names).
     trace: bool,
-    #[cfg(target_family = "wasm")]
+    #[cfg(hp2_small_stack)]
     defer_deep_marks: bool,
 }
 
@@ -413,7 +413,7 @@ impl<'a, 'b, 'archive> GcMarkOps<ObjectArchive<'archive>> for DirectGc<'a, 'b> {
     }
 
     fn serialize_object(&self, archive: &ObjectArchive<'archive>, object: *mut c_void) -> RuntimeResult<()> {
-        #[cfg(target_family = "wasm")]
+        #[cfg(hp2_small_stack)]
         if self.defer_deep_marks {
             let depth = self.marks.depth.get();
             if depth == RECURSIVE_MARK_LIMIT {
@@ -434,7 +434,7 @@ impl<'a, 'b, 'archive> GcMarkOps<ObjectArchive<'archive>> for DirectGc<'a, 'b> {
     }
 
     fn route_mark_error(&self, object: *mut c_void) -> RuntimeResult<()> {
-        #[cfg(target_family = "wasm")]
+        #[cfg(hp2_small_stack)]
         if self.defer_deep_marks && self.marks.depth.get() == RECURSIVE_MARK_LIMIT {
             // The deferred traversal checks the routing flag after serialization.
             return Ok(());
@@ -508,7 +508,7 @@ impl<'a, 'b, 'archive> GcCollectOps<ObjectArchive<'archive>> for DirectGc<'a, 'b
         required: u32,
     ) -> RuntimeResult<()> {
         object_gc::serialize_roots_with(archive, keep, required, self)?;
-        #[cfg(target_family = "wasm")]
+        #[cfg(hp2_small_stack)]
         if self.defer_deep_marks {
             loop {
                 let next = self.marks.deferred.borrow_mut().pop();
@@ -646,7 +646,7 @@ impl CoreAccess<'_> {
             output,
             no_gc,
             trace,
-            #[cfg(target_family = "wasm")]
+            #[cfg(hp2_small_stack)]
             defer_deep_marks: !trace,
         };
         gc.emit(GcLog::Collecting)?;
@@ -676,7 +676,7 @@ impl CoreAccess<'_> {
             output,
             no_gc: 0,
             trace: true,
-            #[cfg(target_family = "wasm")]
+            #[cfg(hp2_small_stack)]
             defer_deep_marks: false,
         };
         // SAFETY: forwarded caller contract; generic policy preserves ignored-slot

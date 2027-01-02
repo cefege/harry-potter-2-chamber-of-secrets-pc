@@ -256,7 +256,7 @@ fn create_archive(temporary_path: &Path) -> RuntimeResult<RuntimeArchive> {
 fn publish(paths: &SavePaths) -> bool {
     // Make the bytes durable before the rename publishes them, so a crash or power
     // loss cannot leave a renamed-but-empty slot file.
-    if let Ok(file) = open_for_sync(&paths.temporary) {
+    if let Ok(file) = crate::sys::open_for_sync(&paths.temporary) {
         let _ = file.sync_all();
     }
     match fs::rename(&paths.temporary, &paths.final_path) {
@@ -265,23 +265,6 @@ fn publish(paths: &SavePaths) -> bool {
             let _ = fs::remove_file(&paths.temporary);
             false
         }
-    }
-}
-
-/// Opens the closed temporary file for [`fs::File::sync_all`].
-///
-/// Unix `fsync` accepts a read-only descriptor, so this stays a plain read-only open
-/// there. On Windows `sync_all` is `FlushFileBuffers`, which requires a handle with
-/// `GENERIC_WRITE` access and fails with `ERROR_ACCESS_DENIED` on the read-only handle
-/// `File::open` returns; open the existing file for writing (no create, no truncate).
-fn open_for_sync(path: &Path) -> std::io::Result<fs::File> {
-    #[cfg(windows)]
-    {
-        fs::OpenOptions::new().write(true).open(path)
-    }
-    #[cfg(not(windows))]
-    {
-        fs::File::open(path)
     }
 }
 
@@ -1587,39 +1570,9 @@ fn fill_guid(guid: &mut [u32; 4]) -> RuntimeResult<()> {
     Ok(())
 }
 
-#[cfg(not(windows))]
 fn fill_guid_entropy(bytes: &mut [u8; 16]) -> RuntimeResult<()> {
-    use std::io::Read;
-
-    fs::File::open("/dev/urandom")
-        .and_then(|mut source| source.read_exact(bytes))
-        .map_err(|error| save_error("Failed to generate package GUID").with_context(&error.to_string()))
-}
-
-#[cfg(windows)]
-fn fill_guid_entropy(bytes: &mut [u8; 16]) -> RuntimeResult<()> {
-    #[link(name = "bcrypt")]
-    unsafe extern "system" {
-        fn BCryptGenRandom(algorithm: *mut std::ffi::c_void, buffer: *mut u8, length: u32, flags: u32)
-        -> i32;
-    }
-
-    const BCRYPT_USE_SYSTEM_PREFERRED_RNG: u32 = 0x0000_0002;
-    // SAFETY: System-preferred RNG mode requires a null algorithm handle.
-    // The buffer is writable for the supplied length throughout the call.
-    let status = unsafe {
-        BCryptGenRandom(
-            std::ptr::null_mut(),
-            bytes.as_mut_ptr(),
-            bytes.len() as u32,
-            BCRYPT_USE_SYSTEM_PREFERRED_RNG,
-        )
-    };
-    if status < 0 {
-        return Err(save_error("Failed to generate package GUID")
-            .with_context(&format!("BCryptGenRandom returned NTSTATUS {status:#010x}")));
-    }
-    Ok(())
+    crate::sys::fill_random(bytes)
+        .map_err(|context| save_error("Failed to generate package GUID").with_context(&context))
 }
 
 fn save_error(message: &str) -> RuntimeError {
@@ -1706,7 +1659,7 @@ mod tests {
         let temporary = temporary_path_for(&dir.join("Slot.usa"));
         fs::write(&temporary, b"package bytes").expect("write temporary file");
 
-        let synced = open_for_sync(&temporary).and_then(|file| file.sync_all());
+        let synced = crate::sys::open_for_sync(&temporary).and_then(|file| file.sync_all());
         let bytes = fs::read(&temporary);
         let _ = fs::remove_dir_all(&dir);
 
@@ -1721,7 +1674,7 @@ mod tests {
         fs::create_dir_all(&dir).expect("create test directory");
         let temporary = temporary_path_for(&dir.join("Slot.usa"));
 
-        let opened = open_for_sync(&temporary);
+        let opened = crate::sys::open_for_sync(&temporary);
         let created = temporary.exists();
         let _ = fs::remove_dir_all(&dir);
 
