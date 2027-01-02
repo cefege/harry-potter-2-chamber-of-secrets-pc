@@ -81,15 +81,9 @@ const _: () = assert!(std::mem::offset_of!(Decision, cursor) == 4);
 /// is already pending leave capture state alone.
 pub fn on_loss(state: &State) -> Decision {
     if !state.loss_pending && state.currently_grabbed {
-        return Decision {
-            action: Action::Release,
-            cursor: Cursor::Show,
-        };
+        return Decision { action: Action::Release, cursor: Cursor::Show };
     }
-    Decision {
-        action: Action::None,
-        cursor: Cursor::Leave,
-    }
+    Decision { action: Action::None, cursor: Cursor::Leave }
 }
 
 /// Replaces `HP2Capture::OnRestore`: decision for one restore event
@@ -101,17 +95,10 @@ pub fn on_restore(state: &State, window: &WindowFlags) -> Decision {
     if state.loss_pending && window.has_input_focus && !window.minimized_or_hidden {
         return Decision {
             action: Action::Restore,
-            cursor: if state.capture_mouse_config {
-                Cursor::Hide
-            } else {
-                Cursor::Leave
-            },
+            cursor: if state.capture_mouse_config { Cursor::Hide } else { Cursor::Leave },
         };
     }
-    Decision {
-        action: Action::None,
-        cursor: Cursor::Leave,
-    }
+    Decision { action: Action::None, cursor: Cursor::Leave }
 }
 
 #[cfg(test)]
@@ -141,102 +128,39 @@ mod tests {
 
     #[test]
     fn grabbed_first_loss_releases_and_shows_cursor() {
-        let state = State {
-            currently_grabbed: true,
-            loss_pending: false,
-            capture_mouse_config: true,
-        };
-        assert_eq!(
-            on_loss(&state),
-            Decision {
-                action: Action::Release,
-                cursor: Cursor::Show
-            }
-        );
+        let state = State { currently_grabbed: true, loss_pending: false, capture_mouse_config: true };
+        assert_eq!(on_loss(&state), Decision { action: Action::Release, cursor: Cursor::Show });
     }
 
     #[test]
     fn grabbed_repeat_loss_is_a_no_op() {
-        let state = State {
-            currently_grabbed: true,
-            loss_pending: true,
-            capture_mouse_config: true,
-        };
-        assert_eq!(
-            on_loss(&state),
-            Decision {
-                action: Action::None,
-                cursor: Cursor::Leave
-            }
-        );
+        let state = State { currently_grabbed: true, loss_pending: true, capture_mouse_config: true };
+        assert_eq!(on_loss(&state), Decision { action: Action::None, cursor: Cursor::Leave });
     }
 
     #[test]
     fn ungrabbed_loss_is_a_no_op() {
-        let state = State {
-            currently_grabbed: false,
-            loss_pending: false,
-            capture_mouse_config: true,
-        };
-        assert_eq!(
-            on_loss(&state),
-            Decision {
-                action: Action::None,
-                cursor: Cursor::Leave
-            }
-        );
+        let state = State { currently_grabbed: false, loss_pending: false, capture_mouse_config: true };
+        assert_eq!(on_loss(&state), Decision { action: Action::None, cursor: Cursor::Leave });
     }
 
     #[test]
     fn ungrabbed_stale_loss_is_a_no_op() {
-        let state = State {
-            currently_grabbed: false,
-            loss_pending: true,
-            capture_mouse_config: false,
-        };
-        assert_eq!(
-            on_loss(&state),
-            Decision {
-                action: Action::None,
-                cursor: Cursor::Leave
-            }
-        );
+        let state = State { currently_grabbed: false, loss_pending: true, capture_mouse_config: false };
+        assert_eq!(on_loss(&state), Decision { action: Action::None, cursor: Cursor::Leave });
     }
 
     #[test]
     fn capture_config_is_ignored_on_the_loss_side() {
-        let state = State {
-            currently_grabbed: true,
-            loss_pending: false,
-            capture_mouse_config: false,
-        };
-        assert_eq!(
-            on_loss(&state),
-            Decision {
-                action: Action::Release,
-                cursor: Cursor::Show
-            }
-        );
+        let state = State { currently_grabbed: true, loss_pending: false, capture_mouse_config: false };
+        assert_eq!(on_loss(&state), Decision { action: Action::Release, cursor: Cursor::Show });
     }
 
     #[test]
     fn restore_with_capture_on_grabs_and_hides_cursor() {
-        let state = State {
-            currently_grabbed: true,
-            loss_pending: true,
-            capture_mouse_config: true,
-        };
-        let window = WindowFlags {
-            has_input_focus: true,
-            minimized_or_hidden: false,
-        };
-        assert_eq!(
-            on_restore(&state, &window),
-            Decision {
-                action: Action::Restore,
-                cursor: Cursor::Hide
-            }
-        );
+        let state = State { currently_grabbed: true, loss_pending: true, capture_mouse_config: true };
+        let window = WindowFlags { has_input_focus: true, minimized_or_hidden: false };
+        assert_eq!(on_restore(&state, &window), Decision { action: Action::Restore, cursor: Cursor::Hide });
     }
 
     #[test]
@@ -245,62 +169,23 @@ mod tests {
         // cursor keeps the visibility it gained during the release --
         // a frozen subtlety per the real header's own comment, not a
         // simplification in this port.
-        let state = State {
-            currently_grabbed: true,
-            loss_pending: true,
-            capture_mouse_config: false,
-        };
-        let window = WindowFlags {
-            has_input_focus: true,
-            minimized_or_hidden: false,
-        };
-        assert_eq!(
-            on_restore(&state, &window),
-            Decision {
-                action: Action::Restore,
-                cursor: Cursor::Leave
-            }
-        );
+        let state = State { currently_grabbed: true, loss_pending: true, capture_mouse_config: false };
+        let window = WindowFlags { has_input_focus: true, minimized_or_hidden: false };
+        assert_eq!(on_restore(&state, &window), Decision { action: Action::Restore, cursor: Cursor::Leave });
     }
 
     #[test]
     fn restore_without_input_focus_waits() {
-        let state = State {
-            currently_grabbed: true,
-            loss_pending: true,
-            capture_mouse_config: true,
-        };
-        let window = WindowFlags {
-            has_input_focus: false,
-            minimized_or_hidden: false,
-        };
-        assert_eq!(
-            on_restore(&state, &window),
-            Decision {
-                action: Action::None,
-                cursor: Cursor::Leave
-            }
-        );
+        let state = State { currently_grabbed: true, loss_pending: true, capture_mouse_config: true };
+        let window = WindowFlags { has_input_focus: false, minimized_or_hidden: false };
+        assert_eq!(on_restore(&state, &window), Decision { action: Action::None, cursor: Cursor::Leave });
     }
 
     #[test]
     fn restore_while_minimized_waits() {
-        let state = State {
-            currently_grabbed: true,
-            loss_pending: true,
-            capture_mouse_config: true,
-        };
-        let window = WindowFlags {
-            has_input_focus: true,
-            minimized_or_hidden: true,
-        };
-        assert_eq!(
-            on_restore(&state, &window),
-            Decision {
-                action: Action::None,
-                cursor: Cursor::Leave
-            }
-        );
+        let state = State { currently_grabbed: true, loss_pending: true, capture_mouse_config: true };
+        let window = WindowFlags { has_input_focus: true, minimized_or_hidden: true };
+        assert_eq!(on_restore(&state, &window), Decision { action: Action::None, cursor: Cursor::Leave });
     }
 
     #[test]
@@ -310,22 +195,9 @@ mod tests {
         // `InputContractTests.cpp:552`) -- matched here for literal
         // fidelity, though `on_restore` never actually reads this
         // field (only `on_loss` does).
-        let state = State {
-            currently_grabbed: true,
-            loss_pending: false,
-            capture_mouse_config: true,
-        };
-        let window = WindowFlags {
-            has_input_focus: true,
-            minimized_or_hidden: false,
-        };
-        assert_eq!(
-            on_restore(&state, &window),
-            Decision {
-                action: Action::None,
-                cursor: Cursor::Leave
-            }
-        );
+        let state = State { currently_grabbed: true, loss_pending: false, capture_mouse_config: true };
+        let window = WindowFlags { has_input_focus: true, minimized_or_hidden: false };
+        assert_eq!(on_restore(&state, &window), Decision { action: Action::None, cursor: Cursor::Leave });
     }
 
     /// Menu state (`USDLClient::InMenuLoop`) deliberately does not
@@ -336,15 +208,8 @@ mod tests {
     /// change this function's meaning without a test noticing.
     #[test]
     fn menu_state_does_not_change_the_decision() {
-        let state = State {
-            currently_grabbed: true,
-            loss_pending: false,
-            capture_mouse_config: true,
-        };
-        let window = WindowFlags {
-            has_input_focus: true,
-            minimized_or_hidden: false,
-        };
+        let state = State { currently_grabbed: true, loss_pending: false, capture_mouse_config: true };
+        let window = WindowFlags { has_input_focus: true, minimized_or_hidden: false };
         assert_eq!(on_restore(&state, &window).action, Action::None);
     }
 }

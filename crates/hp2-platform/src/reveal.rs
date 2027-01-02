@@ -13,7 +13,6 @@
 //! default program), like `openURL:` and `xdg-open`. Any other target keeps the
 //! real C++'s catch-all `#else (void)Path;` branch, a no-op.
 
-
 /// `RevealPath`'s `if (Path.empty()) return;` early return, shared by the
 /// Linux spawn path (`HP2LauncherPlatform.cpp:87`) and the macOS Cocoa path
 /// (`HP2LauncherPlatformMac.mm:9`, same check verbatim). A pure predicate so
@@ -74,7 +73,10 @@ pub fn reveal_path(path: &[u8]) {
         )
     };
     if status != 0 {
-        eprintln!("HP2Launcher: could not start xdg-open for {} (error {status})", argument.to_string_lossy());
+        eprintln!(
+            "HP2Launcher: could not start xdg-open for {} (error {status})",
+            argument.to_string_lossy()
+        );
     }
 }
 /// `RevealPath`'s Apple body (`HP2LauncherPlatformMac.mm:7-18`, deleted).
@@ -120,23 +122,19 @@ pub fn reveal_path(path: &[u8]) {
     // that selector; arm64 has one `objc_msgSend` entry point for every
     // non-struct-returning message (no `_stret` variant to pick between).
     unsafe fn send0(receiver: Id, sel: Sel) -> Id {
-        let f: unsafe extern "C" fn(Id, Sel) -> Id =
-            unsafe { msg_send_fn() };
+        let f: unsafe extern "C" fn(Id, Sel) -> Id = unsafe { msg_send_fn() };
         unsafe { f(receiver, sel) }
     }
     unsafe fn send_cstr(receiver: Id, sel: Sel, arg: *const c_char) -> Id {
-        let f: unsafe extern "C" fn(Id, Sel, *const c_char) -> Id =
-            unsafe { msg_send_fn() };
+        let f: unsafe extern "C" fn(Id, Sel, *const c_char) -> Id = unsafe { msg_send_fn() };
         unsafe { f(receiver, sel, arg) }
     }
     unsafe fn send_id(receiver: Id, sel: Sel, arg: Id) -> Id {
-        let f: unsafe extern "C" fn(Id, Sel, Id) -> Id =
-            unsafe { msg_send_fn() };
+        let f: unsafe extern "C" fn(Id, Sel, Id) -> Id = unsafe { msg_send_fn() };
         unsafe { f(receiver, sel, arg) }
     }
     unsafe fn send_id_bool(receiver: Id, sel: Sel, arg: Id) -> bool {
-        let f: unsafe extern "C" fn(Id, Sel, Id) -> u8 =
-            unsafe { msg_send_fn() };
+        let f: unsafe extern "C" fn(Id, Sel, Id) -> u8 = unsafe { msg_send_fn() };
         unsafe { f(receiver, sel, arg) != 0 }
     }
 
@@ -185,8 +183,7 @@ pub fn reveal_path(path: &[u8]) {
         let opened = send_id_bool(workspace, sel_open_url, url);
         if !opened {
             // `NSLog(@"HP2Launcher: could not reveal path %@", utf8Path);`
-            let sel_string_with_utf8_format =
-                sel_registerName(c"stringWithUTF8String:".as_ptr());
+            let sel_string_with_utf8_format = sel_registerName(c"stringWithUTF8String:".as_ptr());
             let format = send_cstr(
                 ns_string_class,
                 sel_string_with_utf8_format,
@@ -218,7 +215,8 @@ pub fn reveal_path(path: &[u8]) {
     };
     let file = HSTRING::from(text);
     // SAFETY: both strings are NUL-terminated and outlive this synchronous call.
-    let result = unsafe { ShellExecuteW(None, w!("open"), &file, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    let result =
+        unsafe { ShellExecuteW(None, w!("open"), &file, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
     // Values above 32 mean success; smaller ones are the documented error codes.
     let code = result.0 as isize;
     if code <= 32 {

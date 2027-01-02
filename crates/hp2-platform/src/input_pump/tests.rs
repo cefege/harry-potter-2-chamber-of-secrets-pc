@@ -42,11 +42,7 @@ fn event(kind: u32) -> SdlEvent {
 }
 
 fn window(kind: u8, flags: u32) -> SdlEvent {
-    SdlEvent {
-        window_event: kind,
-        window_flags: flags,
-        ..event(sdl_event::WINDOWEVENT)
-    }
+    SdlEvent { window_event: kind, window_flags: flags, ..event(sdl_event::WINDOWEVENT) }
 }
 
 fn collect(list: &ActionList) -> Vec<Action> {
@@ -59,14 +55,30 @@ fn normalized_injection_needs_no_native_backend() {
     struct Backend(Vec<Action>);
     impl UpdateInputBackend for Backend {
         type Error = String;
-        fn native_error(&mut self, message: String) -> Self::Error { message }
-        fn bind_client(&mut self) -> Result<(), Self::Error> { Ok(()) }
-        fn mouse_is_grabbed(&mut self) -> Result<bool, Self::Error> { Ok(false) }
-        fn context(&mut self) -> Result<Context, Self::Error> { Ok(ctx()) }
-        fn has_input(&mut self) -> Result<bool, Self::Error> { Ok(false) }
-        fn game_time(&mut self) -> Result<f32, Self::Error> { Ok(0.0) }
-        fn window(&mut self) -> Result<*mut std::ffi::c_void, Self::Error> { Ok(std::ptr::null_mut()) }
-        fn key_down(&mut self, _: i32) -> Result<bool, Self::Error> { Ok(false) }
+        fn native_error(&mut self, message: String) -> Self::Error {
+            message
+        }
+        fn bind_client(&mut self) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn mouse_is_grabbed(&mut self) -> Result<bool, Self::Error> {
+            Ok(false)
+        }
+        fn context(&mut self) -> Result<Context, Self::Error> {
+            Ok(ctx())
+        }
+        fn has_input(&mut self) -> Result<bool, Self::Error> {
+            Ok(false)
+        }
+        fn game_time(&mut self) -> Result<f32, Self::Error> {
+            Ok(0.0)
+        }
+        fn window(&mut self) -> Result<*mut std::ffi::c_void, Self::Error> {
+            Ok(std::ptr::null_mut())
+        }
+        fn key_down(&mut self, _: i32) -> Result<bool, Self::Error> {
+            Ok(false)
+        }
         fn cause_input(&mut self, key: i32, action: i32, delta: f32) -> Result<(), Self::Error> {
             self.0.push(Action::Cause { key, action, delta });
             Ok(())
@@ -142,10 +154,7 @@ fn key_with_no_mapping_emits_nothing() {
 fn text_input_stops_at_nul_and_requires_engine_and_actor() {
     let mut ev = event(sdl_event::TEXTINPUT);
     ev.text[0] = b'a';
-    assert_eq!(
-        collect(&translate_event(&ctx(), &ev)),
-        vec![Action::EngineKey { key: b'a' as i32 }]
-    );
+    assert_eq!(collect(&translate_event(&ctx(), &ev)), vec![Action::EngineKey { key: b'a' as i32 }]);
     let mut no_actor = ctx();
     no_actor.has_actor = false;
     assert!(translate_event(&no_actor, &ev).is_empty());
@@ -165,11 +174,7 @@ fn mouse_motion_matches_oracle_when_ungrabbed() {
     c.mouse_scale_y = 0.25;
     assert_eq!(
         collect(&translate_event(&c, &ev)),
-        vec![Action::EngineMousePosition {
-            buttons: 2,
-            x: 5.0,
-            y: 5.0,
-        }]
+        vec![Action::EngineMousePosition { buttons: 2, x: 5.0, y: 5.0 }]
     );
     c.mouse_is_grabbed = true;
     assert!(translate_event(&c, &ev).is_empty());
@@ -185,42 +190,18 @@ fn wheel_matches_oracle_one_pair_per_call() {
     assert_eq!(
         collect(&translate_event(&ctx(), &ev)),
         vec![
-            Action::Cause {
-                key: ik::MOUSE_W,
-                action: ist::AXIS,
-                delta: 2.0,
-            },
-            Action::Cause {
-                key: ik::MOUSE_WHEEL_UP,
-                action: ist::PRESS,
-                delta: 0.0,
-            },
-            Action::Cause {
-                key: ik::MOUSE_WHEEL_UP,
-                action: ist::RELEASE,
-                delta: 0.0,
-            },
+            Action::Cause { key: ik::MOUSE_W, action: ist::AXIS, delta: 2.0 },
+            Action::Cause { key: ik::MOUSE_WHEEL_UP, action: ist::PRESS, delta: 0.0 },
+            Action::Cause { key: ik::MOUSE_WHEEL_UP, action: ist::RELEASE, delta: 0.0 },
         ]
     );
     ev.wheel_y = -1;
     assert_eq!(
         collect(&translate_event(&ctx(), &ev)),
         vec![
-            Action::Cause {
-                key: ik::MOUSE_W,
-                action: ist::AXIS,
-                delta: -1.0,
-            },
-            Action::Cause {
-                key: ik::MOUSE_WHEEL_DOWN,
-                action: ist::PRESS,
-                delta: 0.0,
-            },
-            Action::Cause {
-                key: ik::MOUSE_WHEEL_DOWN,
-                action: ist::RELEASE,
-                delta: 0.0,
-            },
+            Action::Cause { key: ik::MOUSE_W, action: ist::AXIS, delta: -1.0 },
+            Action::Cause { key: ik::MOUSE_WHEEL_DOWN, action: ist::PRESS, delta: 0.0 },
+            Action::Cause { key: ik::MOUSE_WHEEL_DOWN, action: ist::RELEASE, delta: 0.0 },
         ]
     );
     ev.wheel_y = 0;
@@ -235,14 +216,8 @@ fn hat_fold_respects_flag_and_writes_last_hat() {
     assert!(translate_event(&c, &ev).is_empty());
     c.joy_hat_folds_to_buttons = true;
     let (new_last, events, count) = joystick_input::fold_joystick_hat(1, c.last_joy_hat);
-    let mut expected: Vec<Action> = events[..count]
-        .iter()
-        .map(|&(key, action)| Action::Cause {
-            key,
-            action,
-            delta: 0.0,
-        })
-        .collect();
+    let mut expected: Vec<Action> =
+        events[..count].iter().map(|&(key, action)| Action::Cause { key, action, delta: 0.0 }).collect();
     expected.push(Action::SetLastJoyHat(new_last));
     assert_eq!(collect(&translate_event(&c, &ev)), expected);
 }
@@ -258,49 +233,21 @@ fn keys_match_oracle() {
         ev
     };
     assert_eq!(
-        collect(&translate_event(
-            &ctx(),
-            &key(sdl_event::KEYDOWN, b'a' as i32)
-        )),
-        vec![Action::Cause {
-            key: 65,
-            action: ist::PRESS,
-            delta: 0.0,
-        }]
+        collect(&translate_event(&ctx(), &key(sdl_event::KEYDOWN, b'a' as i32))),
+        vec![Action::Cause { key: 65, action: ist::PRESS, delta: 0.0 }]
     );
     assert_eq!(
-        collect(&translate_event(
-            &ctx(),
-            &key(sdl_event::KEYUP, b'a' as i32)
-        )),
-        vec![Action::Cause {
-            key: 65,
-            action: ist::RELEASE,
-            delta: 0.0,
-        }]
+        collect(&translate_event(&ctx(), &key(sdl_event::KEYUP, b'a' as i32))),
+        vec![Action::Cause { key: 65, action: ist::RELEASE, delta: 0.0 }]
     );
     assert!(translate_event(&ctx(), &key(sdl_event::KEYDOWN, 0)).is_empty());
     assert_eq!(
-        collect(&translate_event(
-            &ctx(),
-            &key(sdl_event::KEYDOWN, 0x4000_00E1)
-        )),
-        vec![Action::Cause {
-            key: 160,
-            action: ist::PRESS,
-            delta: 0.0,
-        }]
+        collect(&translate_event(&ctx(), &key(sdl_event::KEYDOWN, 0x4000_00E1))),
+        vec![Action::Cause { key: 160, action: ist::PRESS, delta: 0.0 }]
     );
     assert_eq!(
-        collect(&translate_event(
-            &ctx(),
-            &key(sdl_event::KEYUP, 0x4000_00E1)
-        )),
-        vec![Action::Cause {
-            key: 160,
-            action: ist::RELEASE,
-            delta: 0.0,
-        }]
+        collect(&translate_event(&ctx(), &key(sdl_event::KEYUP, 0x4000_00E1))),
+        vec![Action::Cause { key: 160, action: ist::RELEASE, delta: 0.0 }]
     );
 }
 
@@ -314,37 +261,16 @@ fn mouse_buttons_match_oracle() {
         ev
     };
     assert_eq!(
-        collect(&translate_event(
-            &ctx(),
-            &button(sdl_event::MOUSEBUTTONDOWN, 1)
-        )),
-        vec![Action::Cause {
-            key: 1,
-            action: ist::PRESS,
-            delta: 0.0,
-        }]
+        collect(&translate_event(&ctx(), &button(sdl_event::MOUSEBUTTONDOWN, 1))),
+        vec![Action::Cause { key: 1, action: ist::PRESS, delta: 0.0 }]
     );
     assert_eq!(
-        collect(&translate_event(
-            &ctx(),
-            &button(sdl_event::MOUSEBUTTONUP, 2)
-        )),
-        vec![Action::Cause {
-            key: 4,
-            action: ist::RELEASE,
-            delta: 0.0,
-        }]
+        collect(&translate_event(&ctx(), &button(sdl_event::MOUSEBUTTONUP, 2))),
+        vec![Action::Cause { key: 4, action: ist::RELEASE, delta: 0.0 }]
     );
     assert_eq!(
-        collect(&translate_event(
-            &ctx(),
-            &button(sdl_event::MOUSEBUTTONDOWN, 3)
-        )),
-        vec![Action::Cause {
-            key: 2,
-            action: ist::PRESS,
-            delta: 0.0,
-        }]
+        collect(&translate_event(&ctx(), &button(sdl_event::MOUSEBUTTONDOWN, 3))),
+        vec![Action::Cause { key: 2, action: ist::PRESS, delta: 0.0 }]
     );
     assert!(translate_event(&ctx(), &button(sdl_event::MOUSEBUTTONDOWN, 4)).is_empty());
 }
@@ -366,27 +292,15 @@ fn joystick_axis_matches_oracle_scales() {
     };
     assert_eq!(
         collect(&translate_event(&c, &axis(0, 16384))),
-        vec![Action::Cause {
-            key: 224,
-            action: ist::AXIS,
-            delta: 1.0,
-        }]
+        vec![Action::Cause { key: 224, action: ist::AXIS, delta: 1.0 }]
     );
     assert_eq!(
         collect(&translate_event(&c, &axis(1, -32768))),
-        vec![Action::Cause {
-            key: 225,
-            action: ist::AXIS,
-            delta: -0.5,
-        }]
+        vec![Action::Cause { key: 225, action: ist::AXIS, delta: -0.5 }]
     );
     assert_eq!(
         collect(&translate_event(&c, &axis(2, 1000))),
-        vec![Action::Cause {
-            key: 226,
-            action: ist::AXIS,
-            delta: 0.0,
-        }]
+        vec![Action::Cause { key: 226, action: ist::AXIS, delta: 0.0 }]
     );
     assert!(translate_event(&c, &axis(8, 16384)).is_empty());
 }
@@ -401,24 +315,13 @@ fn joystick_button_matches_oracle() {
         ev
     };
     assert_eq!(
-        collect(&translate_event(
-            &ctx(),
-            &button(sdl_event::JOYBUTTONDOWN, 3)
-        )),
-        vec![Action::Cause {
-            key: 203,
-            action: ist::PRESS,
-            delta: 0.0,
-        }]
+        collect(&translate_event(&ctx(), &button(sdl_event::JOYBUTTONDOWN, 3))),
+        vec![Action::Cause { key: 203, action: ist::PRESS, delta: 0.0 }]
     );
     assert!(translate_event(&ctx(), &button(sdl_event::JOYBUTTONDOWN, 16)).is_empty());
     assert_eq!(
         collect(&translate_event(&ctx(), &button(sdl_event::JOYBUTTONUP, 0))),
-        vec![Action::Cause {
-            key: 200,
-            action: ist::RELEASE,
-            delta: 0.0,
-        }]
+        vec![Action::Cause { key: 200, action: ist::RELEASE, delta: 0.0 }]
     );
 }
 
@@ -431,52 +334,28 @@ fn hat_fold_matches_oracle() {
     let mut hat = event(sdl_event::JOYHATMOTION);
     hat.joy_hat = 3;
     let pressed = collect(&translate_event(&c, &hat));
-    assert_eq!(
-        pressed[0],
-        Action::Cause {
-            key: 212,
-            action: ist::PRESS,
-            delta: 0.0,
-        }
-    );
+    assert_eq!(pressed[0], Action::Cause { key: 212, action: ist::PRESS, delta: 0.0 });
     assert!(matches!(pressed.last(), Some(Action::SetLastJoyHat(_))));
     c.last_joy_hat = 212;
     hat.joy_hat = 0;
     let released = collect(&translate_event(&c, &hat));
-    assert_eq!(
-        released[0],
-        Action::Cause {
-            key: 212,
-            action: ist::RELEASE,
-            delta: 0.0,
-        }
-    );
+    assert_eq!(released[0], Action::Cause { key: 212, action: ist::RELEASE, delta: 0.0 });
 }
 
 #[test]
 fn loss_while_grabbed_releases_then_releases_all() {
     let mut c = ctx();
     c.mouse_is_grabbed = true;
-    let out = collect(&translate_event(
-        &c,
-        &window(sdl_window_event::FOCUS_LOST, 0),
-    ));
+    let out = collect(&translate_event(&c, &window(sdl_window_event::FOCUS_LOST, 0)));
     assert_eq!(
         out,
-        vec![
-            Action::UpdateMouseGrab { capture: false },
-            Action::SetLostGrab(true),
-            Action::ReleaseAll,
-        ]
+        vec![Action::UpdateMouseGrab { capture: false }, Action::SetLostGrab(true), Action::ReleaseAll,]
     );
 }
 
 #[test]
 fn loss_while_ungrabbed_only_releases_all() {
-    let out = collect(&translate_event(
-        &ctx(),
-        &window(sdl_window_event::MINIMIZED, 0),
-    ));
+    let out = collect(&translate_event(&ctx(), &window(sdl_window_event::MINIMIZED, 0)));
     assert_eq!(out, vec![Action::ReleaseAll]);
 }
 
@@ -485,20 +364,9 @@ fn restore_completes_pending_grab_when_focused() {
     let mut c = ctx();
     c.lost_grab = true;
     c.capture_mouse = true;
-    let out = collect(&translate_event(
-        &c,
-        &window(
-            sdl_window_event::FOCUS_GAINED,
-            sdl_window_flags::INPUT_FOCUS,
-        ),
-    ));
-    assert_eq!(
-        out,
-        vec![
-            Action::UpdateMouseGrab { capture: true },
-            Action::SetLostGrab(false),
-        ]
-    );
+    let out =
+        collect(&translate_event(&c, &window(sdl_window_event::FOCUS_GAINED, sdl_window_flags::INPUT_FOCUS)));
+    assert_eq!(out, vec![Action::UpdateMouseGrab { capture: true }, Action::SetLostGrab(false),]);
 }
 
 #[test]
@@ -506,13 +374,7 @@ fn restore_without_window_is_ignored() {
     let mut c = ctx();
     c.has_window = false;
     c.lost_grab = true;
-    assert!(
-        translate_event(
-            &c,
-            &window(sdl_window_event::SHOWN, sdl_window_flags::INPUT_FOCUS),
-        )
-        .is_empty()
-    );
+    assert!(translate_event(&c, &window(sdl_window_event::SHOWN, sdl_window_flags::INPUT_FOCUS),).is_empty());
 }
 
 #[test]
@@ -522,10 +384,7 @@ fn resize_emits_positive_sizes_including_unchanged_acknowledgements() {
     ev.window_data2 = 768;
     assert_eq!(
         collect(&translate_event(&ctx(), &ev)),
-        vec![Action::ResizeViewport {
-            width: 1024,
-            height: 768,
-        }]
+        vec![Action::ResizeViewport { width: 1024, height: 768 }]
     );
     ev.window_data1 = 800;
     ev.window_data2 = 600;
@@ -549,13 +408,7 @@ fn resize_matches_oracle_640x480_to_800x600() {
     let mut ev = window(sdl_window_event::RESIZED, 0);
     ev.window_data1 = 800;
     ev.window_data2 = 600;
-    assert_eq!(
-        collect(&translate_event(&c, &ev)),
-        vec![Action::ResizeViewport {
-            width: 800,
-            height: 600,
-        }]
-    );
+    assert_eq!(collect(&translate_event(&c, &ev)), vec![Action::ResizeViewport { width: 800, height: 600 }]);
     ev.window_data1 = 0;
     ev.window_data2 = 0;
     assert!(translate_event(&c, &ev).is_empty());
@@ -625,19 +478,11 @@ fn drive_release_all(has_input: bool, held: &[i32]) -> Vec<ReleaseStep> {
 fn joy_and_mouse_release_tail() -> Vec<ReleaseStep> {
     let mut tail = Vec::new();
     for key in [224, 225, 226, 227, 232, 233, 234, 235] {
-        tail.push(ReleaseStep::Cause {
-            key,
-            action: ist::AXIS,
-            delta: 0.0,
-        });
+        tail.push(ReleaseStep::Cause { key, action: ist::AXIS, delta: 0.0 });
     }
     tail.push(ReleaseStep::SetLastJoyHat(ik::NONE));
     for key in [228, 229, 231] {
-        tail.push(ReleaseStep::Cause {
-            key,
-            action: ist::AXIS,
-            delta: 0.0,
-        });
+        tail.push(ReleaseStep::Cause { key, action: ist::AXIS, delta: 0.0 });
     }
     tail
 }
@@ -648,31 +493,14 @@ fn release_all_matches_oracle_with_held_keys() {
     // IK_Joy1=200 held; LastJoyHat=IK_Joy5; UpdateInput(1)). Trace order:
     // 16, 65, 200 RELEASE; then the joystick and mouse tail above.
     let steps = drive_release_all(true, &[16, 65, 200]);
-    let queries = steps
-        .iter()
-        .filter(|s| matches!(s, ReleaseStep::QueryKeyDown(_)))
-        .count();
+    let queries = steps.iter().filter(|s| matches!(s, ReleaseStep::QueryKeyDown(_))).count();
     assert_eq!(queries as i32, ik::MAX);
-    let actions: Vec<ReleaseStep> = steps
-        .into_iter()
-        .filter(|s| !matches!(s, ReleaseStep::QueryKeyDown(_)))
-        .collect();
+    let actions: Vec<ReleaseStep> =
+        steps.into_iter().filter(|s| !matches!(s, ReleaseStep::QueryKeyDown(_))).collect();
     let mut expected = vec![
-        ReleaseStep::Cause {
-            key: 16,
-            action: ist::RELEASE,
-            delta: 0.0,
-        },
-        ReleaseStep::Cause {
-            key: 65,
-            action: ist::RELEASE,
-            delta: 0.0,
-        },
-        ReleaseStep::Cause {
-            key: 200,
-            action: ist::RELEASE,
-            delta: 0.0,
-        },
+        ReleaseStep::Cause { key: 16, action: ist::RELEASE, delta: 0.0 },
+        ReleaseStep::Cause { key: 65, action: ist::RELEASE, delta: 0.0 },
+        ReleaseStep::Cause { key: 200, action: ist::RELEASE, delta: 0.0 },
     ];
     expected.extend(joy_and_mouse_release_tail());
     assert_eq!(actions, expected);
@@ -683,10 +511,8 @@ fn release_all_empty_matches_oracle() {
     // Oracle: `harness.cpp` scenario `release_all_empty`. No key is held, so
     // only the joystick and mouse tail is emitted.
     let steps = drive_release_all(true, &[]);
-    let actions: Vec<ReleaseStep> = steps
-        .into_iter()
-        .filter(|s| !matches!(s, ReleaseStep::QueryKeyDown(_)))
-        .collect();
+    let actions: Vec<ReleaseStep> =
+        steps.into_iter().filter(|s| !matches!(s, ReleaseStep::QueryKeyDown(_))).collect();
     assert_eq!(actions, joy_and_mouse_release_tail());
 }
 
@@ -698,10 +524,7 @@ fn release_all_without_input_skips_keys() {
         assert!(!matches!(step, ReleaseStep::QueryKeyDown(_)));
         count += 1;
     }
-    assert_eq!(
-        count,
-        MAX_JOYSTICK_AXES as usize + 1 + RELEASE_MOUSE_AXES.len()
-    );
+    assert_eq!(count, MAX_JOYSTICK_AXES as usize + 1 + RELEASE_MOUSE_AXES.len());
 }
 
 #[test]
@@ -717,12 +540,7 @@ fn repaint_replaces_best_matches_tick_predicate() {
     assert!(!repaint_replaces_best(true, cand(true, 0.0)));
     assert!(repaint_replaces_best(true, cand(true, 3.0)));
     assert!(!repaint_replaces_best(true, cand(true, -3.0)));
-    let zero_size = RepaintCandidate {
-        realtime: true,
-        size_x: 0,
-        size_y: 4,
-        best_minus_candidate: 1.0,
-    };
+    let zero_size = RepaintCandidate { realtime: true, size_x: 0, size_y: 4, best_minus_candidate: 1.0 };
     assert!(!repaint_replaces_best(false, zero_size));
 }
 
@@ -745,13 +563,12 @@ fn tick_victim_matches_oracle() {
     //   clang++ -std=c++17 -w -I shim harness.cpp -o harness && ./harness
     // `best_minus_candidate` is the sign of (best - candidate) that the
     // C++ fold computes with `FTime::operator-`.
-    let cand =
-        |realtime: bool, size_x: i32, size_y: i32, best_minus_candidate: f32| RepaintCandidate {
-            realtime,
-            size_x,
-            size_y,
-            best_minus_candidate,
-        };
+    let cand = |realtime: bool, size_x: i32, size_y: i32, best_minus_candidate: f32| RepaintCandidate {
+        realtime,
+        size_x,
+        size_y,
+        best_minus_candidate,
+    };
     // a t=5.0 (realtime, 4x4), b t=2.0, c t=2.0, d t=0.5 (not realtime),
     // e t=0.1 (SizeX=0). Oracle repaints Id 2 (b).
     let victim = [
@@ -767,10 +584,7 @@ fn tick_victim_matches_oracle() {
     assert_eq!(tick_victim(&tie), Some(0));
     // a = 1000.0 + 1e-7, b = 1000.0: a - b is positive (bits 0x33d68000),
     // so b is the stale one (Id 2).
-    let subfloat = [
-        cand(true, 4, 4, 0.0),
-        cand(true, 4, 4, f32::from_bits(0x33d6_8000)),
-    ];
+    let subfloat = [cand(true, 4, 4, 0.0), cand(true, 4, 4, f32::from_bits(0x33d6_8000))];
     assert_eq!(tick_victim(&subfloat), Some(1));
 }
 
@@ -804,18 +618,7 @@ fn verification_drops_every_physical_gameplay_producer() {
     let mut hat = event(sdl_event::JOYHATMOTION);
     hat.joy_hat = 1;
 
-    let physical = [
-        key_down,
-        key_up,
-        text,
-        motion,
-        button_down,
-        button_up,
-        wheel,
-        axis,
-        joy_button,
-        hat,
-    ];
+    let physical = [key_down, key_up, text, motion, button_down, button_up, wheel, axis, joy_button, hat];
     for ev in physical {
         assert!(
             !translate_event_with_verification(&c, &ev, false).is_empty(),
@@ -838,10 +641,7 @@ fn verification_keeps_resize_and_suppresses_focus_transitions() {
     resize.window_data2 = 768;
     assert_eq!(
         collect(&translate_event_with_verification(&ctx(), &resize, true)),
-        vec![Action::ResizeViewport {
-            width: 1024,
-            height: 768,
-        }]
+        vec![Action::ResizeViewport { width: 1024, height: 768 }]
     );
 
     // Focus loss normally drops the grab and releases every held key,
@@ -852,11 +652,7 @@ fn verification_keeps_resize_and_suppresses_focus_transitions() {
     let lost = window(sdl_window_event::FOCUS_LOST, 0);
     assert_eq!(
         collect(&translate_event_with_verification(&grabbed, &lost, false)),
-        vec![
-            Action::UpdateMouseGrab { capture: false },
-            Action::SetLostGrab(true),
-            Action::ReleaseAll,
-        ]
+        vec![Action::UpdateMouseGrab { capture: false }, Action::SetLostGrab(true), Action::ReleaseAll,]
     );
     assert!(translate_event_with_verification(&grabbed, &lost, true).is_empty());
     for kind in [sdl_window_event::MINIMIZED, sdl_window_event::HIDDEN] {
@@ -867,16 +663,10 @@ fn verification_keeps_resize_and_suppresses_focus_transitions() {
     let mut pending = ctx();
     pending.lost_grab = true;
     pending.capture_mouse = true;
-    let gained = window(
-        sdl_window_event::FOCUS_GAINED,
-        sdl_window_flags::INPUT_FOCUS,
-    );
+    let gained = window(sdl_window_event::FOCUS_GAINED, sdl_window_flags::INPUT_FOCUS);
     assert_eq!(
         collect(&translate_event_with_verification(&pending, &gained, false)),
-        vec![
-            Action::UpdateMouseGrab { capture: true },
-            Action::SetLostGrab(false),
-        ]
+        vec![Action::UpdateMouseGrab { capture: true }, Action::SetLostGrab(false),]
     );
     assert!(translate_event_with_verification(&pending, &gained, true).is_empty());
 }
@@ -942,7 +732,10 @@ fn controller_events_map_to_joystick_keys_and_verification_drops_them() {
         assert!(collect(&translate_event_with_verification(&c, &ev, true)).is_empty());
     }
     // Device events never become input.
-    assert!(collect(&translate_event_with_verification(&c, &event(sdl_event::CONTROLLERDEVICEADDED), false)).is_empty());
+    assert!(
+        collect(&translate_event_with_verification(&c, &event(sdl_event::CONTROLLERDEVICEADDED), false))
+            .is_empty()
+    );
 }
 
 struct GamepadOptionsGuard {
@@ -975,11 +768,7 @@ fn controller_invert_y_affects_only_processed_right_y() {
     c.joystick_dead_zone = 0.2;
     c.scale_jbx = 2.0;
     c.scale_jby = 0.5;
-    let axis = |kind, index, value| SdlEvent {
-        joy_axis: index,
-        joy_axis_value: value,
-        ..event(kind)
-    };
+    let axis = |kind, index, value| SdlEvent { joy_axis: index, joy_axis_value: value, ..event(kind) };
     let controller = |index, value| axis(sdl_event::CONTROLLERAXISMOTION, index, value);
     let right_y = controller(game_controller::axis::RIGHT_Y as u8, 16384);
     let left_y = controller(game_controller::axis::LEFT_Y as u8, 16384);
@@ -992,24 +781,38 @@ fn controller_invert_y_affects_only_processed_right_y() {
     for invert in [false, true] {
         input_options::set_gamepad_invert_y(invert);
         let expected = if invert { -1.25 } else { 1.25 };
-        assert_eq!(collect(&translate_event_with_verification(&c, &right_y, false)),
-            vec![Action::Cause { key: ik::JOY_V, action: ist::AXIS, delta: expected }]);
+        assert_eq!(
+            collect(&translate_event_with_verification(&c, &right_y, false)),
+            vec![Action::Cause { key: ik::JOY_V, action: ist::AXIS, delta: expected }]
+        );
         let negative_y = controller(game_controller::axis::RIGHT_Y as u8, -16384);
-        assert_eq!(collect(&translate_event_with_verification(&c, &negative_y, false)),
-            vec![Action::Cause { key: ik::JOY_V, action: ist::AXIS, delta: -expected }]);
-        assert_eq!(collect(&translate_event_with_verification(&c, &left_y, false)),
-            vec![Action::Cause { key: ik::JOY_Y, action: ist::AXIS, delta: 0.25 }]);
-        assert_eq!(collect(&translate_event_with_verification(&c, &right_x, false)),
-            vec![Action::Cause { key: ik::JOY_U, action: ist::AXIS, delta: 1.25 }]);
-        assert_eq!(collect(&translate_event_with_verification(&c, &raw_y, false)),
-            vec![Action::Cause { key: ik::JOY_V, action: ist::AXIS, delta: 0.5 }]);
-        assert_eq!(collect(&translate_event_with_verification(&c, &mouse, false)),
-            vec![Action::EngineMousePosition { buttons: 0, x: 10.0, y: 20.0 }]);
-        assert_eq!(collect(&relative_mouse_scaled(&c, 3, -2, 1.0, 1.0)),
+        assert_eq!(
+            collect(&translate_event_with_verification(&c, &negative_y, false)),
+            vec![Action::Cause { key: ik::JOY_V, action: ist::AXIS, delta: -expected }]
+        );
+        assert_eq!(
+            collect(&translate_event_with_verification(&c, &left_y, false)),
+            vec![Action::Cause { key: ik::JOY_Y, action: ist::AXIS, delta: 0.25 }]
+        );
+        assert_eq!(
+            collect(&translate_event_with_verification(&c, &right_x, false)),
+            vec![Action::Cause { key: ik::JOY_U, action: ist::AXIS, delta: 1.25 }]
+        );
+        assert_eq!(
+            collect(&translate_event_with_verification(&c, &raw_y, false)),
+            vec![Action::Cause { key: ik::JOY_V, action: ist::AXIS, delta: 0.5 }]
+        );
+        assert_eq!(
+            collect(&translate_event_with_verification(&c, &mouse, false)),
+            vec![Action::EngineMousePosition { buttons: 0, x: 10.0, y: 20.0 }]
+        );
+        assert_eq!(
+            collect(&relative_mouse_scaled(&c, 3, -2, 1.0, 1.0)),
             vec![
                 Action::Cause { key: ik::MOUSE_X, action: ist::AXIS, delta: 3.0 },
                 Action::Cause { key: ik::MOUSE_Y, action: ist::AXIS, delta: 2.0 },
-            ]);
+            ]
+        );
         let dead = controller(game_controller::axis::RIGHT_Y as u8, 1000);
         let actions = collect(&translate_event_with_verification(&c, &dead, false));
         let Action::Cause { delta, .. } = actions[0] else { panic!("expected right-stick axis") };
@@ -1022,14 +825,24 @@ fn controller_invert_y_affects_only_processed_right_y() {
         let full_left_y = controller(game_controller::axis::LEFT_Y as u8, 32767);
         translate_event_inner(&c, &full_left_y, false, Some(&mut pointer), true);
         translate_event_inner(&c, &right_y, false, Some(&mut pointer), true);
-        assert_eq!(pointer.step(&c, 0.1),
-            Some(Action::EngineMousePosition { buttons: 0, x: 400.0, y: 396.0 }));
+        assert_eq!(
+            pointer.step(&c, 0.1),
+            Some(Action::EngineMousePosition { buttons: 0, x: 400.0, y: 396.0 })
+        );
         let mut dpad = event(sdl_event::CONTROLLERBUTTONDOWN);
         dpad.joy_button = game_controller::button::DPAD_UP as u8;
         translate_event_inner(&c, &dpad, false, Some(&mut pointer), true);
-        translate_event_inner(&c, &controller(game_controller::axis::LEFT_Y as u8, 0), false, Some(&mut pointer), true);
-        assert_eq!(pointer.step(&c, 0.1),
-            Some(Action::EngineMousePosition { buttons: 0, x: 400.0, y: 360.0 }));
+        translate_event_inner(
+            &c,
+            &controller(game_controller::axis::LEFT_Y as u8, 0),
+            false,
+            Some(&mut pointer),
+            true,
+        );
+        assert_eq!(
+            pointer.step(&c, 0.1),
+            Some(Action::EngineMousePosition { buttons: 0, x: 400.0, y: 360.0 })
+        );
     }
 }
 
@@ -1049,8 +862,10 @@ fn controller_invert_y_typed_event_reaches_input_pump() {
     for invert in [false, true] {
         input_options::set_gamepad_invert_y(invert);
         let expected = if invert { -1.25 } else { 1.25 };
-        assert_eq!(collect(&translate_event_with_verification(&c, &ev, false)),
-            vec![Action::Cause { key: ik::JOY_V, action: ist::AXIS, delta: expected }]);
+        assert_eq!(
+            collect(&translate_event_with_verification(&c, &ev, false)),
+            vec![Action::Cause { key: ik::JOY_V, action: ist::AXIS, delta: expected }]
+        );
         assert!(translate_event_with_verification(&c, &ev, true).is_empty());
     }
 }
@@ -1072,15 +887,21 @@ fn controller_pointer_deadzone_motion_clamp_and_mouse_sync() {
     motion.motion_x = 100;
     motion.motion_y = 80;
     translate_event_inner(&c, &motion, false, Some(&mut pointer), true);
-    let Some(Action::EngineMousePosition { x, y, .. }) = pointer.step(&c, 0.1) else { panic!("expected pointer movement") };
+    let Some(Action::EngineMousePosition { x, y, .. }) = pointer.step(&c, 0.1) else {
+        panic!("expected pointer movement")
+    };
     assert!((x - 196.0).abs() < 0.001 && y == 80.0);
     axis.joy_axis_value = 0;
     translate_event_inner(&c, &axis, false, Some(&mut pointer), true);
     let mut right = event(sdl_event::CONTROLLERBUTTONDOWN);
     right.joy_button = game_controller::button::DPAD_RIGHT as u8;
-    assert_eq!(collect(&translate_event_inner(&c, &right, false, Some(&mut pointer), true)),
-        vec![Action::Cause { key: game_controller::JOY_POV_RIGHT, action: ist::PRESS, delta: 0.0 }]);
-    let Some(Action::EngineMousePosition { x, y, .. }) = pointer.step(&c, 0.1) else { panic!("expected D-pad movement") };
+    assert_eq!(
+        collect(&translate_event_inner(&c, &right, false, Some(&mut pointer), true)),
+        vec![Action::Cause { key: game_controller::JOY_POV_RIGHT, action: ist::PRESS, delta: 0.0 }]
+    );
+    let Some(Action::EngineMousePosition { x, y, .. }) = pointer.step(&c, 0.1) else {
+        panic!("expected D-pad movement")
+    };
     assert!((x - 232.0).abs() < 0.001 && y == 80.0);
 }
 
@@ -1097,21 +918,28 @@ fn controller_menu_buttons_pair_across_mode_changes() {
         let up = SdlEvent { kind: sdl_event::CONTROLLERBUTTONUP, ..down };
         let actions = collect(&translate_event_inner(&c, &down, false, Some(&mut pointer), true));
         assert_eq!(actions.last(), Some(&Action::Cause { key: menu_key, action: ist::PRESS, delta: 0.0 }));
-        assert_eq!(collect(&translate_event_inner(&c, &up, false, Some(&mut pointer), false)),
-            vec![Action::Cause { key: menu_key, action: ist::RELEASE, delta: 0.0 }]);
-        assert_eq!(collect(&translate_event_inner(&c, &down, false, Some(&mut pointer), false)),
-            vec![Action::Cause { key: game_key, action: ist::PRESS, delta: 0.0 }]);
-        assert_eq!(collect(&translate_event_inner(&c, &up, false, Some(&mut pointer), true)),
-            vec![Action::Cause { key: game_key, action: ist::RELEASE, delta: 0.0 }]);
+        assert_eq!(
+            collect(&translate_event_inner(&c, &up, false, Some(&mut pointer), false)),
+            vec![Action::Cause { key: menu_key, action: ist::RELEASE, delta: 0.0 }]
+        );
+        assert_eq!(
+            collect(&translate_event_inner(&c, &down, false, Some(&mut pointer), false)),
+            vec![Action::Cause { key: game_key, action: ist::PRESS, delta: 0.0 }]
+        );
+        assert_eq!(
+            collect(&translate_event_inner(&c, &up, false, Some(&mut pointer), true)),
+            vec![Action::Cause { key: game_key, action: ist::RELEASE, delta: 0.0 }]
+        );
         assert!(translate_event_inner(&c, &down, true, Some(&mut pointer), true).is_empty());
     }
 }
 
 #[test]
 fn controller_labels_replace_only_complete_key_tokens() {
-    assert_eq!(game_controller::button_labels("Joy1 or Joy10 / JoyPovUp"),
-        Some("X or R3 / D-pad Up".to_owned()));
+    assert_eq!(
+        game_controller::button_labels("Joy1 or Joy10 / JoyPovUp"),
+        Some("X or R3 / D-pad Up".to_owned())
+    );
     assert_eq!(game_controller::button_labels("Joy8 Joy100 xJoy1 JoyPovUp_suffix"), None);
-    assert_eq!(game_controller::button_labels("Joy2, Joy3; Joy11 Joy12"),
-        Some("A, B; LT RT".to_owned()));
+    assert_eq!(game_controller::button_labels("Joy2, Joy3; Joy11 Joy12"), Some("A, B; LT RT".to_owned()));
 }

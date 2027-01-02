@@ -29,8 +29,7 @@ impl Default for Hp2PlatformSpeechState {
 /// Checked FString-to-UTF8 typed leaf. Success writes a NUL-terminated pointer
 /// whose storage survives the complete speech call; failure returns the exact
 /// native status. No exception may unwind through this callback.
-pub type Hp2PlatformSpeechText =
-    unsafe extern "C" fn(context: *mut c_void, text: *mut *const c_char) -> i32;
+pub type Hp2PlatformSpeechText = unsafe extern "C" fn(context: *mut c_void, text: *mut *const c_char) -> i32;
 
 #[cfg(any(target_vendor = "apple", test))]
 trait Processes {
@@ -78,11 +77,7 @@ struct NativeProcesses;
 impl Processes for NativeProcesses {
     fn poll(&mut self, pid: i32) -> bool {
         let result = unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG) };
-        let error = if result < 0 {
-            std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
-        } else {
-            0
-        };
+        let error = if result < 0 { std::io::Error::last_os_error().raw_os_error().unwrap_or(0) } else { 0 };
         finished(pid, result, error)
     }
 
@@ -115,11 +110,16 @@ pub unsafe fn start(
     #[cfg(target_vendor = "apple")]
     {
         unsafe {
-            start_with(state, enabled, || {
-                let mut text = std::ptr::null();
-                let status = convert(context, &mut text);
-                if status == 0 { Ok(text) } else { Err(status) }
-            }, &mut NativeProcesses)
+            start_with(
+                state,
+                enabled,
+                || {
+                    let mut text = std::ptr::null();
+                    let status = convert(context, &mut text);
+                    if status == 0 { Ok(text) } else { Err(status) }
+                },
+                &mut NativeProcesses,
+            )
         }
     }
     #[cfg(not(target_vendor = "apple"))]
@@ -180,14 +180,28 @@ mod tests {
                     let calls = RefCell::new(Vec::new());
                     let mut process = Script { calls: &calls, done, child, expected_pid: old_pid };
                     let mut state = Hp2PlatformSpeechState { pid: old_pid };
-                    let result = unsafe { start_with(&mut state, true, || {
-                        calls.borrow_mut().push("convert");
-                        Ok(c"utterance".as_ptr())
-                    }, &mut process) };
+                    let result = unsafe {
+                        start_with(
+                            &mut state,
+                            true,
+                            || {
+                                calls.borrow_mut().push("convert");
+                                Ok(c"utterance".as_ptr())
+                            },
+                            &mut process,
+                        )
+                    };
                     assert_eq!(result, Ok(()));
-                    let expected = if child > 0 { child } else if old_pid > 0 && done { -1 } else { old_pid };
+                    let expected = if child > 0 {
+                        child
+                    } else if old_pid > 0 && done {
+                        -1
+                    } else {
+                        old_pid
+                    };
                     assert_eq!(state.pid, expected);
-                    let expected_calls = if old_pid > 0 { vec!["wait", "convert", "fork"] } else { vec!["convert", "fork"] };
+                    let expected_calls =
+                        if old_pid > 0 { vec!["wait", "convert", "fork"] } else { vec!["convert", "fork"] };
                     assert_eq!(*calls.borrow(), expected_calls);
                 }
             }
@@ -219,7 +233,9 @@ mod tests {
     #[cfg(not(target_vendor = "apple"))]
     #[test]
     fn unsupported_platform_does_not_touch_state_or_convert() {
-        unsafe extern "C" fn fail(_: *mut c_void, _: *mut *const c_char) -> i32 { 17 }
+        unsafe extern "C" fn fail(_: *mut c_void, _: *mut *const c_char) -> i32 {
+            17
+        }
         let mut state = Hp2PlatformSpeechState { pid: 41 };
         assert_eq!(unsafe { start(&mut state, true, std::ptr::null_mut(), fail) }, Ok(()));
         update(&mut state);

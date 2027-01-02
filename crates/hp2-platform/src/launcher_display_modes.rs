@@ -10,7 +10,8 @@ pub fn ensure_video_initialized() -> bool {
 /// Number of modes on the first monitor, or a negative value when unavailable.
 #[cfg(feature = "native-window")]
 pub fn mode_count() -> i32 {
-    crate::native_window::monitors().first()
+    crate::native_window::monitors()
+        .first()
         .map_or(-1, |monitor| monitor.video_modes().count().min(i32::MAX as usize) as i32)
 }
 

@@ -15,12 +15,12 @@
 
 use super::raw_io::{self, Created};
 use super::shared::{
-    Bytes, FAULT_ADDR, FAULT_PC, FRAMES, IMAGE_BASE, IMAGE_PATH, LOG_HINT, LOG_HINT_CAPACITY, LOG_TAIL, LOG_TAIL_BYTES,
-    LOG_TAIL_LEN, LOG_TAIL_UTF16, MAX_FRAMES, PROCESS_NAME,
+    Bytes, FAULT_ADDR, FAULT_PC, FRAMES, IMAGE_BASE, IMAGE_PATH, LOG_HINT, LOG_HINT_CAPACITY, LOG_TAIL,
+    LOG_TAIL_BYTES, LOG_TAIL_LEN, LOG_TAIL_UTF16, MAX_FRAMES, PROCESS_NAME,
 };
+use std::ffi::OsStr;
 #[cfg(unix)]
 use std::ffi::c_int;
-use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 
@@ -126,7 +126,9 @@ pub(super) fn prune(dir: &Path, keep: usize) {
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| {
-            path.file_name().and_then(OsStr::to_str).is_some_and(|name| name.starts_with("crash-") && name.ends_with(".log"))
+            path.file_name()
+                .and_then(OsStr::to_str)
+                .is_some_and(|name| name.starts_with("crash-") && name.ends_with(".log"))
         })
         .collect();
     if logs.len() <= keep {
@@ -216,7 +218,8 @@ pub(super) fn tail_of_file(path: &Path, max: usize) -> String {
     let Ok(mut file) = std::fs::File::open(path) else { return String::new() };
     let Ok(size) = file.seek(SeekFrom::End(0)) else { return String::new() };
     let mut bom = [0u8; 2];
-    let utf16 = file.seek(SeekFrom::Start(0)).is_ok() && file.read_exact(&mut bom).is_ok() && bom == [0xFF, 0xFE];
+    let utf16 =
+        file.seek(SeekFrom::Start(0)).is_ok() && file.read_exact(&mut bom).is_ok() && bom == [0xFF, 0xFE];
     let mut start = size.saturating_sub(max as u64);
     if utf16 {
         start &= !1;
@@ -226,7 +229,8 @@ pub(super) fn tail_of_file(path: &Path, max: usize) -> String {
         return String::new();
     }
     let text = if utf16 {
-        let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|pair| u16::from_le_bytes([pair[0], pair[1]])).collect();
+        let units: Vec<u16> =
+            bytes.as_chunks::<2>().0.iter().map(|pair| u16::from_le_bytes([pair[0], pair[1]])).collect();
         String::from_utf16_lossy(&units)
     } else {
         String::from_utf8_lossy(&bytes).into_owned()
@@ -237,7 +241,10 @@ pub(super) fn tail_of_file(path: &Path, max: usize) -> String {
 fn header(kind: &str, secs: i64) -> String {
     let process = if PROCESS_NAME.at(0) != 0 {
         // SAFETY: PROCESS_NAME is NUL-terminated static storage.
-        String::from_utf8_lossy(unsafe { std::slice::from_raw_parts(PROCESS_NAME.ptr(), PROCESS_NAME.c_len()) }).into_owned()
+        String::from_utf8_lossy(unsafe {
+            std::slice::from_raw_parts(PROCESS_NAME.ptr(), PROCESS_NAME.c_len())
+        })
+        .into_owned()
     } else {
         "unknown".to_owned()
     };
@@ -303,7 +310,8 @@ fn announce(path: Option<PathBuf>) {
 pub fn report_fatal_error(message: &str) -> Option<PathBuf> {
     let secs = raw_io::now_unix();
     let backtrace = std::backtrace::Backtrace::force_capture().to_string();
-    let path = write_text_log(secs, &render("fatal error", secs, &format!("message: {message}\n"), &backtrace));
+    let path =
+        write_text_log(secs, &render("fatal error", secs, &format!("message: {message}\n"), &backtrace));
     announce(path.clone());
     path
 }
@@ -479,7 +487,11 @@ const SYMBOLICATE_HINT: &[u8] = if cfg!(windows) {
 /// # Safety
 /// Latched single writer (`write_report`'s `REPORT_WRITTEN`); `frame_count <= MAX_FRAMES`
 /// frames are valid in `FRAMES`.
-pub(super) unsafe fn write_fault_log(reason_code: &[u8], fault: Fault, frame_count: usize) -> Option<&'static [u8]> {
+pub(super) unsafe fn write_fault_log(
+    reason_code: &[u8],
+    fault: Fault,
+    frame_count: usize,
+) -> Option<&'static [u8]> {
     if LOGS_DIR.at(0) == 0 {
         return None;
     }
@@ -606,7 +618,10 @@ pub(super) unsafe fn write_fault_log(reason_code: &[u8], fault: Fault, frame_cou
         path_len = base_len;
         if attempt > 0 {
             push(b"-", &mut path_len);
-            push(&[b'0' + attempt / 10 % 10, b'0' + attempt % 10][if attempt >= 10 { 0.. } else { 1.. }], &mut path_len);
+            push(
+                &[b'0' + attempt / 10 % 10, b'0' + attempt % 10][if attempt >= 10 { 0.. } else { 1.. }],
+                &mut path_len,
+            );
         }
         push(b".log", &mut path_len);
         LOG_PATH.set(path_len, 0);
@@ -646,7 +661,9 @@ mod tests {
         let mut logs: Vec<PathBuf> = std::fs::read_dir(dir)
             .map(|entries| entries.filter_map(Result::ok).map(|entry| entry.path()).collect())
             .unwrap_or_default();
-        logs.retain(|path| path.file_name().and_then(OsStr::to_str).is_some_and(|name| name.starts_with("crash-")));
+        logs.retain(|path| {
+            path.file_name().and_then(OsStr::to_str).is_some_and(|name| name.starts_with("crash-"))
+        });
         logs.sort();
         logs
     }
@@ -713,7 +730,8 @@ mod tests {
         }
         std::fs::write(dir.join("notes.txt"), b"keep").unwrap();
         prune(&dir, 2);
-        let names: Vec<String> = crash_logs(&dir).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let names: Vec<String> =
+            crash_logs(&dir).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
         assert_eq!(names, ["crash-20261104-000000-1.log", "crash-20261105-000000-1.log"]);
         assert!(dir.join("notes.txt").exists());
         let _ = std::fs::remove_dir_all(dir);
@@ -722,7 +740,12 @@ mod tests {
     /// Re-runs this test binary as the crashing process; the parent test inspects what it left.
     fn run_child(case: &str, dir: &Path, engine_log: &Path) -> std::process::Output {
         Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "crash_reporter::log::tests::crashing_child", "--nocapture", "--test-threads=1"])
+            .args([
+                "--exact",
+                "crash_reporter::log::tests::crashing_child",
+                "--nocapture",
+                "--test-threads=1",
+            ])
             .env("HP2_CRASH_CHILD", case)
             .env("HP2_CRASH_LOG_DIR", dir)
             .env("HP2_CRASH_CHILD_ENGINE_LOG", engine_log)
@@ -814,7 +837,10 @@ mod tests {
         let files = crash_logs(&logs);
         assert_eq!(files.len(), 1);
         let text = std::fs::read_to_string(&files[0]).unwrap();
-        assert!(text.contains("kind: fatal error") && text.contains("message: deliberate fatal error"), "{text}");
+        assert!(
+            text.contains("kind: fatal error") && text.contains("message: deliberate fatal error"),
+            "{text}"
+        );
         assert!(text.contains("backtrace:") && text.contains("Log: engine started"), "{text}");
         let _ = std::fs::remove_dir_all(dir);
     }

@@ -32,9 +32,9 @@ pub use log::{report_fatal_error, set_engine_log};
 pub use shared::Hp2CrashReporterConfig;
 use shared::{
     Bytes, FAULT_ADDR, FAULT_PC, FRAMES, IMAGE_BASE, IMAGE_PATH, IMAGE_PATH_CAPACITY, LOG_HINT,
-    LOG_HINT_CAPACITY, LOG_TAIL, LOG_TAIL_BYTES, LOG_TAIL_LEN, LOG_TAIL_UTF16, MAX_FRAMES,
-    PROCESS_NAME, PROCESS_NAME_CAPACITY, REPORT, STR_SCAN_CAP, append_bytes, append_c, append_hex,
-    append_log_tail_json, append_u64, copy_into, str_len,
+    LOG_HINT_CAPACITY, LOG_TAIL, LOG_TAIL_BYTES, LOG_TAIL_LEN, LOG_TAIL_UTF16, MAX_FRAMES, PROCESS_NAME,
+    PROCESS_NAME_CAPACITY, REPORT, STR_SCAN_CAP, append_bytes, append_c, append_hex, append_log_tail_json,
+    append_u64, copy_into, str_len,
 };
 use std::ffi::{c_int, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -43,13 +43,7 @@ const ARTIFACT_DIR_CAPACITY: usize = 1024;
 const REPORT_PATH_CAPACITY: usize = 1152;
 const REPORT_FILE_NAME: &[u8] = b"crash-report.json\0";
 const USER_ROOT: &[u8] = b"/Library/Application Support/Harry Potter 2/User/";
-const WATCHED_SIGNALS: [c_int; 5] = [
-    libc::SIGSEGV,
-    libc::SIGBUS,
-    libc::SIGILL,
-    libc::SIGFPE,
-    libc::SIGABRT,
-];
+const WATCHED_SIGNALS: [c_int; 5] = [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGABRT];
 
 unsafe extern "C" {
     // <execinfo.h>; in libSystem on macOS and glibc on Linux.
@@ -72,10 +66,7 @@ fn store_f64(cell: &AtomicU64, value: f64) {
 }
 
 fn now_monotonic() -> f64 {
-    let mut ts = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     // SAFETY: `ts` is a valid out-pointer.
     unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
     ts.tv_sec as f64 + ts.tv_nsec as f64 * 1e-9
@@ -128,13 +119,7 @@ fn append_engine_log_tail() {
     let mut total = 0usize;
     while total < LOG_TAIL_BYTES {
         // SAFETY: the destination range lies inside LOG_TAIL.
-        let got = unsafe {
-            libc::read(
-                fd,
-                LOG_TAIL.ptr().add(total).cast(),
-                LOG_TAIL_BYTES - total,
-            )
-        };
+        let got = unsafe { libc::read(fd, LOG_TAIL.ptr().add(total).cast(), LOG_TAIL_BYTES - total) };
         if got <= 0 {
             break;
         }
@@ -195,7 +180,11 @@ fn capture_image_info() {
     }
 }
 
-#[cfg(not(any(target_vendor = "apple", target_os = "android", all(target_os = "linux", target_env = "gnu"))))]
+#[cfg(not(any(
+    target_vendor = "apple",
+    target_os = "android",
+    all(target_os = "linux", target_env = "gnu")
+)))]
 fn capture_image_info() {}
 
 fn write_fd(fd: c_int, bytes: *const u8, len: usize) {
@@ -327,11 +316,7 @@ unsafe fn write_report(exit_reason: &[u8], reason_code: &[u8], signal: c_int) {
     write_fd(2, REPORT_PATH.ptr(), REPORT_PATH.c_len());
     write_fd(2, b"\n".as_ptr(), 1);
 
-    let fault = if signal > 0 {
-        log::Fault::Signal(signal)
-    } else {
-        log::Fault::Watchdog
-    };
+    let fault = if signal > 0 { log::Fault::Signal(signal) } else { log::Fault::Watchdog };
     // SAFETY: still the latched single writer; frames and log tail are in their statics.
     unsafe { log::write_fault_log(reason_code, fault, frame_count) };
 }
@@ -360,10 +345,7 @@ extern "C" fn handler(signal: c_int, info: *mut libc::siginfo_t, context: *mut c
 fn watchdog_thread() {
     let deadline = load_f64(&INSTALL_TIME) + load_f64(&WATCHDOG_SECONDS);
     loop {
-        let req = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: 100 * 1000 * 1000,
-        };
+        let req = libc::timespec { tv_sec: 0, tv_nsec: 100 * 1000 * 1000 };
         // SAFETY: `req` is valid; the remainder pointer may be null.
         unsafe { libc::nanosleep(&req, std::ptr::null_mut()) };
         let now = now_monotonic();

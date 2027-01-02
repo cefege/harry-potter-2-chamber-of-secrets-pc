@@ -10,8 +10,8 @@ use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows::Win32::System::Console::{
-    ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_ERROR_HANDLE, STD_HANDLE,
-    STD_OUTPUT_HANDLE, SetStdHandle,
+    ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_ERROR_HANDLE, STD_HANDLE, STD_OUTPUT_HANDLE,
+    SetStdHandle,
 };
 use windows::core::w;
 
@@ -23,10 +23,8 @@ fn present(kind: STD_HANDLE) -> bool {
 /// Sends standard output and error that have no destination to the parent's console, if
 /// the parent has one. Call first thing in `main`, before anything is printed.
 pub fn attach_parent_console() {
-    let missing: Vec<STD_HANDLE> = [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE]
-        .into_iter()
-        .filter(|kind| !present(*kind))
-        .collect();
+    let missing: Vec<STD_HANDLE> =
+        [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE].into_iter().filter(|kind| !present(*kind)).collect();
     if missing.is_empty() {
         return;
     }

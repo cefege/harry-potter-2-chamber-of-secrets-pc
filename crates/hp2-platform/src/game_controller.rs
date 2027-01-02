@@ -95,11 +95,21 @@ pub fn menu_mode() -> bool {
 pub fn button_labels(text: &str) -> Option<String> {
     fn name(token: &str) -> Option<&'static str> {
         Some(match token {
-            "Joy1" => "X", "Joy2" => "A", "Joy3" => "B", "Joy4" => "Y",
-            "Joy5" => "LB", "Joy6" => "RB", "Joy7" => "Back",
-            "Joy9" => "L3", "Joy10" => "R3", "Joy11" => "LT", "Joy12" => "RT",
-            "JoyPovUp" => "D-pad Up", "JoyPovDown" => "D-pad Down",
-            "JoyPovLeft" => "D-pad Left", "JoyPovRight" => "D-pad Right",
+            "Joy1" => "X",
+            "Joy2" => "A",
+            "Joy3" => "B",
+            "Joy4" => "Y",
+            "Joy5" => "LB",
+            "Joy6" => "RB",
+            "Joy7" => "Back",
+            "Joy9" => "L3",
+            "Joy10" => "R3",
+            "Joy11" => "LT",
+            "Joy12" => "RT",
+            "JoyPovUp" => "D-pad Up",
+            "JoyPovDown" => "D-pad Down",
+            "JoyPovLeft" => "D-pad Left",
+            "JoyPovRight" => "D-pad Right",
             _ => return None,
         })
     }
@@ -158,14 +168,7 @@ pub fn held_key_candidates() -> impl Iterator<Item = i32> {
 }
 
 /// The raw axis keys this layer drives, for zeroing on unplug.
-pub const AXIS_KEYS: [i32; 6] = [
-    ik::JOY_X,
-    ik::JOY_Y,
-    ik::JOY_Z,
-    ik::JOY_R,
-    ik::JOY_U,
-    ik::JOY_V,
-];
+pub const AXIS_KEYS: [i32; 6] = [ik::JOY_X, ik::JOY_Y, ik::JOY_Z, ik::JOY_R, ik::JOY_U, ik::JOY_V];
 
 /// One `CauseInputEvent(key, action, delta)`.
 pub type KeyEvent = (i32, i32, f32);
@@ -271,16 +274,16 @@ pub fn can_set_enabled(_enabled: bool) -> Result<(), String> {
 /// Records the option and transfers ownership of the same selected device.
 #[cfg(feature = "native-window")]
 pub fn set_enabled(enabled: bool) -> DeviceChange {
-    if can_set_enabled(enabled).is_err() { return DeviceChange::Unavailable; }
+    if can_set_enabled(enabled).is_err() {
+        return DeviceChange::Unavailable;
+    }
     let previous = ENABLED.load(Ordering::Acquire);
-    if previous == enabled { return DeviceChange::None; }
+    if previous == enabled {
+        return DeviceChange::None;
+    }
     if enabled {
         ENABLED.store(true, Ordering::Release);
-        if open_first_available() {
-            DeviceChange::Opened
-        } else {
-            DeviceChange::None
-        }
+        if open_first_available() { DeviceChange::Opened } else { DeviceChange::None }
     } else if active() {
         close();
         ENABLED.store(false, Ordering::Release);
@@ -305,11 +308,7 @@ thread_local! {
 
 #[cfg(feature = "native-window")]
 fn init_gilrs() -> Option<gilrs::Gilrs> {
-    gilrs::GilrsBuilder::new()
-        .with_default_filters(false)
-        .set_update_state(false)
-        .build()
-        .ok()
+    gilrs::GilrsBuilder::new().with_default_filters(false).set_update_state(false).build().ok()
 }
 
 /// Joins the Windows controller worker before process exit destroys its thread.
@@ -333,14 +332,15 @@ pub(crate) fn next_raw_event() -> Option<(gilrs_core::Event, Option<gilrs_core::
         let gilrs = gilrs.get_mut()?.as_mut()?;
         loop {
             let (mapped, raw) = gilrs.next_event_with_raw();
-            if let Some(mapped) = &mapped { gilrs.update(mapped); }
+            if let Some(mapped) = &mapped {
+                gilrs.update(mapped);
+            }
             if let Some(raw) = raw {
                 let info = match raw.event {
-                    gilrs_core::EventType::AxisValueChanged(_, code) => {
-                        crate::joystick::selected_id()
-                            .and_then(|id| gilrs.core_gamepad(id))
-                            .and_then(|pad| pad.axis_info(code)).copied()
-                    }
+                    gilrs_core::EventType::AxisValueChanged(_, code) => crate::joystick::selected_id()
+                        .and_then(|id| gilrs.core_gamepad(id))
+                        .and_then(|pad| pad.axis_info(code))
+                        .copied(),
                     _ => None,
                 };
                 return Some((raw, info));
@@ -352,12 +352,14 @@ pub(crate) fn next_raw_event() -> Option<(gilrs_core::Event, Option<gilrs_core::
 
 #[cfg(feature = "native-window")]
 fn open_matching(index: Option<usize>) -> bool {
-    if !permitted() || active() { return false; }
+    if !permitted() || active() {
+        return false;
+    }
     let id = GILRS.with(|gilrs| {
         let gilrs = gilrs.borrow();
         let gilrs = gilrs.get_or_init(init_gilrs).as_ref()?;
-        if let Some((id, pad)) = crate::joystick::selected_id()
-            .and_then(|id| gilrs.connected_gamepad(id).map(|pad| (id, pad)))
+        if let Some((id, pad)) =
+            crate::joystick::selected_id().and_then(|id| gilrs.connected_gamepad(id).map(|pad| (id, pad)))
         {
             return (pad.mapping_source() != gilrs::MappingSource::None).then_some(id);
         }
@@ -374,7 +376,9 @@ fn open_matching(index: Option<usize>) -> bool {
         TRIGGERS_DOWN.store(0, Ordering::Relaxed);
         ACTIVE.store(true, Ordering::Release);
         true
-    } else { false }
+    } else {
+        false
+    }
 }
 
 /// Opens the configured recognized controller.
@@ -385,8 +389,9 @@ pub fn open_configured(joystick_number: i32) -> bool {
 
 /// Opens the first recognized controller.
 #[cfg(feature = "native-window")]
-pub fn open_first_available() -> bool { open_matching(None) }
-
+pub fn open_first_available() -> bool {
+    open_matching(None)
+}
 
 /// Closes the selected controller.
 #[cfg(feature = "native-window")]
@@ -407,7 +412,7 @@ pub(crate) enum PolledEvent {
 /// Polls the recognized gamepad without keeping gilrs borrowed during dispatch.
 #[cfg(feature = "native-window")]
 pub(crate) fn poll_event() -> Option<PolledEvent> {
-    use crate::input_pump::{sdl_event, SdlEvent};
+    use crate::input_pump::{SdlEvent, sdl_event};
     use gilrs::{Axis, Button, EventType};
     if !permitted() {
         return None;
@@ -431,15 +436,21 @@ pub(crate) fn poll_event() -> Option<PolledEvent> {
             let gilrs = gilrs.get_mut()?.as_mut()?;
             let event = gilrs.next_event();
             let event = gilrs::ev::filter::axis_dpad_to_button(event, gilrs);
-            if let Some(event) = &event { gilrs.update(event); }
+            if let Some(event) = &event {
+                gilrs.update(event);
+            }
             event
         })?;
         let selected = OPEN.with(std::cell::Cell::get);
         if matches!(event.event, EventType::Connected) {
-            if selected.is_none() { open_first_available(); }
+            if selected.is_none() {
+                open_first_available();
+            }
             continue;
         }
-        if selected != Some(event.id) { continue; }
+        if selected != Some(event.id) {
+            continue;
+        }
         if matches!(event.event, EventType::Disconnected) {
             close();
             return Some(PolledEvent::Disconnected);
@@ -460,24 +471,39 @@ pub(crate) fn poll_event() -> Option<PolledEvent> {
                 out.joy_axis = axis as u8;
                 out.joy_axis_value = (value.clamp(-1.0, 1.0) * 32767.0) as i32;
             }
-            EventType::ButtonChanged(button, value, _) if matches!(button, Button::LeftTrigger2 | Button::RightTrigger2) => {
+            EventType::ButtonChanged(button, value, _)
+                if matches!(button, Button::LeftTrigger2 | Button::RightTrigger2) =>
+            {
                 out.kind = sdl_event::CONTROLLERAXISMOTION;
-                out.joy_axis = if button == Button::LeftTrigger2 { axis::TRIGGER_LEFT } else { axis::TRIGGER_RIGHT } as u8;
+                out.joy_axis =
+                    if button == Button::LeftTrigger2 { axis::TRIGGER_LEFT } else { axis::TRIGGER_RIGHT }
+                        as u8;
                 out.joy_axis_value = (value.clamp(0.0, 1.0) * 32767.0) as i32;
             }
             EventType::ButtonPressed(button, _) | EventType::ButtonReleased(button, _) => {
                 let button = match button {
-                    Button::South => button::A, Button::East => button::B,
-                    Button::West => button::X, Button::North => button::Y,
-                    Button::Select => button::BACK, Button::Start => button::START,
-                    Button::Mode => button::GUIDE, Button::LeftThumb => button::LEFT_STICK,
+                    Button::South => button::A,
+                    Button::East => button::B,
+                    Button::West => button::X,
+                    Button::North => button::Y,
+                    Button::Select => button::BACK,
+                    Button::Start => button::START,
+                    Button::Mode => button::GUIDE,
+                    Button::LeftThumb => button::LEFT_STICK,
                     Button::RightThumb => button::RIGHT_STICK,
-                    Button::LeftTrigger => button::LEFT_SHOULDER, Button::RightTrigger => button::RIGHT_SHOULDER,
-                    Button::DPadUp => button::DPAD_UP, Button::DPadDown => button::DPAD_DOWN,
-                    Button::DPadLeft => button::DPAD_LEFT, Button::DPadRight => button::DPAD_RIGHT,
+                    Button::LeftTrigger => button::LEFT_SHOULDER,
+                    Button::RightTrigger => button::RIGHT_SHOULDER,
+                    Button::DPadUp => button::DPAD_UP,
+                    Button::DPadDown => button::DPAD_DOWN,
+                    Button::DPadLeft => button::DPAD_LEFT,
+                    Button::DPadRight => button::DPAD_RIGHT,
                     _ => continue,
                 };
-                out.kind = if matches!(event.event, EventType::ButtonPressed(..)) { sdl_event::CONTROLLERBUTTONDOWN } else { sdl_event::CONTROLLERBUTTONUP };
+                out.kind = if matches!(event.event, EventType::ButtonPressed(..)) {
+                    sdl_event::CONTROLLERBUTTONDOWN
+                } else {
+                    sdl_event::CONTROLLERBUTTONUP
+                };
                 out.joy_button = button as u8;
             }
             _ => continue,
@@ -496,7 +522,8 @@ mod tests {
 
     #[test]
     fn sticks_map_to_the_stock_joystick_axes() {
-        let _guard = crate::input_options::GAMEPAD_OPTIONS_TEST_LOCK.lock().expect("gamepad options lock poisoned");
+        let _guard =
+            crate::input_options::GAMEPAD_OPTIONS_TEST_LOCK.lock().expect("gamepad options lock poisoned");
         let left = translate_axis(axis::LEFT_X, 16384, 0.0, 1.0, 1.0, 3.0);
         assert_eq!(left.iter().collect::<Vec<_>>(), vec![(ik::JOY_X, ist::AXIS, 0.5)]);
         let left_y = translate_axis(axis::LEFT_Y, -16384, 0.0, 1.0, 2.0, 3.0);

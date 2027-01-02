@@ -33,27 +33,15 @@ fn exercise(
         focus_only,
         |lost| {
             events.borrow_mut().push(Event::Lost(lost));
-            if fail == Some(Failure::Lost) {
-                Err(Failure::Lost)
-            } else {
-                Ok(())
-            }
+            if fail == Some(Failure::Lost) { Err(Failure::Lost) } else { Ok(()) }
         },
         || {
             events.borrow_mut().push(Event::Flags);
-            if fail == Some(Failure::Flags) {
-                Err(Failure::Flags)
-            } else {
-                Ok(flags)
-            }
+            if fail == Some(Failure::Flags) { Err(Failure::Flags) } else { Ok(flags) }
         },
         |value| {
             events.borrow_mut().push(Event::Grab(value));
-            if fail == Some(Failure::Grab) {
-                Err(Failure::Grab)
-            } else {
-                Ok(())
-            }
+            if fail == Some(Failure::Grab) { Err(Failure::Grab) } else { Ok(()) }
         },
     );
     (result, events.into_inner())
@@ -68,24 +56,9 @@ fn capture_matrix_keeps_arguments_and_callback_order() {
         (-9, 0, Some(0), &[Event::Grab(-9)]),
         (7, 1, None, &[Event::Flags, Event::Grab(7)]),
         (-9, -2, Some(INPUT_FOCUS), &[Event::Flags, Event::Grab(-9)]),
-        (
-            7,
-            1,
-            Some(INPUT_FOCUS | 0x4000_0000),
-            &[Event::Flags, Event::Grab(7)],
-        ),
-        (
-            7,
-            1,
-            Some(0),
-            &[Event::Flags, Event::Lost(true), Event::Grab(0)],
-        ),
-        (
-            -9,
-            -2,
-            Some(0x4000_0000),
-            &[Event::Flags, Event::Lost(true), Event::Grab(0)],
-        ),
+        (7, 1, Some(INPUT_FOCUS | 0x4000_0000), &[Event::Flags, Event::Grab(7)]),
+        (7, 1, Some(0), &[Event::Flags, Event::Lost(true), Event::Grab(0)]),
+        (-9, -2, Some(0x4000_0000), &[Event::Flags, Event::Lost(true), Event::Grab(0)]),
     ];
     for &(capture, focus_only, flags, expected) in cases {
         let (result, events) = exercise(capture, focus_only, flags, None);
@@ -103,29 +76,11 @@ fn capture_errors_stop_at_the_failing_callback() {
     let cases: &[FailureCase] = &[
         (0, 1, Some(0), Failure::Lost, &[Event::Lost(false)]),
         (1, 1, Some(0), Failure::Flags, &[Event::Flags]),
-        (
-            1,
-            1,
-            Some(0),
-            Failure::Lost,
-            &[Event::Flags, Event::Lost(true)],
-        ),
-        (
-            0,
-            1,
-            Some(0),
-            Failure::Grab,
-            &[Event::Lost(false), Event::Grab(0)],
-        ),
+        (1, 1, Some(0), Failure::Lost, &[Event::Flags, Event::Lost(true)]),
+        (0, 1, Some(0), Failure::Grab, &[Event::Lost(false), Event::Grab(0)]),
         (-9, 0, Some(0), Failure::Grab, &[Event::Grab(-9)]),
         (1, 1, None, Failure::Grab, &[Event::Flags, Event::Grab(1)]),
-        (
-            1,
-            1,
-            Some(0),
-            Failure::Grab,
-            &[Event::Flags, Event::Lost(true), Event::Grab(0)],
-        ),
+        (1, 1, Some(0), Failure::Grab, &[Event::Flags, Event::Lost(true), Event::Grab(0)]),
     ];
     for &(capture, focus_only, flags, failure, expected) in cases {
         let (result, events) = exercise(capture, focus_only, flags, Some(failure));
@@ -137,10 +92,7 @@ fn capture_errors_stop_at_the_failing_callback() {
         exercise(0, 1, Some(0), Some(Failure::Flags)),
         (Ok(()), vec![Event::Lost(false), Event::Grab(0)])
     );
-    assert_eq!(
-        exercise(-9, 0, Some(0), Some(Failure::Lost)),
-        (Ok(()), vec![Event::Grab(-9)])
-    );
+    assert_eq!(exercise(-9, 0, Some(0), Some(Failure::Lost)), (Ok(()), vec![Event::Grab(-9)]));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

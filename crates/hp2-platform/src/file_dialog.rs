@@ -8,13 +8,13 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use windows::Win32::Foundation::{ERROR_CANCELLED, RPC_E_CHANGED_MODE};
 use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
-    CoInitializeEx, CoTaskMemFree, CoUninitialize,
+    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx,
+    CoTaskMemFree, CoUninitialize,
 };
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
-    FILEOPENDIALOGOPTIONS, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST,
-    FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH,
+    FILEOPENDIALOGOPTIONS, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS,
+    FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH,
 };
 use windows::core::{HRESULT, HSTRING, PCWSTR};
 
@@ -49,16 +49,13 @@ struct ComApartment {
 impl ComApartment {
     fn enter() -> Result<Self, String> {
         // SAFETY: plain COM initialization of the calling thread; balanced in Drop.
-        let status =
-            unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+        let status = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
         if status == RPC_E_CHANGED_MODE {
             // The thread already joined a multithreaded apartment; the dialog still works
             // there and that apartment's owner balances its own initialization.
             return Ok(Self { initialized: false });
         }
-        status
-            .ok()
-            .map_err(|error| format!("COM is unavailable: {error}"))?;
+        status.ok().map_err(|error| format!("COM is unavailable: {error}"))?;
         Ok(Self { initialized: true })
     }
 }
@@ -84,17 +81,12 @@ fn pick(
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
             .map_err(|error| format!("cannot create the Open dialog: {error}"))?;
         let current = dialog.GetOptions().map_err(|error| error.to_string())?;
-        dialog
-            .SetOptions(current | options | FOS_FORCEFILESYSTEM)
-            .map_err(|error| error.to_string())?;
+        dialog.SetOptions(current | options | FOS_FORCEFILESYSTEM).map_err(|error| error.to_string())?;
         let title = HSTRING::from(title);
         dialog.SetTitle(&title).map_err(|error| error.to_string())?;
         // The filter strings must stay alive until the dialog has copied them.
         let labels: Vec<HSTRING> = types.iter().map(|kind| HSTRING::from(kind.label)).collect();
-        let patterns: Vec<HSTRING> = types
-            .iter()
-            .map(|kind| HSTRING::from(kind.patterns))
-            .collect();
+        let patterns: Vec<HSTRING> = types.iter().map(|kind| HSTRING::from(kind.patterns)).collect();
         let specs: Vec<COMDLG_FILTERSPEC> = labels
             .iter()
             .zip(&patterns)
@@ -104,9 +96,7 @@ fn pick(
             })
             .collect();
         if !specs.is_empty() {
-            dialog
-                .SetFileTypes(&specs)
-                .map_err(|error| error.to_string())?;
+            dialog.SetFileTypes(&specs).map_err(|error| error.to_string())?;
         }
         if let Err(error) = dialog.Show(None) {
             return if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) {

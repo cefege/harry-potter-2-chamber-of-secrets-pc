@@ -28,9 +28,9 @@ mod shared;
 pub use log::{report_fatal_error, set_engine_log};
 pub use shared::Hp2CrashReporterConfig;
 use shared::{
-    Bytes, FAULT_ADDR, FAULT_PC, FRAMES, IMAGE_BASE, IMAGE_PATH, LOG_HINT, LOG_HINT_CAPACITY,
-    LOG_TAIL, PROCESS_NAME, PROCESS_NAME_CAPACITY, REPORT, STR_SCAN_CAP, append_bytes, append_c,
-    append_hex, append_log_tail_json, copy_into, str_len,
+    Bytes, FAULT_ADDR, FAULT_PC, FRAMES, IMAGE_BASE, IMAGE_PATH, LOG_HINT, LOG_HINT_CAPACITY, LOG_TAIL,
+    PROCESS_NAME, PROCESS_NAME_CAPACITY, REPORT, STR_SCAN_CAP, append_bytes, append_c, append_hex,
+    append_log_tail_json, copy_into, str_len,
 };
 use std::cell::UnsafeCell;
 use std::ffi::c_void;
@@ -43,9 +43,7 @@ use windows::Win32::System::Diagnostics::Debug::{
     EXCEPTION_POINTERS, RtlCaptureStackBackTrace, SetUnhandledExceptionFilter,
 };
 use windows::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
-use windows::Win32::System::Threading::{
-    CreateThread, INFINITE, THREAD_CREATION_FLAGS, WaitForSingleObject,
-};
+use windows::Win32::System::Threading::{CreateThread, INFINITE, THREAD_CREATION_FLAGS, WaitForSingleObject};
 use windows::Win32::UI::WindowsAndMessaging::{
     ClipCursor, MB_ICONERROR, MB_OK, MB_SETFOREGROUND, MB_TOPMOST, MessageBoxW,
 };
@@ -165,11 +163,7 @@ unsafe fn write_report(
         append_bytes(b"\",\"image_path\":\"");
         // Backslashes are escaped: the path is a JSON string.
         for &byte in IMAGE_PATH.text() {
-            append_bytes(if byte == b'\\' {
-                b"\\\\"
-            } else {
-                std::slice::from_ref(&byte)
-            });
+            append_bytes(if byte == b'\\' { b"\\\\" } else { std::slice::from_ref(&byte) });
         }
         append_bytes(b"\"");
     }
@@ -207,24 +201,10 @@ unsafe fn write_report(
             base += 1;
         }
         // SAFETY: a static slice is readable for its length.
-        unsafe {
-            copy_into(
-                &REPORT_PATH,
-                base,
-                REPORT_FILE_NAME.as_ptr(),
-                REPORT_FILE_NAME.len(),
-            )
-        };
+        unsafe { copy_into(&REPORT_PATH, base, REPORT_FILE_NAME.as_ptr(), REPORT_FILE_NAME.len()) };
     } else if REPORT_PATH.at(0) == 0 {
         // SAFETY: a static slice is readable for its length.
-        unsafe {
-            copy_into(
-                &REPORT_PATH,
-                0,
-                REPORT_FILE_NAME.as_ptr(),
-                REPORT_FILE_NAME.len(),
-            )
-        };
+        unsafe { copy_into(&REPORT_PATH, 0, REPORT_FILE_NAME.as_ptr(), REPORT_FILE_NAME.len()) };
     }
     if let raw_io::Created::File(file) = raw_io::create(REPORT_PATH.text_z(), false) {
         // SAFETY: latched single writer.
@@ -238,10 +218,7 @@ unsafe fn write_report(
     raw_io::stderr(b"\n");
 
     let fault = match exception {
-        Some(code) => log::Fault::Exception {
-            code,
-            name: exception_name(code),
-        },
+        Some(code) => log::Fault::Exception { code, name: exception_name(code) },
         None => log::Fault::Watchdog,
     };
     // SAFETY: still the latched single writer; frames and log tail are in their statics.
@@ -317,16 +294,9 @@ fn tell_player(code: u32, log_path: Option<&[u8]>) {
         return;
     }
     // SAFETY: `dialog_thread` only reads the statics composed above.
-    if let Ok(thread) = unsafe {
-        CreateThread(
-            None,
-            256 * 1024,
-            Some(dialog_thread),
-            None,
-            THREAD_CREATION_FLAGS(0),
-            None,
-        )
-    } {
+    if let Ok(thread) =
+        unsafe { CreateThread(None, 256 * 1024, Some(dialog_thread), None, THREAD_CREATION_FLAGS(0), None) }
+    {
         // SAFETY: `thread` is a valid handle owned here.
         unsafe {
             WaitForSingleObject(thread, INFINITE);
@@ -338,19 +308,13 @@ fn tell_player(code: u32, log_path: Option<&[u8]>) {
 unsafe extern "system" fn exception_filter(pointers: *const EXCEPTION_POINTERS) -> i32 {
     let mut code = 0;
     // SAFETY: Windows passes valid exception pointers to the filter.
-    if let Some(record) = unsafe {
-        pointers
-            .as_ref()
-            .and_then(|pointers| pointers.ExceptionRecord.as_ref())
-    } {
+    if let Some(record) = unsafe { pointers.as_ref().and_then(|pointers| pointers.ExceptionRecord.as_ref()) }
+    {
         code = record.ExceptionCode.0 as u32;
         FAULT_PC.store(record.ExceptionAddress as u64, Ordering::SeqCst);
         // Access violations and in-page errors carry the inaccessible address second.
-        let data_fault = [
-            EXCEPTION_ACCESS_VIOLATION.0 as u32,
-            EXCEPTION_IN_PAGE_ERROR.0 as u32,
-        ]
-        .contains(&code);
+        let data_fault =
+            [EXCEPTION_ACCESS_VIOLATION.0 as u32, EXCEPTION_IN_PAGE_ERROR.0 as u32].contains(&code);
         if data_fault && record.NumberParameters >= 2 {
             FAULT_ADDR.store(record.ExceptionInformation[1] as u64, Ordering::SeqCst);
         }
@@ -392,10 +356,7 @@ fn capture_image_info() {
     // SAFETY: `wide` is a writable buffer; None selects the executable.
     let len = unsafe { GetModuleFileNameW(None, &mut wide) } as usize;
     if len > 0 && len < wide.len() {
-        store(
-            &IMAGE_PATH,
-            String::from_utf16_lossy(&wide[..len]).as_bytes(),
-        );
+        store(&IMAGE_PATH, String::from_utf16_lossy(&wide[..len]).as_bytes());
     }
 }
 
@@ -412,16 +373,12 @@ pub unsafe fn install(config: *const Hp2CrashReporterConfig) {
         if !artifact_dir.is_empty() {
             store(&ARTIFACT_DIR, artifact_dir.as_bytes());
         }
-        SHOW_DIALOG.store(
-            artifact_dir.is_empty() && !crate::background_mode(),
-            Ordering::SeqCst,
-        );
+        SHOW_DIALOG.store(artifact_dir.is_empty() && !crate::background_mode(), Ordering::SeqCst);
 
         // SAFETY: caller guarantees `config` is null or valid.
         if let Some(config) = unsafe { config.as_ref() } {
             // SAFETY: caller guarantees the string fields.
-            let n = unsafe { str_len(config.process_name, STR_SCAN_CAP) }
-                .min(PROCESS_NAME_CAPACITY - 1);
+            let n = unsafe { str_len(config.process_name, STR_SCAN_CAP) }.min(PROCESS_NAME_CAPACITY - 1);
             // SAFETY: readable for `n` bytes (n == 0 when null).
             unsafe { copy_into(&PROCESS_NAME, 0, config.process_name.cast(), n) };
             PROCESS_NAME.set(n, 0);
@@ -435,14 +392,8 @@ pub unsafe fn install(config: *const Hp2CrashReporterConfig) {
                 // SAFETY: caller guarantees `log_file_base` is NUL-terminated.
                 let base = unsafe { std::ffi::CStr::from_ptr(config.log_file_base) };
                 if let (Some(roaming), Ok(base)) = (std::env::var_os("APPDATA"), base.to_str()) {
-                    let hint = std::path::Path::new(&roaming)
-                        .join("harry-potter-2")
-                        .join("User")
-                        .join(base);
-                    if let Some(hint) = hint
-                        .to_str()
-                        .filter(|hint| hint.len() < LOG_HINT_CAPACITY - 1)
-                    {
+                    let hint = std::path::Path::new(&roaming).join("harry-potter-2").join("User").join(base);
+                    if let Some(hint) = hint.to_str().filter(|hint| hint.len() < LOG_HINT_CAPACITY - 1) {
                         store(&LOG_HINT, hint.as_bytes());
                     }
                 }
@@ -490,17 +441,8 @@ mod tests {
         let text = unsafe { &*DIALOG_TEXT.0.get() };
         let end = text.iter().position(|&unit| unit == 0).unwrap();
         let text = String::from_utf16(&text[..end]).unwrap();
-        assert!(
-            text.contains("(EXCEPTION_ACCESS_VIOLATION)") && text.contains("Zoë\\AppData"),
-            "{text}"
-        );
-        assert!(
-            !compose_dialog(0xC000_0005, Some(&vec![b'x'; DIALOG_CAPACITY])),
-            "overlong text is refused"
-        );
-        assert_eq!(
-            String::from_utf16(&DIALOG_TITLE[..14]).unwrap(),
-            "Harry Potter 2"
-        );
+        assert!(text.contains("(EXCEPTION_ACCESS_VIOLATION)") && text.contains("Zoë\\AppData"), "{text}");
+        assert!(!compose_dialog(0xC000_0005, Some(&vec![b'x'; DIALOG_CAPACITY])), "overlong text is refused");
+        assert_eq!(String::from_utf16(&DIALOG_TITLE[..14]).unwrap(), "Harry Potter 2");
     }
 }

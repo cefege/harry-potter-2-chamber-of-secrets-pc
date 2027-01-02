@@ -35,7 +35,7 @@ use winit::event::{DeviceEvent, DeviceId, Event, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::WindowId;
 
-use super::{deliver, PUMPING};
+use super::{PUMPING, deliver};
 
 thread_local! {
     /// The `ActiveEventLoop` of the `run_app` callback currently running, or null.
@@ -67,29 +67,40 @@ pub trait AppLifecycle {
     fn finish(&mut self) -> i32;
 }
 
-pub fn is_initialized() -> bool { INITIALIZED.with(Cell::get) || PUMPING.with(Cell::get) }
+pub fn is_initialized() -> bool {
+    INITIALIZED.with(Cell::get) || PUMPING.with(Cell::get)
+}
 
 /// The desktop `initialize` builds the loop and pumps it once. Here the loop already
 /// runs (`run_app`), so this marks it initialized and replays what it queued.
 pub fn initialize() -> Result<(), String> {
-    if is_initialized() { return Ok(()); }
+    if is_initialized() {
+        return Ok(());
+    }
     if HANDLER_ACTIVE.with(Cell::get).is_null() {
-        return Err("iOS windows need the running event loop: start the game through native_window::run_app".to_owned());
+        return Err("iOS windows need the running event loop: start the game through native_window::run_app"
+            .to_owned());
     }
     INITIALIZED.with(|flag| flag.set(true));
     pump_events();
     Ok(())
 }
 
-pub(super) fn handler_active() -> *const ActiveEventLoop { HANDLER_ACTIVE.with(Cell::get) }
+pub(super) fn handler_active() -> *const ActiveEventLoop {
+    HANDLER_ACTIVE.with(Cell::get)
+}
 
 /// Replays the queued events synchronously. Same reentrancy rule as the desktop pump:
 /// nested calls return immediately. Outside a `run_app` callback there is no active
 /// loop to hand to `deliver`, so nothing is replayed.
 pub fn pump_events() {
-    if PUMPING.with(Cell::get) { return; }
+    if PUMPING.with(Cell::get) {
+        return;
+    }
     let active = HANDLER_ACTIVE.with(Cell::get);
-    if active.is_null() { return; }
+    if active.is_null() {
+        return;
+    }
     PUMPING.with(|p| p.set(true));
     // SAFETY: HANDLER_ACTIVE is set only while a run_app callback that received this
     // ActiveEventLoop is on the stack (see `Handler::with_active`).
@@ -113,15 +124,25 @@ fn queue(event: Event<()>) {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum State { Launching, Running, Suspended, Finished }
+enum State {
+    Launching,
+    Running,
+    Suspended,
+    Finished,
+}
 
-struct Handler<A> { app: A, state: State }
+struct Handler<A> {
+    app: A,
+    state: State,
+}
 
 impl<A: AppLifecycle> Handler<A> {
     fn with_active<R>(event_loop: &ActiveEventLoop, body: impl FnOnce() -> R) -> R {
         struct Restore(*const ActiveEventLoop);
         impl Drop for Restore {
-            fn drop(&mut self) { HANDLER_ACTIVE.with(|slot| slot.set(self.0)); }
+            fn drop(&mut self) {
+                HANDLER_ACTIVE.with(|slot| slot.set(self.0));
+            }
         }
         let _restore = Restore(HANDLER_ACTIVE.with(|slot| slot.replace(event_loop)));
         body()
@@ -178,7 +199,9 @@ impl<A: AppLifecycle> ApplicationHandler for Handler<A> {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        if self.state != State::Running { return; }
+        if self.state != State::Running {
+            return;
+        }
         queue(Event::AboutToWait);
         if Self::with_active(event_loop, || self.app.step()) == StepOutcome::Exit {
             self.finish(event_loop);

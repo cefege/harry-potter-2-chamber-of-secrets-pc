@@ -440,7 +440,9 @@ pub fn create_native_font_with<E>(
     initialize: impl FnOnce(*mut c_void) -> Result<(), E>,
 ) -> Result<*mut c_void, E> {
     let font = create()?;
-    if !font.is_null() { initialize(font)?; }
+    if !font.is_null() {
+        initialize(font)?;
+    }
     Ok(font)
 }
 

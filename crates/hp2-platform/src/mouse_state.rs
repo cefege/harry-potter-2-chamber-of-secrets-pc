@@ -35,9 +35,16 @@ pub fn buttons_from_sdl_state(state: u32) -> u32 {
 #[cfg(feature = "native-window")]
 #[derive(Default)]
 struct MouseState {
-    x: f64, y: f64, buttons: u32,
-    raw_x: f64, raw_y: f64, accelerated_x: f64, accelerated_y: f64,
-    captured: usize, focused: bool, error: Option<String>,
+    x: f64,
+    y: f64,
+    buttons: u32,
+    raw_x: f64,
+    raw_y: f64,
+    accelerated_x: f64,
+    accelerated_y: f64,
+    captured: usize,
+    focused: bool,
+    error: Option<String>,
     #[cfg(windows)]
     windows_motion: std::collections::HashMap<winit::event::DeviceId, (f64, f64)>,
 }
@@ -63,18 +70,29 @@ fn start_relative(window: std::sync::Arc<winit::window::Window>) -> Result<(), S
                 let display = display.display.ok_or("X11 display unavailable")?;
                 RelativeBackend::X11(Box::new(crate::native_mouse_x11::Mouse::new(display.as_ptr())?))
             }
-            RawDisplayHandle::Wayland(_) => RelativeBackend::Wayland(Box::new(crate::native_mouse_wayland::Mouse::new(window)?)),
+            RawDisplayHandle::Wayland(_) => {
+                RelativeBackend::Wayland(Box::new(crate::native_mouse_wayland::Mouse::new(window)?))
+            }
             _ => return Err("unsupported display for relative mouse".into()),
         };
         RELATIVE.with(|slot| *slot.borrow_mut() = Some(backend));
         Ok(())
     }
     #[cfg(target_os = "macos")]
-    { let _ = window; crate::native_mouse_macos::start() }
+    {
+        let _ = window;
+        crate::native_mouse_macos::start()
+    }
     #[cfg(windows)]
-    { let _ = window; Ok(()) }
+    {
+        let _ = window;
+        Ok(())
+    }
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-    { let _ = window; Err("relative mouse input is unsupported on this platform".into()) }
+    {
+        let _ = window;
+        Err("relative mouse input is unsupported on this platform".into())
+    }
 }
 
 /// One relative-motion sample: `(raw delta, accelerated delta)` in pixels.
@@ -92,11 +110,16 @@ fn sample_relative() -> Result<RelativeSample, String> {
         })
     }
     #[cfg(target_os = "macos")]
-    { Ok((crate::native_mouse_macos::sample()?, (0.0, 0.0))) }
+    {
+        Ok((crate::native_mouse_macos::sample()?, (0.0, 0.0)))
+    }
     #[cfg(windows)]
     {
         let motion = STATE.with(|state| {
-            state.borrow_mut().windows_motion.drain()
+            state
+                .borrow_mut()
+                .windows_motion
+                .drain()
                 .fold((0.0, 0.0), |(x, y), (_, (dx, dy))| (x + dx, y + dy))
         });
         // A grabbed Win32 cursor is pinned to one point, so it cannot provide
@@ -104,13 +127,17 @@ fn sample_relative() -> Result<RelativeSample, String> {
         Ok((motion, motion))
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-    { Ok(((0.0, 0.0), (0.0, 0.0))) }
+    {
+        Ok(((0.0, 0.0), (0.0, 0.0)))
+    }
 }
 
 #[cfg(feature = "native-window")]
 fn stop_relative() {
     #[cfg(target_os = "linux")]
-    RELATIVE.with(|slot| { slot.borrow_mut().take(); });
+    RELATIVE.with(|slot| {
+        slot.borrow_mut().take();
+    });
     #[cfg(target_os = "macos")]
     crate::native_mouse_macos::stop();
     #[cfg(windows)]
@@ -129,7 +156,9 @@ pub(crate) fn window_removed(handle: *mut std::ffi::c_void) {
             0
         }
     });
-    if captured == 0 { return; }
+    if captured == 0 {
+        return;
+    }
     if let Some(window) = crate::native_window::window(captured as *mut _) {
         if let Err(error) = window.set_cursor_grab(winit::window::CursorGrabMode::None) {
             crate::native_window::set_error(&error.to_string());
@@ -146,9 +175,13 @@ pub fn raw_mouse_changed() {
     let result = if active { sample_relative() } else { Ok(((0.0, 0.0), (0.0, 0.0))) };
     STATE.with(|state| {
         let mut state = state.borrow_mut();
-        state.raw_x = 0.0; state.raw_y = 0.0;
-        state.accelerated_x = 0.0; state.accelerated_y = 0.0;
-        if let Err(error) = result { state.error = Some(error); }
+        state.raw_x = 0.0;
+        state.raw_y = 0.0;
+        state.accelerated_x = 0.0;
+        state.accelerated_y = 0.0;
+        if let Err(error) = result {
+            state.error = Some(error);
+        }
     });
 }
 
@@ -162,7 +195,8 @@ pub fn note_event(event: &winit::event::Event<()>) {
         Event::DeviceEvent { event: DeviceEvent::MouseMotion { delta }, .. } => STATE.with(|state| {
             let mut state = state.borrow_mut();
             if state.captured != 0 && state.focused {
-                state.accelerated_x += delta.0; state.accelerated_y += delta.1;
+                state.accelerated_x += delta.0;
+                state.accelerated_y += delta.1;
             }
         }),
         #[cfg(windows)]
@@ -181,11 +215,27 @@ pub fn note_event(event: &winit::event::Event<()>) {
         Event::WindowEvent { window_id, event: WindowEvent::CursorMoved { position, .. } } => {
             let handle = crate::native_window::handle_for_id(*window_id);
             let scale = crate::native_window::window(handle).map_or(1.0, |window| window.scale_factor());
-            STATE.with(|state| { let mut state = state.borrow_mut(); state.x = position.x / scale; state.y = position.y / scale; });
+            STATE.with(|state| {
+                let mut state = state.borrow_mut();
+                state.x = position.x / scale;
+                state.y = position.y / scale;
+            });
         }
         Event::WindowEvent { event: WindowEvent::MouseInput { state, button, .. }, .. } => {
-            let mask = match button { MouseButton::Left => 1, MouseButton::Middle => 2, MouseButton::Right => 4, _ => 0 };
-            STATE.with(|mouse| { let mut mouse = mouse.borrow_mut(); if *state == ElementState::Pressed { mouse.buttons |= mask; } else { mouse.buttons &= !mask; } });
+            let mask = match button {
+                MouseButton::Left => 1,
+                MouseButton::Middle => 2,
+                MouseButton::Right => 4,
+                _ => 0,
+            };
+            STATE.with(|mouse| {
+                let mut mouse = mouse.borrow_mut();
+                if *state == ElementState::Pressed {
+                    mouse.buttons |= mask;
+                } else {
+                    mouse.buttons &= !mask;
+                }
+            });
         }
         Event::WindowEvent { window_id, event: WindowEvent::CursorEntered { .. } } => {
             let handle = crate::native_window::handle_for_id(*window_id);
@@ -199,15 +249,26 @@ pub fn note_event(event: &winit::event::Event<()>) {
             let handle = crate::native_window::handle_for_id(*window_id) as usize;
             let captured = STATE.with(|state| {
                 let mut state = state.borrow_mut();
-                if !focused { state.buttons = 0; }
-                if state.captured == handle && handle != 0 { state.focused = *focused; true } else { false }
+                if !focused {
+                    state.buttons = 0;
+                }
+                if state.captured == handle && handle != 0 {
+                    state.focused = *focused;
+                    true
+                } else {
+                    false
+                }
             });
             if captured {
                 #[cfg(target_os = "macos")]
-                if !*focused { crate::native_mouse_macos::set_focused(false); }
+                if !*focused {
+                    crate::native_mouse_macos::set_focused(false);
+                }
                 raw_mouse_changed();
                 #[cfg(target_os = "macos")]
-                if *focused { crate::native_mouse_macos::set_focused(true); }
+                if *focused {
+                    crate::native_mouse_macos::set_focused(true);
+                }
             }
         }
         _ => {}
@@ -216,33 +277,45 @@ pub fn note_event(event: &winit::event::Event<()>) {
 
 #[cfg(feature = "native-window")]
 pub fn get_viewport_button_flags() -> u32 {
-    if crate::input_pump::deterministic_verification() { return 0; }
+    if crate::input_pump::deterministic_verification() {
+        return 0;
+    }
     STATE.with(|state| buttons_from_sdl_state(state.borrow().buttons))
 }
 #[cfg(feature = "native-window")]
 pub fn get_relative_mouse_state() -> Result<(i32, i32), String> {
-    let active = STATE.with(|state| { let state = state.borrow(); state.captured != 0 && state.focused });
+    let active = STATE.with(|state| {
+        let state = state.borrow();
+        state.captured != 0 && state.focused
+    });
     let (raw, accelerated) = if active { sample_relative()? } else { ((0.0, 0.0), (0.0, 0.0)) };
     STATE.with(|state| {
         let mut state = state.borrow_mut();
-        if let Some(error) = state.error.take() { return Err(error); }
-        state.raw_x += raw.0; state.raw_y += raw.1;
-        state.accelerated_x += accelerated.0; state.accelerated_y += accelerated.1;
+        if let Some(error) = state.error.take() {
+            return Err(error);
+        }
+        state.raw_x += raw.0;
+        state.raw_y += raw.1;
+        state.accelerated_x += accelerated.0;
+        state.accelerated_y += accelerated.1;
         let MouseState { raw_x, raw_y, accelerated_x, accelerated_y, .. } = &mut *state;
-        let (x, y) = if crate::input_options::raw_mouse() {
-            (raw_x, raw_y)
-        } else {
-            (accelerated_x, accelerated_y)
-        };
+        let (x, y) =
+            if crate::input_options::raw_mouse() { (raw_x, raw_y) } else { (accelerated_x, accelerated_y) };
         let result = (*x as i32, *y as i32);
-        *x -= result.0 as f64; *y -= result.1 as f64;
+        *x -= result.0 as f64;
+        *y -= result.1 as f64;
         Ok(result)
     })
 }
 #[cfg(feature = "native-window")]
 pub fn get_mouse_state(scale_x: f32, scale_y: f32) -> (f32, f32, u32) {
-    if crate::input_pump::deterministic_verification() { return (0.0, 0.0, 0); }
-    STATE.with(|state| { let state = state.borrow(); (state.x as f32 * scale_x, state.y as f32 * scale_y, buttons_from_sdl_state(state.buttons)) })
+    if crate::input_pump::deterministic_verification() {
+        return (0.0, 0.0, 0);
+    }
+    STATE.with(|state| {
+        let state = state.borrow();
+        (state.x as f32 * scale_x, state.y as f32 * scale_y, buttons_from_sdl_state(state.buttons))
+    })
 }
 
 #[cfg(any(test, feature = "native-window"))]
@@ -255,7 +328,11 @@ trait CaptureBackend {
 
 #[cfg(any(test, feature = "native-window"))]
 fn capture_transition<B: CaptureBackend>(
-    backend: &mut B, capture: bool, grabbed: bool, verification: bool, replay: bool,
+    backend: &mut B,
+    capture: bool,
+    grabbed: bool,
+    verification: bool,
+    replay: bool,
 ) -> Result<(bool, bool), String> {
     if verification || capture == grabbed {
         return Ok((if verification { capture } else { grabbed }, !capture));
@@ -264,11 +341,13 @@ fn capture_transition<B: CaptureBackend>(
         backend.pump_events();
     }
     backend.set_grab(capture)?;
-    if capture && !replay
-        && let Err(error) = backend.discard_relative() {
-            let _ = backend.set_grab(false);
-            return Err(error);
-        }
+    if capture
+        && !replay
+        && let Err(error) = backend.discard_relative()
+    {
+        let _ = backend.set_grab(false);
+        return Err(error);
+    }
     backend.set_cursor(capture);
     Ok((capture, !capture))
 }
@@ -281,8 +360,19 @@ fn capture_transition<B: CaptureBackend>(
 /// lookup key and never dereferenced; the function is `unsafe` to match the
 /// raw-handle window API.
 #[cfg(feature = "native-window")]
-pub unsafe fn update_mouse_grab_state(window: *mut crate::window_lifecycle::NativeWindow, capture: bool, grabbed: bool) -> Result<(bool, bool), String> {
-    unsafe { update_mouse_grab_state_with(window, capture, grabbed, crate::input_pump::deterministic_verification()) }
+pub unsafe fn update_mouse_grab_state(
+    window: *mut crate::window_lifecycle::NativeWindow,
+    capture: bool,
+    grabbed: bool,
+) -> Result<(bool, bool), String> {
+    unsafe {
+        update_mouse_grab_state_with(
+            window,
+            capture,
+            grabbed,
+            crate::input_pump::deterministic_verification(),
+        )
+    }
 }
 
 /// Applies a mouse-capture transition to a native window and returns the
@@ -294,31 +384,46 @@ pub unsafe fn update_mouse_grab_state(window: *mut crate::window_lifecycle::Nati
 /// recorded as the captured window, never dereferenced, so no memory-safety
 /// precondition applies beyond the raw-handle API convention.
 #[cfg(feature = "native-window")]
-pub unsafe fn update_mouse_grab_state_with(window: *mut crate::window_lifecycle::NativeWindow, capture: bool, grabbed: bool, verification: bool) -> Result<(bool, bool), String> {
+pub unsafe fn update_mouse_grab_state_with(
+    window: *mut crate::window_lifecycle::NativeWindow,
+    capture: bool,
+    grabbed: bool,
+    verification: bool,
+) -> Result<(bool, bool), String> {
     struct NativeCapture(*mut crate::window_lifecycle::NativeWindow);
     impl CaptureBackend for NativeCapture {
-        fn pump_events(&mut self) { crate::native_window::pump_events(); }
+        fn pump_events(&mut self) {
+            crate::native_window::pump_events();
+        }
         fn set_grab(&mut self, capture: bool) -> Result<(), String> {
             use winit::window::CursorGrabMode;
             let window = crate::native_window::window(self.0.cast()).ok_or("native window is unavailable")?;
             if capture {
                 start_relative(window.clone())?;
                 if let Err(locked) = window.set_cursor_grab(CursorGrabMode::Locked)
-                    && let Err(confined) = window.set_cursor_grab(CursorGrabMode::Confined) {
-                        stop_relative();
-                        return Err(format!("could not capture mouse: {locked}; {confined}"));
-                    }
+                    && let Err(confined) = window.set_cursor_grab(CursorGrabMode::Confined)
+                {
+                    stop_relative();
+                    return Err(format!("could not capture mouse: {locked}; {confined}"));
+                }
                 let focused = window.has_focus();
-                STATE.with(|state| { let mut state = state.borrow_mut(); state.captured = self.0 as usize; state.focused = focused; });
+                STATE.with(|state| {
+                    let mut state = state.borrow_mut();
+                    state.captured = self.0 as usize;
+                    state.focused = focused;
+                });
                 #[cfg(target_os = "macos")]
                 crate::native_mouse_macos::set_focused(focused);
             } else {
                 window.set_cursor_grab(CursorGrabMode::None).map_err(|e| e.to_string())?;
                 STATE.with(|state| {
                     let mut state = state.borrow_mut();
-                    state.captured = 0; state.focused = false;
-                    state.raw_x = 0.0; state.raw_y = 0.0;
-                    state.accelerated_x = 0.0; state.accelerated_y = 0.0;
+                    state.captured = 0;
+                    state.focused = false;
+                    state.raw_x = 0.0;
+                    state.raw_y = 0.0;
+                    state.accelerated_x = 0.0;
+                    state.accelerated_y = 0.0;
                 });
                 stop_relative();
             }
@@ -326,10 +431,15 @@ pub unsafe fn update_mouse_grab_state_with(window: *mut crate::window_lifecycle:
         }
         fn discard_relative(&mut self) -> Result<(), String> {
             raw_mouse_changed();
-            STATE.with(|state| match state.borrow_mut().error.take() { Some(error) => Err(error), None => Ok(()) })
+            STATE.with(|state| match state.borrow_mut().error.take() {
+                Some(error) => Err(error),
+                None => Ok(()),
+            })
         }
         fn set_cursor(&mut self, capture: bool) {
-            if let Some(window) = crate::native_window::window(self.0.cast()) { window.set_cursor_visible(!capture); }
+            if let Some(window) = crate::native_window::window(self.0.cast()) {
+                window.set_cursor_visible(!capture);
+            }
         }
     }
     let verification = verification || crate::background_mode();
@@ -355,14 +465,21 @@ mod tests {
             self.accumulated.1 += self.pending.1;
             self.pending = (0, 0);
         }
-        fn set_grab(&mut self, capture: bool) -> Result<(), String> { self.calls.push(if capture { "grab" } else { "ungrab" }); Ok(()) }
+        fn set_grab(&mut self, capture: bool) -> Result<(), String> {
+            self.calls.push(if capture { "grab" } else { "ungrab" });
+            Ok(())
+        }
         fn discard_relative(&mut self) -> Result<(), String> {
             self.calls.push("discard");
-            if self.fail_discard { return Err("relative input failed".into()); }
+            if self.fail_discard {
+                return Err("relative input failed".into());
+            }
             self.accumulated = (0, 0);
             Ok(())
         }
-        fn set_cursor(&mut self, capture: bool) { self.calls.push(if capture { "hide" } else { "show" }); }
+        fn set_cursor(&mut self, capture: bool) {
+            self.calls.push(if capture { "hide" } else { "show" });
+        }
     }
 
     #[test]
@@ -396,10 +513,12 @@ mod tests {
     #[test]
     fn mouse_capture_rolls_back_on_relative_input_failure() {
         let mut host = MockCapture { fail_discard: true, ..Default::default() };
-        assert_eq!(capture_transition(&mut host, true, false, false, false), Err("relative input failed".into()));
+        assert_eq!(
+            capture_transition(&mut host, true, false, false, false),
+            Err("relative input failed".into())
+        );
         assert_eq!(host.calls, ["pump", "grab", "discard", "ungrab"]);
     }
-
 
     /// Mirrors the real `ButtonsFromSdlState`'s three `if` checks.
     #[test]
@@ -416,5 +535,4 @@ mod tests {
         // ignored, not reflected into the result.
         assert_eq!(buttons_from_sdl_state(1 << 3), 0);
     }
-
 }

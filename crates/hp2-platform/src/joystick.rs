@@ -29,8 +29,9 @@ fn is_hat(code: gilrs_core::EvCode) -> bool {
 }
 
 #[cfg(all(feature = "native-window", not(any(target_os = "linux", target_os = "macos"))))]
-fn is_hat(_: gilrs_core::EvCode) -> bool { false }
-
+fn is_hat(_: gilrs_core::EvCode) -> bool {
+    false
+}
 
 /// `MaxJoystickAxes` (`SDLDrv.h:31`).
 const MAX_JOYSTICK_AXES: i32 = 8;
@@ -63,8 +64,7 @@ pub fn derive_joystick_fields(
     let hats = physical_hats.max(0);
     let axes = physical_axes.clamp(0, MAX_JOYSTICK_AXES);
     let physical_buttons = physical_buttons.max(0);
-    let hat_folds_to_buttons =
-        physical_buttons > HAT_FOLD_BUTTON_THRESHOLD && hats > 0 && !ignore_hat;
+    let hat_folds_to_buttons = physical_buttons > HAT_FOLD_BUTTON_THRESHOLD && hats > 0 && !ignore_hat;
     (buttons, hats, axes, hat_folds_to_buttons)
 }
 
@@ -89,24 +89,25 @@ pub unsafe fn open_joystick(
         let (hats, axes): (Vec<_>, Vec<_>) = pad.axes().iter().copied().partition(|code| is_hat(*code));
         Some((id, axes, pad.buttons().to_vec(), hats))
     })?;
-    let fields = derive_joystick_fields(buttons.len() as i32, (hats.len() / 2) as i32, axes.len() as i32, ignore_hat);
+    let fields =
+        derive_joystick_fields(buttons.len() as i32, (hats.len() / 2) as i32, axes.len() as i32, ignore_hat);
     let handle = Box::into_raw(Box::new(Joystick { id, axes, buttons, hats, hat_x: 0, hat_y: 0, fields }));
     OPEN.with(|open| open.set(handle));
     crate::game_controller::open_configured(joystick_number);
     Some((handle, fields.0, fields.1, fields.2, fields.3))
 }
 
-
 /// Returns capability fields for the currently selected mode.
 #[cfg(feature = "native-window")]
 pub fn current_fields() -> Option<(i32, i32, i32, bool)> {
     let pointer = OPEN.with(std::cell::Cell::get);
-    if pointer.is_null() { return None; }
+    if pointer.is_null() {
+        return None;
+    }
     // SAFETY: OPEN retains the allocation on this thread until close.
     Some(unsafe { (*pointer).fields })
 }
 
- 
 #[cfg(feature = "native-window")]
 pub(crate) enum PolledEvent {
     Input(crate::input_pump::SdlEvent),
@@ -116,50 +117,78 @@ pub(crate) enum PolledEvent {
 /// Retrieves one raw device event without holding a core borrow across dispatch.
 #[cfg(feature = "native-window")]
 pub(crate) fn poll_event() -> Option<PolledEvent> {
-    use crate::input_pump::{sdl_event, SdlEvent};
+    use crate::input_pump::{SdlEvent, sdl_event};
     while let Some((event, axis_info)) = crate::game_controller::next_raw_event() {
-            let pointer = OPEN.with(std::cell::Cell::get);
-            if pointer.is_null() { continue; }
-            // SAFETY: OPEN is set on open and cleared before its allocation is freed.
-            let open = unsafe { &mut *pointer };
-            if event.id != usize::from(open.id) { continue; }
-            let mut out = SdlEvent::default();
-            match event.event {
-                gilrs_core::EventType::Disconnected => return Some(PolledEvent::Disconnected),
-                gilrs_core::EventType::ButtonPressed(code) | gilrs_core::EventType::ButtonReleased(code) => {
-                    let Some(index) = open.buttons.iter().position(|item| *item == code) else { continue };
-                    if index >= 16 { continue; }
-                    out.kind = if matches!(event.event, gilrs_core::EventType::ButtonPressed(_)) { sdl_event::JOYBUTTONDOWN } else { sdl_event::JOYBUTTONUP };
-                    out.joy_button = index as u8;
+        let pointer = OPEN.with(std::cell::Cell::get);
+        if pointer.is_null() {
+            continue;
+        }
+        // SAFETY: OPEN is set on open and cleared before its allocation is freed.
+        let open = unsafe { &mut *pointer };
+        if event.id != usize::from(open.id) {
+            continue;
+        }
+        let mut out = SdlEvent::default();
+        match event.event {
+            gilrs_core::EventType::Disconnected => return Some(PolledEvent::Disconnected),
+            gilrs_core::EventType::ButtonPressed(code) | gilrs_core::EventType::ButtonReleased(code) => {
+                let Some(index) = open.buttons.iter().position(|item| *item == code) else { continue };
+                if index >= 16 {
+                    continue;
                 }
-                gilrs_core::EventType::AxisValueChanged(value, code) => {
-                    if let Some(index) = open.axes.iter().position(|item| *item == code) {
-                        if index >= 8 { continue; }
-                        let Some(info) = axis_info else { continue };
-                        if info.max == info.min { continue; }
-                        out.kind = sdl_event::JOYAXISMOTION;
-                        out.joy_axis = index as u8;
-                        out.joy_axis_value = (((value as i64 - info.min as i64) * 65535 / (info.max as i64 - info.min as i64)) - 32768).clamp(-32768, 32767) as i32;
-                    } else if let Some(index) = open.hats.iter().position(|item| *item == code) {
-                        if index >= 2 { continue; }
-                        if index == 0 { open.hat_x = value.signum(); } else { open.hat_y = value.signum(); }
-                        out.kind = sdl_event::JOYHATMOTION;
-                        out.joy_hat = u8::from(open.hat_y < 0) | (u8::from(open.hat_x > 0) << 1)
-                            | (u8::from(open.hat_y > 0) << 2) | (u8::from(open.hat_x < 0) << 3);
-                    } else { continue; }
-                }
-                _ => continue,
+                out.kind = if matches!(event.event, gilrs_core::EventType::ButtonPressed(_)) {
+                    sdl_event::JOYBUTTONDOWN
+                } else {
+                    sdl_event::JOYBUTTONUP
+                };
+                out.joy_button = index as u8;
             }
-            return Some(PolledEvent::Input(out));
+            gilrs_core::EventType::AxisValueChanged(value, code) => {
+                if let Some(index) = open.axes.iter().position(|item| *item == code) {
+                    if index >= 8 {
+                        continue;
+                    }
+                    let Some(info) = axis_info else { continue };
+                    if info.max == info.min {
+                        continue;
+                    }
+                    out.kind = sdl_event::JOYAXISMOTION;
+                    out.joy_axis = index as u8;
+                    out.joy_axis_value = (((value as i64 - info.min as i64) * 65535
+                        / (info.max as i64 - info.min as i64))
+                        - 32768)
+                        .clamp(-32768, 32767) as i32;
+                } else if let Some(index) = open.hats.iter().position(|item| *item == code) {
+                    if index >= 2 {
+                        continue;
+                    }
+                    if index == 0 {
+                        open.hat_x = value.signum();
+                    } else {
+                        open.hat_y = value.signum();
+                    }
+                    out.kind = sdl_event::JOYHATMOTION;
+                    out.joy_hat = u8::from(open.hat_y < 0)
+                        | (u8::from(open.hat_x > 0) << 1)
+                        | (u8::from(open.hat_y > 0) << 2)
+                        | (u8::from(open.hat_x < 0) << 3);
+                } else {
+                    continue;
+                }
+            }
+            _ => continue,
+        }
+        return Some(PolledEvent::Input(out));
     }
     None
 }
- 
 
 #[cfg(feature = "native-window")]
 pub(crate) fn selected_id() -> Option<gilrs::GamepadId> {
     let pointer = OPEN.with(std::cell::Cell::get);
-    if pointer.is_null() { return None; }
+    if pointer.is_null() {
+        return None;
+    }
     // SAFETY: OPEN retains the allocation until close.
     Some(unsafe { (*pointer).id })
 }
@@ -171,9 +200,13 @@ pub(crate) fn selected_id() -> Option<gilrs::GamepadId> {
 /// `open_joystick`; it must not be closed more than once.
 #[cfg(feature = "native-window")]
 pub unsafe fn close_joystick(joystick: *mut Joystick) {
-    if joystick.is_null() { return; }
+    if joystick.is_null() {
+        return;
+    }
     OPEN.with(|open| {
-        if open.get() == joystick { open.set(std::ptr::null_mut()); }
+        if open.get() == joystick {
+            open.set(std::ptr::null_mut());
+        }
     });
     crate::game_controller::close();
     // SAFETY: the caller returns an allocation obtained from open exactly once.

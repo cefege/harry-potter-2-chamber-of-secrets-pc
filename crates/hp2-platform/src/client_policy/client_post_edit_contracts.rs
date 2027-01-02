@@ -1,9 +1,8 @@
 //! PostEditChange float, callback order, and error contracts.
 
 use super::{
-    Hp2PlatformClientAction as Action, Hp2PlatformClientField as Field,
-    Hp2PlatformClientLeaf as Leaf, Hp2PlatformClientServices as Services,
-    Hp2PlatformClientValue as Value, run,
+    Hp2PlatformClientAction as Action, Hp2PlatformClientField as Field, Hp2PlatformClientLeaf as Leaf,
+    Hp2PlatformClientServices as Services, Hp2PlatformClientValue as Value, run,
 };
 use std::ffi::c_void;
 use std::ptr;
@@ -32,14 +31,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(input: f32) -> Self {
-        Self {
-            input,
-            output: None,
-            super_status: 0,
-            read_status: 0,
-            write_status: 0,
-            events: Vec::new(),
-        }
+        Self { input, output: None, super_status: 0, read_status: 0, write_status: 0, events: Vec::new() }
     }
 }
 
@@ -121,14 +113,7 @@ fn invoke(fixture: &mut Fixture) -> Result<i32, i32> {
     // Derive one pointer for this persistent record. Do not derive additional
     // pointers from references or access the record during the policy call.
     let context = ptr::addr_of_mut!(*fixture).cast::<c_void>();
-    let services = Services {
-        context,
-        call,
-        read_integer,
-        write_integer,
-        read_float,
-        write_float,
-    };
+    let services = Services { context, call, read_integer, write_integer, read_float, write_float };
     // SAFETY: the table and fixture satisfy the synchronous callback contract
     // above; this action passes no native object tokens to these callbacks.
     unsafe { run(services, Action::PostEditChange) }
@@ -186,10 +171,7 @@ fn post_edit_propagates_first_error_without_later_callbacks() {
     let mut fixture = Fixture::new(-0.0);
     fixture.write_status = WRITE_ERROR;
     assert_eq!(invoke(&mut fixture), Err(WRITE_ERROR));
-    assert_eq!(
-        fixture.events,
-        [Event::Super, Event::Read, Event::Write(1.0_f32.to_bits())]
-    );
+    assert_eq!(fixture.events, [Event::Super, Event::Read, Event::Write(1.0_f32.to_bits())]);
     assert_eq!(fixture.output, None);
 
     // A write failure must not matter when a positive value avoids the write.

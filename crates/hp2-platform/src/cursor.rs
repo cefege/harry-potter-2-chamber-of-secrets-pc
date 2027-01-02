@@ -1,7 +1,9 @@
 //! System cursor identities and application to native windows.
 
 #[repr(C)]
-pub struct NativeCursor { _private: [u8; 0] }
+pub struct NativeCursor {
+    _private: [u8; 0],
+}
 
 #[cfg(feature = "native-window")]
 pub fn create_system_cursor(slot: i32) -> *mut NativeCursor {
@@ -38,8 +40,12 @@ pub unsafe fn free_cursor(cursor: *mut NativeCursor) {
 /// `cursor` must be null or a live pointer returned by `create_system_cursor`.
 #[cfg(feature = "native-window")]
 pub unsafe fn set_cursor(cursor: *mut NativeCursor) {
-    if cursor.is_null() { return; }
+    if cursor.is_null() {
+        return;
+    }
     // SAFETY: the caller supplies a live cursor returned by create_system_cursor.
     let icon = unsafe { *cursor.cast::<winit::window::CursorIcon>() };
-    for window in crate::native_window::windows() { window.set_cursor(icon); }
+    for window in crate::native_window::windows() {
+        window.set_cursor(icon);
+    }
 }

@@ -11,10 +11,9 @@ use std::sync::OnceLock;
 use windows::Win32::Foundation::{HWND, LPARAM, S_OK, WPARAM};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::Controls::{
-    TASKDIALOG_BUTTON, TASKDIALOG_NOTIFICATIONS, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0,
-    TD_ERROR_ICON, TDCBF_CANCEL_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION, TDF_CALLBACK_TIMER,
-    TDF_SHOW_MARQUEE_PROGRESS_BAR, TDM_CLICK_BUTTON, TDM_SET_PROGRESS_BAR_MARQUEE, TDN_CREATED,
-    TDN_TIMER,
+    TASKDIALOG_BUTTON, TASKDIALOG_NOTIFICATIONS, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TD_ERROR_ICON,
+    TDCBF_CANCEL_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION, TDF_CALLBACK_TIMER, TDF_SHOW_MARQUEE_PROGRESS_BAR,
+    TDM_CLICK_BUTTON, TDM_SET_PROGRESS_BAR_MARQUEE, TDN_CREATED, TDN_TIMER,
 };
 use windows::Win32::UI::WindowsAndMessaging::{IDCANCEL, SendMessageW};
 use windows::core::{BOOL, HRESULT, HSTRING, PCWSTR, s, w};
@@ -34,9 +33,7 @@ fn task_dialog_indirect() -> Option<TaskDialogIndirect> {
         let function = unsafe { GetProcAddress(module, s!("TaskDialogIndirect")) }?;
         // SAFETY: comctl32's TaskDialogIndirect has exactly this signature.
         Some(unsafe {
-            std::mem::transmute::<unsafe extern "system" fn() -> isize, TaskDialogIndirect>(
-                function,
-            )
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, TaskDialogIndirect>(function)
         })
     })
 }
@@ -47,18 +44,8 @@ fn has_nul(texts: &[&str]) -> bool {
 
 /// Asks the player to pick one of `buttons`; Esc and the close box answer `cancel`.
 /// `None` when no task dialog can be shown or the arguments are unusable.
-pub fn choose(
-    title: &str,
-    message: &str,
-    buttons: &[&str],
-    cancel: usize,
-    error: bool,
-) -> Option<usize> {
-    if buttons.is_empty()
-        || cancel >= buttons.len()
-        || has_nul(&[title, message])
-        || has_nul(buttons)
-    {
+pub fn choose(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bool) -> Option<usize> {
+    if buttons.is_empty() || cancel >= buttons.len() || has_nul(&[title, message]) || has_nul(buttons) {
         return None;
     }
     let show = task_dialog_indirect()?;
@@ -67,18 +54,13 @@ pub fn choose(
     let labels: Vec<HSTRING> = buttons.iter().map(|label| HSTRING::from(*label)).collect();
     let specs: Vec<TASKDIALOG_BUTTON> = (FIRST_BUTTON..)
         .zip(&labels)
-        .map(|(id, label)| TASKDIALOG_BUTTON {
-            nButtonID: id,
-            pszButtonText: PCWSTR(label.as_ptr()),
-        })
+        .map(|(id, label)| TASKDIALOG_BUTTON { nButtonID: id, pszButtonText: PCWSTR(label.as_ptr()) })
         .collect();
     let config = TASKDIALOGCONFIG {
         cbSize: size_of::<TASKDIALOGCONFIG>() as u32,
         dwFlags: TDF_ALLOW_DIALOG_CANCELLATION,
         pszWindowTitle: PCWSTR(title.as_ptr()),
-        Anonymous1: TASKDIALOGCONFIG_0 {
-            pszMainIcon: if error { TD_ERROR_ICON } else { PCWSTR::null() },
-        },
+        Anonymous1: TASKDIALOGCONFIG_0 { pszMainIcon: if error { TD_ERROR_ICON } else { PCWSTR::null() } },
         pszContent: PCWSTR(message.as_ptr()),
         cButtons: u32::try_from(specs.len()).ok()?,
         pButtons: specs.as_ptr(),
@@ -87,22 +69,11 @@ pub fn choose(
     };
     let mut pressed = 0;
     // SAFETY: every string and the button array outlive this synchronous, modal call.
-    unsafe {
-        show(
-            &config,
-            &mut pressed,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        )
-    }
-    .ok()
-    .ok()?;
+    unsafe { show(&config, &mut pressed, std::ptr::null_mut(), std::ptr::null_mut()) }.ok().ok()?;
     if pressed == IDCANCEL.0 {
         return Some(cancel);
     }
-    usize::try_from(pressed - FIRST_BUTTON)
-        .ok()
-        .filter(|index| *index < buttons.len())
+    usize::try_from(pressed - FIRST_BUTTON).ok().filter(|index| *index < buttons.len())
 }
 
 struct Progress<'a> {
@@ -124,12 +95,7 @@ unsafe extern "system" fn progress_events(
         TDN_CREATED => {
             // SAFETY: `window` is the live task dialog.
             unsafe {
-                SendMessageW(
-                    window,
-                    TDM_SET_PROGRESS_BAR_MARQUEE.0 as u32,
-                    Some(WPARAM(1)),
-                    Some(LPARAM(0)),
-                )
+                SendMessageW(window, TDM_SET_PROGRESS_BAR_MARQUEE.0 as u32, Some(WPARAM(1)), Some(LPARAM(0)))
             };
         }
         TDN_TIMER if !state.done => {
@@ -163,10 +129,7 @@ pub fn progress(title: &str, message: &str, finished: &mut dyn FnMut() -> bool) 
     let show = task_dialog_indirect()?;
     let title = HSTRING::from(title);
     let message = HSTRING::from(message);
-    let mut state = Progress {
-        finished,
-        done: false,
-    };
+    let mut state = Progress { finished, done: false };
     let config = TASKDIALOGCONFIG {
         cbSize: size_of::<TASKDIALOGCONFIG>() as u32,
         dwFlags: TDF_ALLOW_DIALOG_CANCELLATION | TDF_SHOW_MARQUEE_PROGRESS_BAR | TDF_CALLBACK_TIMER,
@@ -178,15 +141,6 @@ pub fn progress(title: &str, message: &str, finished: &mut dyn FnMut() -> bool) 
         ..Default::default()
     };
     // SAFETY: the strings and `state` outlive this synchronous, modal call.
-    unsafe {
-        show(
-            &config,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        )
-    }
-    .ok()
-    .ok()?;
+    unsafe { show(&config, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) }.ok().ok()?;
     Some(state.done)
 }

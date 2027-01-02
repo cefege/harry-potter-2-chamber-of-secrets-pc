@@ -24,11 +24,7 @@ pub(crate) static GAMEPAD_OPTIONS_TEST_LOCK: std::sync::Mutex<()> = std::sync::M
 /// Clamps a requested multiplier into the accepted range; non-finite input
 /// falls back to the default.
 pub fn clamp_sensitivity(value: f32) -> f32 {
-    if value.is_finite() {
-        value.clamp(MIN_SENSITIVITY, MAX_SENSITIVITY)
-    } else {
-        DEFAULT_SENSITIVITY
-    }
+    if value.is_finite() { value.clamp(MIN_SENSITIVITY, MAX_SENSITIVITY) } else { DEFAULT_SENSITIVITY }
 }
 
 /// Current horizontal mouse multiplier.

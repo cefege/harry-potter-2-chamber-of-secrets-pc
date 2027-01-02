@@ -36,16 +36,8 @@ pub const NUM_SYSTEM_CURSORS: i32 = 7;
 /// and surface sizes. `window_x`/`window_y` are the `SDL_GetWindowSize`
 /// results (0 when there is no window). Returns `(MouseScaleX, MouseScaleY)`.
 pub fn mouse_scale(window_x: i32, window_y: i32, size_x: i32, size_y: i32) -> (f32, f32) {
-    let scale_x = if window_x > 0 && size_x > 0 {
-        size_x as f32 / window_x as f32
-    } else {
-        1.0
-    };
-    let scale_y = if window_y > 0 && size_y > 0 {
-        size_y as f32 / window_y as f32
-    } else {
-        1.0
-    };
+    let scale_x = if window_x > 0 && size_x > 0 { size_x as f32 / window_x as f32 } else { 1.0 };
+    let scale_y = if window_y > 0 && size_y > 0 { size_y as f32 / window_y as f32 } else { 1.0 };
     (scale_x, scale_y)
 }
 
@@ -63,14 +55,8 @@ pub struct ColorDepth {
 /// stands). `Some(bits)` is `SDL_BITSPERPIXEL(format)`.
 pub fn desktop_color_depth(desktop_bits_per_pixel: Option<i32>) -> ColorDepth {
     match desktop_bits_per_pixel {
-        Some(bits) if bits > 0 && bits <= 16 => ColorDepth {
-            color_bytes: 2,
-            rgb565: true,
-        },
-        _ => ColorDepth {
-            color_bytes: 4,
-            rgb565: false,
-        },
+        Some(bits) if bits > 0 && bits <= 16 => ColorDepth { color_bytes: 2, rgb565: true },
+        _ => ColorDepth { color_bytes: 4, rgb565: false },
     }
 }
 
@@ -166,8 +152,15 @@ pub fn resize_viewport(
 
 /// Logical mouse scale and letterbox offset in SDL window coordinates.
 /// Returns None for an unavailable or minimized window.
-pub fn fullscreen_mouse_mapping(window_x: i32, window_y: i32, size_x: i32, size_y: i32) -> Option<(f32, f32, f32, f32)> {
-    if window_x <= 0 || window_y <= 0 || size_x <= 0 || size_y <= 0 { return None; }
+pub fn fullscreen_mouse_mapping(
+    window_x: i32,
+    window_y: i32,
+    size_x: i32,
+    size_y: i32,
+) -> Option<(f32, f32, f32, f32)> {
+    if window_x <= 0 || window_y <= 0 || size_x <= 0 || size_y <= 0 {
+        return None;
+    }
     let scale = (window_x as f64 / size_x as f64).min(window_y as f64 / size_y as f64);
     let left = (window_x as f64 - size_x as f64 * scale) * 0.5;
     let top = (window_y as f64 - size_y as f64 * scale) * 0.5;
@@ -208,7 +201,10 @@ mod tests {
 
     #[test]
     fn fullscreen_mouse_mapping_fits_and_centers() {
-        assert_eq!(fullscreen_mouse_mapping(1920, 1080, 800, 600), Some((600.0 / 1080.0, 600.0 / 1080.0, 240.0, 0.0)));
+        assert_eq!(
+            fullscreen_mouse_mapping(1920, 1080, 800, 600),
+            Some((600.0 / 1080.0, 600.0 / 1080.0, 240.0, 0.0))
+        );
         assert_eq!(fullscreen_mouse_mapping(800, 1200, 800, 600), Some((1.0, 1.0, 0.0, 300.0)));
         assert_eq!(fullscreen_mouse_mapping(0, 1200, 800, 600), None);
     }
@@ -290,46 +286,28 @@ mod tests {
 
     #[test]
     fn resize_viewport_matches_cpp_reference() {
-        let base = |blit, sx, sy, cb| ViewportSize {
-            blit_flags: blit,
-            size_x: sx,
-            size_y: sy,
-            color_bytes: cb,
-        };
+        let base =
+            |blit, sx, sy, cb| ViewportSize { blit_flags: blit, size_x: sx, size_y: sy, color_bytes: cb };
         let i = INDEX_NONE;
         let cases = [
             // (blit_type, nx, ny, ncb, in_blit) -> out
             ((0, i, i, i, 0), base(0, 640, 480, 4)),
             ((BLIT_FULLSCREEN, 1024, 768, 2, 0), base(1, 1024, 768, 2)),
-            (
-                (BLIT_FULLSCREEN | BLIT_NO_WINDOW_CHANGE, 1024, 768, 3, 0),
-                base(0, 1024, 768, 3),
-            ),
+            ((BLIT_FULLSCREEN | BLIT_NO_WINDOW_CHANGE, 1024, 768, 3, 0), base(0, 1024, 768, 3)),
             ((0, 800, i, 9, BLIT_FULLSCREEN), base(0, 800, 480, 4)),
             ((0, i, 600, 1, 0), base(0, 640, 600, 2)),
-            (
-                (BLIT_NO_WINDOW_CHANGE, 320, 200, 4, BLIT_FULLSCREEN),
-                base(1, 320, 200, 4),
-            ),
+            ((BLIT_NO_WINDOW_CHANGE, 320, 200, 4, BLIT_FULLSCREEN), base(1, 320, 200, 4)),
         ];
         for ((blit, nx, ny, ncb, in_blit), expect) in cases {
             let start = base(in_blit, 640, 480, 4);
             let got = resize_viewport(start, blit, nx, ny, ncb);
-            assert_eq!(
-                got, expect,
-                "blit {blit} nx {nx} ny {ny} ncb {ncb} in {in_blit}"
-            );
+            assert_eq!(got, expect, "blit {blit} nx {nx} ny {ny} ncb {ncb} in {in_blit}");
         }
     }
 
     #[test]
     fn resize_viewport_clamps_color_bytes_from_below_before_change_size_only() {
-        let start = ViewportSize {
-            blit_flags: 0,
-            size_x: 640,
-            size_y: 480,
-            color_bytes: 4,
-        };
+        let start = ViewportSize { blit_flags: 0, size_x: 640, size_y: 480, color_bytes: 4 };
         let got = resize_viewport(start, 0, INDEX_NONE, INDEX_NONE, 1);
         assert_eq!(got.color_bytes, 2);
         assert_eq!((got.size_x, got.size_y), (640, 480));

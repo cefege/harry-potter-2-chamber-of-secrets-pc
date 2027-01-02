@@ -198,12 +198,7 @@ const _: () = assert!(std::mem::offset_of!(HP2InputEvent, text) == 12);
 
 /// `HP2MakeNoneEvent` (`HP2InputEvents.h:45-50`).
 pub fn make_none_event() -> HP2InputEvent {
-    HP2InputEvent {
-        key: ik::NONE,
-        action: ist::NONE,
-        delta: 0.0,
-        text: [0; 8],
-    }
+    HP2InputEvent { key: ik::NONE, action: ist::NONE, delta: 0.0, text: [0; 8] }
 }
 
 /// `HP2MapKeysym` (`HP2InputEvents.h:53-185`), mirroring
@@ -504,11 +499,7 @@ pub fn make_wheel_events(wheel_y: i32, out: &mut [HP2InputEvent; 3]) -> i32 {
     out[0].action = ist::AXIS;
     out[0].delta = wheel_y as f32;
 
-    let direction = if wheel_y < 0 {
-        ik::MOUSE_WHEEL_DOWN
-    } else {
-        ik::MOUSE_WHEEL_UP
-    };
+    let direction = if wheel_y < 0 { ik::MOUSE_WHEEL_DOWN } else { ik::MOUSE_WHEEL_UP };
 
     out[1] = make_none_event();
     out[1].key = direction;
@@ -707,11 +698,7 @@ mod tests {
         assert_eq!(accent.key, 233, "two-byte utf8 decode");
 
         let astral = make_text_event(Some(&[0xF0, 0x9F, 0x98, 0x80])); // astral plane
-        assert_eq!(
-            astral.key,
-            ik::NONE,
-            "astral plane must decode to IK_None like the UCS2 helper"
-        );
+        assert_eq!(astral.key, ik::NONE, "astral plane must decode to IK_None like the UCS2 helper");
 
         let malformed = make_text_event(Some(&[0xFF]));
         assert_eq!(malformed.key, ik::NONE);
@@ -727,11 +714,7 @@ mod tests {
         // implementation would also produce `key == 0` through the
         // `codepoint >= 0` check below, making a `make_text_event`-
         // level assertion unable to tell the two apart.
-        assert_eq!(
-            utf8_codepoint(Some(&[])),
-            0,
-            "empty string must decode to codepoint 0, not -1"
-        );
+        assert_eq!(utf8_codepoint(Some(&[])), 0, "empty string must decode to codepoint 0, not -1");
         assert_eq!(utf8_codepoint(None), -1, "NULL must decode to -1");
         // At the HP2InputEvent level the two cases are indistinguishable,
         // matching the real C++ exactly (IK_None is also 0).

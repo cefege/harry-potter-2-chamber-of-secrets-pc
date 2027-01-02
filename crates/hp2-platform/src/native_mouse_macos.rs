@@ -1,11 +1,14 @@
 //! Raw mouse reports from GameController; NSEvent supplies accelerated motion.
 
-use std::ptr::NonNull;
-use std::sync::{atomic::{AtomicBool, Ordering}, Arc, Mutex};
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::AnyClass;
 use objc2_game_controller::{GCMouse, GCMouseInput};
+use std::ptr::NonNull;
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static AVAILABLE: AtomicBool = AtomicBool::new(false);
@@ -29,19 +32,25 @@ fn refresh() {
                 let mouse = mice.objectAtIndex(index);
                 unsafe { mouse.mouseInput() }.is_some_and(|input| std::ptr::eq(&*old.profile, &*input))
             });
-            if !present { unsafe { old.profile.setMouseMovedHandler(std::ptr::null_mut()) }; }
+            if !present {
+                unsafe { old.profile.setMouseMovedHandler(std::ptr::null_mut()) };
+            }
             present
         });
         for index in 0..mice.len() {
             let mouse = mice.objectAtIndex(index);
             if let Some(input) = unsafe { mouse.mouseInput() } {
-                if inputs.iter().any(|old| std::ptr::eq(&*old.profile, &*input)) { continue; }
+                if inputs.iter().any(|old| std::ptr::eq(&*old.profile, &*input)) {
+                    continue;
+                }
                 let motion = Arc::new(Mutex::new((0.0, 0.0)));
                 let callback_motion = Arc::clone(&motion);
                 let handler = RcBlock::new(move |_: NonNull<GCMouseInput>, dx: f32, dy: f32| {
                     if ENABLED.load(Ordering::Acquire) {
                         let mut motion = callback_motion.lock().unwrap_or_else(|e| e.into_inner());
-                        if !ENABLED.load(Ordering::Acquire) { return; }
+                        if !ENABLED.load(Ordering::Acquire) {
+                            return;
+                        }
                         motion.0 += f64::from(dx);
                         // GameController uses positive up, AppKit uses positive down.
                         motion.1 -= f64::from(dy);
@@ -72,7 +81,9 @@ pub(super) fn start() -> Result<(), String> {
 
 pub(super) fn set_focused(focused: bool) {
     ENABLED.store(focused && AVAILABLE.load(Ordering::Acquire), Ordering::Release);
-    if !focused { discard(); }
+    if !focused {
+        discard();
+    }
 }
 
 pub(super) fn sample() -> Result<(f64, f64), String> {

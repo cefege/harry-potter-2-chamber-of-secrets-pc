@@ -15,16 +15,8 @@ use crate::input_event::{ik, ist};
 pub const MAX_JOYSTICK_AXES: i32 = 8;
 /// `GJoyAxisKeys` (`SDLViewport.cpp:28-31`): joystick axes in the
 /// exact order the engine's input contracts expect.
-pub const JOY_AXIS_KEYS: [i32; MAX_JOYSTICK_AXES as usize] = [
-    ik::JOY_X,
-    ik::JOY_Y,
-    ik::JOY_Z,
-    ik::JOY_R,
-    ik::JOY_U,
-    ik::JOY_V,
-    ik::UNKNOWN_EA,
-    ik::UNKNOWN_EB,
-];
+pub const JOY_AXIS_KEYS: [i32; MAX_JOYSTICK_AXES as usize] =
+    [ik::JOY_X, ik::JOY_Y, ik::JOY_Z, ik::JOY_R, ik::JOY_U, ik::JOY_V, ik::UNKNOWN_EA, ik::UNKNOWN_EB];
 /// The engine's `IK_Joy1..IK_Joy16` range, matching
 /// `joystick.rs::MAX_JOYSTICK_BUTTONS`.
 const MAX_JOYSTICK_BUTTONS: i32 = 16;
@@ -152,10 +144,7 @@ mod tests {
 
         let (key, value) = map_joystick_axis(1, 16384, 0.0, 1.0, 0.0).unwrap();
         assert_eq!(key, ik::JOY_Y);
-        assert!(
-            (value - 16384.0 / 32768.0).abs() < 1e-6,
-            "zero scale must not zero the value"
-        );
+        assert!((value - 16384.0 / 32768.0).abs() < 1e-6, "zero scale must not zero the value");
 
         // Axis 7 (last valid index) maps to UNKNOWN_EB, matching the
         // real GJoyAxisKeys table's own last entry.
@@ -167,15 +156,8 @@ mod tests {
     #[test]
     fn map_joystick_button_matches_the_real_cpp() {
         assert_eq!(map_joystick_button(0, true), Some((ik::JOY1, ist::PRESS)));
-        assert_eq!(
-            map_joystick_button(15, false),
-            Some((ik::JOY1 + 15, ist::RELEASE))
-        );
-        assert_eq!(
-            map_joystick_button(16, true),
-            None,
-            "button 16 is out of the IK_Joy1..16 range"
-        );
+        assert_eq!(map_joystick_button(15, false), Some((ik::JOY1 + 15, ist::RELEASE)));
+        assert_eq!(map_joystick_button(16, true), None, "button 16 is out of the IK_Joy1..16 range");
         assert_eq!(map_joystick_button(-1, true), None);
     }
 
@@ -216,10 +198,6 @@ mod tests {
         // (diagonal), matching the real C++'s if/else-if chain order
         // (UP, DOWN, LEFT, RIGHT).
         let (last, _, _) = fold_joystick_hat(0x01 | 0x02 /* UP | RIGHT */, ik::NONE);
-        assert_eq!(
-            last,
-            ik::JOY1 + 12,
-            "UP must win over RIGHT in the if/else-if chain"
-        );
+        assert_eq!(last, ik::JOY1 + 12, "UP must win over RIGHT in the if/else-if chain");
     }
 }

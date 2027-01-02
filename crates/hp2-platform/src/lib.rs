@@ -33,19 +33,19 @@ pub mod message_box;
 mod mobile;
 pub mod mouse_capture;
 pub mod mouse_state;
-pub mod reveal;
-#[cfg(feature = "native-window")]
-pub mod native_window;
 #[cfg(all(feature = "native-window", target_os = "macos"))]
 mod native_mouse_macos;
 #[cfg(all(feature = "native-window", target_os = "linux"))]
-mod native_mouse_x11;
-#[cfg(all(feature = "native-window", target_os = "linux"))]
 mod native_mouse_wayland;
+#[cfg(all(feature = "native-window", target_os = "linux"))]
+mod native_mouse_x11;
 #[path = "sdl_runtime.rs"]
 pub mod native_runtime;
+#[cfg(feature = "native-window")]
+pub mod native_window;
 #[cfg(target_os = "macos")]
 mod objc_runtime;
+pub mod reveal;
 pub mod speech;
 #[cfg(windows)]
 pub mod task_dialog;

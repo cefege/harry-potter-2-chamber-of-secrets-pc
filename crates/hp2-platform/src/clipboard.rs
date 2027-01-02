@@ -27,9 +27,7 @@ pub fn get_clipboard_text() -> Option<String> {
     #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     return None;
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
-    with_clipboard(|clipboard| clipboard.get_text().ok())
-        .flatten()
-        .filter(|text| !text.is_empty())
+    with_clipboard(|clipboard| clipboard.get_text().ok()).flatten().filter(|text| !text.is_empty())
 }
 
 /// Sets clipboard text and reports whether the operating system accepted it.

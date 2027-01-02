@@ -36,7 +36,9 @@ fn dialog(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bo
     #[link(name = "AppKit", kind = "framework")]
     unsafe extern "C" {}
     use crate::objc_runtime::{msg_send_fn, objc_getClass, sel_registerName};
-    if buttons.is_empty() || cancel >= buttons.len() { return None; }
+    if buttons.is_empty() || cancel >= buttons.len() {
+        return None;
+    }
     let title = CString::new(title).ok()?;
     let message = CString::new(message).ok()?;
     let buttons = buttons.iter().map(|s| CString::new(*s)).collect::<Result<Vec<_>, _>>().ok()?;
@@ -45,7 +47,8 @@ fn dialog(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bo
     unsafe {
         let send0: unsafe extern "C" fn(*mut c_void, *const c_void) -> *mut c_void = msg_send_fn();
         let send_void0: unsafe extern "C" fn(*mut c_void, *const c_void) = msg_send_fn();
-        let send1: unsafe extern "C" fn(*mut c_void, *const c_void, *mut c_void) -> *mut c_void = msg_send_fn();
+        let send1: unsafe extern "C" fn(*mut c_void, *const c_void, *mut c_void) -> *mut c_void =
+            msg_send_fn();
         let send_void1: unsafe extern "C" fn(*mut c_void, *const c_void, *mut c_void) = msg_send_fn();
         let send_integer: unsafe extern "C" fn(*mut c_void, *const c_void) -> isize = msg_send_fn();
         let send_set_integer: unsafe extern "C" fn(*mut c_void, *const c_void, isize) = msg_send_fn();
@@ -53,11 +56,17 @@ fn dialog(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bo
             msg_send_fn();
         let selector = |name: &std::ffi::CStr| sel_registerName(name.as_ptr()).cast_const();
         let string_class = objc_getClass(c"NSString".as_ptr());
-        let string = |text: &std::ffi::CStr| send_cstr(string_class, selector(c"stringWithUTF8String:"), text.as_ptr());
+        let string = |text: &std::ffi::CStr| {
+            send_cstr(string_class, selector(c"stringWithUTF8String:"), text.as_ptr())
+        };
         let class = objc_getClass(c"NSAlert".as_ptr());
-        if class.is_null() || string_class.is_null() { return None; }
+        if class.is_null() || string_class.is_null() {
+            return None;
+        }
         let alert = send0(class, selector(c"new"));
-        if alert.is_null() { return None; }
+        if alert.is_null() {
+            return None;
+        }
         send_void1(alert, selector(c"setMessageText:"), string(&title));
         send_void1(alert, selector(c"setInformativeText:"), string(&message));
         send_set_integer(alert, selector(c"setAlertStyle:"), if error { 2 } else { 1 });
@@ -79,23 +88,43 @@ fn dialog(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bo
     #[link(name = "gtk-3")]
     unsafe extern "C" {
         fn gtk_init_check(argc: *mut c_int, argv: *mut *mut *mut c_char) -> c_int;
-        fn gtk_message_dialog_new(parent: *mut c_void, flags: c_int, kind: c_int, buttons: c_int, format: *const c_char, ...) -> *mut c_void;
+        fn gtk_message_dialog_new(
+            parent: *mut c_void,
+            flags: c_int,
+            kind: c_int,
+            buttons: c_int,
+            format: *const c_char,
+            ...
+        ) -> *mut c_void;
         fn gtk_window_set_title(window: *mut c_void, title: *const c_char);
         fn gtk_dialog_add_button(dialog: *mut c_void, text: *const c_char, response: c_int) -> *mut c_void;
         fn gtk_dialog_set_default_response(dialog: *mut c_void, response: c_int);
         fn gtk_dialog_run(dialog: *mut c_void) -> c_int;
         fn gtk_widget_destroy(widget: *mut c_void);
     }
-    if buttons.is_empty() || cancel >= buttons.len() || buttons.len() > c_int::MAX as usize { return None; }
+    if buttons.is_empty() || cancel >= buttons.len() || buttons.len() > c_int::MAX as usize {
+        return None;
+    }
     let title = CString::new(title).ok()?;
     let message = CString::new(message).ok()?;
     let buttons = buttons.iter().map(|s| CString::new(*s)).collect::<Result<Vec<_>, _>>().ok()?;
     // SAFETY: GTK runs on the window thread, each string remains live for the
     // call, and the dialog is destroyed after its nested modal loop returns.
     unsafe {
-        if gtk_init_check(std::ptr::null_mut(), std::ptr::null_mut()) == 0 { return None; }
-        let dialog = gtk_message_dialog_new(std::ptr::null_mut(), 0, if error { 3 } else { 0 }, 0, c"%s".as_ptr(), message.as_ptr());
-        if dialog.is_null() { return None; }
+        if gtk_init_check(std::ptr::null_mut(), std::ptr::null_mut()) == 0 {
+            return None;
+        }
+        let dialog = gtk_message_dialog_new(
+            std::ptr::null_mut(),
+            0,
+            if error { 3 } else { 0 },
+            0,
+            c"%s".as_ptr(),
+            message.as_ptr(),
+        );
+        if dialog.is_null() {
+            return None;
+        }
         gtk_window_set_title(dialog, title.as_ptr());
         for (index, button) in buttons.iter().enumerate() {
             gtk_dialog_add_button(dialog, button.as_ptr(), index as c_int);
@@ -103,7 +132,9 @@ fn dialog(title: &str, message: &str, buttons: &[&str], cancel: usize, error: bo
         gtk_dialog_set_default_response(dialog, 0);
         let response = gtk_dialog_run(dialog);
         gtk_widget_destroy(dialog);
-        if response == -4 || response == -6 { return Some(cancel); }
+        if response == -4 || response == -6 {
+            return Some(cancel);
+        }
         usize::try_from(response).ok().filter(|index| *index < buttons.len())
     }
 }

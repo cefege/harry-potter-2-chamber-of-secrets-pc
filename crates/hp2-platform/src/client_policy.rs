@@ -220,10 +220,7 @@ impl Hp2PlatformClientServices {
     }
 
     fn integer(&self, leaf: Hp2PlatformClientLeaf) -> Result<i32, i32> {
-        Ok(unsafe {
-            self.invoke(leaf, ptr::null_mut(), ptr::null_mut(), 0)?
-                .integer
-        })
+        Ok(unsafe { self.invoke(leaf, ptr::null_mut(), ptr::null_mut(), 0)?.integer })
     }
 
     fn object_call(&self, leaf: Hp2PlatformClientLeaf, object: *mut c_void) -> Result<(), i32> {
@@ -233,13 +230,7 @@ impl Hp2PlatformClientServices {
 
     fn viewport(&self, index: i32) -> Result<*mut c_void, i32> {
         Ok(unsafe {
-            self.invoke(
-                Hp2PlatformClientLeaf::ViewportAt,
-                ptr::null_mut(),
-                ptr::null_mut(),
-                index,
-            )?
-            .object
+            self.invoke(Hp2PlatformClientLeaf::ViewportAt, ptr::null_mut(), ptr::null_mut(), index)?.object
         })
     }
 
@@ -308,11 +299,7 @@ fn destroy(services: &Hp2PlatformClientServices) -> Result<(), i32> {
     while index < services.integer(L::ViewportCount)? {
         let viewport = services.viewport(index)?;
         if !viewport.is_null()
-            && unsafe {
-                services
-                    .invoke(L::HasRenderDevice, viewport, ptr::null_mut(), 0)?
-                    .integer
-            } != 0
+            && unsafe { services.invoke(L::HasRenderDevice, viewport, ptr::null_mut(), 0)?.integer } != 0
         {
             services.object_call(L::RenderDeviceExit, viewport)?;
             services.object_call(L::DeleteRenderDevice, viewport)?;
@@ -346,11 +333,7 @@ fn tick(services: &Hp2PlatformClientServices) -> Result<(), i32> {
     while index < services.integer(L::ViewportCount)? {
         let viewport = services.viewport(index)?;
         if !viewport.is_null() {
-            let candidate = unsafe {
-                services
-                    .invoke(L::RepaintCandidate, viewport, best, 0)?
-                    .repaint
-            };
+            let candidate = unsafe { services.invoke(L::RepaintCandidate, viewport, best, 0)?.repaint };
             if repaint_replaces_best(
                 !best.is_null(),
                 RepaintCandidate {
@@ -380,11 +363,7 @@ fn tick(services: &Hp2PlatformClientServices) -> Result<(), i32> {
 pub unsafe fn close_joystick(services: Hp2PlatformClientServices) -> Result<(), i32> {
     use Hp2PlatformClientField as F;
     use Hp2PlatformClientLeaf as L;
-    let handle = unsafe {
-        services
-            .invoke(L::Joystick, ptr::null_mut(), ptr::null_mut(), 0)?
-            .object
-    };
+    let handle = unsafe { services.invoke(L::Joystick, ptr::null_mut(), ptr::null_mut(), 0)?.object };
     unsafe { crate::joystick::close_joystick(handle.cast()) };
     services.object_call(L::SetJoystick, ptr::null_mut())?;
     services.write_int(F::JoyButtons, 0)?;
@@ -406,13 +385,9 @@ pub unsafe fn open_joystick(services: Hp2PlatformClientServices) -> Result<i32, 
     // unwind label) rather than eliding it by directly invoking the Rust
     // close body.
     services.simple(L::CloseJoystick)?;
-    let settings = unsafe {
-        services
-            .invoke(L::JoystickSettings, ptr::null_mut(), ptr::null_mut(), 0)?
-            .settings
-    };
-    let opened =
-        unsafe { crate::joystick::open_joystick(settings.number, settings.ignore_hat != 0) };
+    let settings =
+        unsafe { services.invoke(L::JoystickSettings, ptr::null_mut(), ptr::null_mut(), 0)?.settings };
+    let opened = unsafe { crate::joystick::open_joystick(settings.number, settings.ignore_hat != 0) };
     let handle = opened.map_or(ptr::null_mut(), |(handle, ..)| handle.cast());
     services.object_call(L::SetJoystick, handle)?;
     let Some((_, buttons, hats, axes, hat_folds_to_buttons)) = opened else {
@@ -435,10 +410,7 @@ pub unsafe fn open_joystick(services: Hp2PlatformClientServices) -> Result<i32, 
 /// Services satisfy their callback/lifetime contract. All native object tokens
 /// must remain usable exactly as required by the original native method; this
 /// port deliberately adds no lifetime repair for native reentrant invalidation.
-pub unsafe fn run(
-    services: Hp2PlatformClientServices,
-    action: Hp2PlatformClientAction,
-) -> Result<i32, i32> {
+pub unsafe fn run(services: Hp2PlatformClientServices, action: Hp2PlatformClientAction) -> Result<i32, i32> {
     use Hp2PlatformClientAction as A;
     use Hp2PlatformClientField as F;
     use Hp2PlatformClientLeaf as L;
@@ -448,9 +420,7 @@ pub unsafe fn run(
         A::Destroy => destroy(&services)?,
         A::PostEditChange => {
             services.simple(L::SuperPostEditChange)?;
-            if services.read_real(F::UIScale)?.partial_cmp(&0.0)
-                != Some(std::cmp::Ordering::Greater)
-            {
+            if services.read_real(F::UIScale)?.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
                 services.write_real(F::UIScale, 1.0)?;
             }
         }

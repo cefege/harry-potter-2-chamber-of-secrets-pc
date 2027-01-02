@@ -24,12 +24,10 @@ pub const DETERMINISTIC_VERIFICATION_ENV: &str = "HP2_DETERMINISTIC_VERIFICATION
 /// never reads the environment.
 pub fn deterministic_verification() -> bool {
     static FLAG: LazyLock<bool> = LazyLock::new(|| {
-        std::env::var_os(DETERMINISTIC_VERIFICATION_ENV)
-            .is_some_and(|value| value.to_str() == Some("1"))
+        std::env::var_os(DETERMINISTIC_VERIFICATION_ENV).is_some_and(|value| value.to_str() == Some("1"))
     });
     *FLAG
 }
-
 
 /// Process-global gameplay gate: set when the game enters its main loop
 /// (after init and any `-LOAD` save travel), read by the input recorder and
@@ -92,7 +90,9 @@ mod input_trace {
                     "E" if fields.len() >= 18 => {
                         let mut text = [0u8; TEXT_SIZE];
                         for (index, slot) in fields[4].split(',').enumerate() {
-                            if index >= TEXT_SIZE { break; }
+                            if index >= TEXT_SIZE {
+                                break;
+                            }
                             if let Ok(byte) = u8::from_str_radix(slot, 16) {
                                 text[index] = byte;
                             }
@@ -101,11 +101,11 @@ mod input_trace {
                         // motion_state button wheel_y joy_axis joy_axis_value
                         // joy_button joy_hat window_event window_data1
                         // window_data2 window_flags -- 13 numbers after the text.
-                        let numbers: Vec<i64> = fields[5..]
-                            .iter()
-                            .map(|field| field.parse::<i64>().unwrap_or(0))
-                            .collect();
-                        if numbers.len() < 13 { continue; }
+                        let numbers: Vec<i64> =
+                            fields[5..].iter().map(|field| field.parse::<i64>().unwrap_or(0)).collect();
+                        if numbers.len() < 13 {
+                            continue;
+                        }
                         let event = SdlEvent {
                             kind: fields[2].parse::<u32>().unwrap_or(0),
                             key_sym: fields[3].parse::<i32>().unwrap_or(0),
@@ -131,8 +131,8 @@ mod input_trace {
             }
             Mode::Replay { entries, cursor: std::sync::atomic::AtomicUsize::new(0) }
         } else if let Some(path) = std::env::var_os("HP2_INPUT_RECORD") {
-            let file = std::fs::OpenOptions::new().create(true).append(true).open(&path)
-                .unwrap_or_else(|error| {
+            let file =
+                std::fs::OpenOptions::new().create(true).append(true).open(&path).unwrap_or_else(|error| {
                     eprintln!("HP2_INPUT_RECORD: cannot open {path:?}: {error}");
                     std::fs::File::create("/dev/null").expect("null sink")
                 });
@@ -170,9 +170,10 @@ mod input_trace {
     }
     fn write_line(line: String) {
         if let Mode::Record { file } = mode()
-            && let Ok(mut file) = file.lock() {
-                let _ = std::io::Write::write_all(&mut *file, line.as_bytes());
-            }
+            && let Ok(mut file) = file.lock()
+        {
+            let _ = std::io::Write::write_all(&mut *file, line.as_bytes());
+        }
     }
 
     pub fn record_relative(time: f32, dx: i32, dy: i32) {
@@ -183,11 +184,22 @@ mod input_trace {
         let text: Vec<String> = event.text.iter().map(|byte| format!("{byte:02x}")).collect();
         write_line(format!(
             "{time:.4} E {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}\n",
-            event.kind, event.key_sym, text.join(","),
-            event.motion_x, event.motion_y, event.motion_state, event.button,
-            event.wheel_y, event.joy_axis, event.joy_axis_value, event.joy_button,
-            event.joy_hat, event.window_event, event.window_data1,
-            event.window_data2, event.window_flags,
+            event.kind,
+            event.key_sym,
+            text.join(","),
+            event.motion_x,
+            event.motion_y,
+            event.motion_state,
+            event.button,
+            event.wheel_y,
+            event.joy_axis,
+            event.joy_axis_value,
+            event.joy_button,
+            event.joy_hat,
+            event.window_event,
+            event.window_data1,
+            event.window_data2,
+            event.window_flags,
         ));
     }
 
@@ -328,39 +340,80 @@ thread_local! {
 
 #[cfg(feature = "native-window")]
 fn native_key(event: &winit::event::KeyEvent) -> i32 {
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    use crate::mobile::input::KeyEventExtModifierSupplement;
     use winit::keyboard::{Key, KeyCode as K, PhysicalKey};
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
     use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
-    #[cfg(any(target_os = "ios", target_os = "android"))]
-    use crate::mobile::input::KeyEventExtModifierSupplement;
     let physical = match event.physical_key {
         PhysicalKey::Code(code) => code,
         _ => return 0,
     };
     let scan = match physical {
-        K::CapsLock => 0x39, K::F1 => 0x3a, K::F2 => 0x3b, K::F3 => 0x3c,
-        K::F4 => 0x3d, K::F5 => 0x3e, K::F6 => 0x3f, K::F7 => 0x40,
-        K::F8 => 0x41, K::F9 => 0x42, K::F10 => 0x43, K::F11 => 0x44,
-        K::F12 => 0x45, K::ScrollLock => 0x47, K::Pause => 0x48,
-        K::Insert => 0x49, K::Home => 0x4a, K::PageUp => 0x4b,
-        K::End => 0x4d, K::PageDown => 0x4e, K::ArrowRight => 0x4f,
-        K::ArrowLeft => 0x50, K::ArrowDown => 0x51, K::ArrowUp => 0x52,
-        K::NumLock => 0x53, K::NumpadDivide => 0x54, K::NumpadMultiply => 0x55,
-        K::NumpadSubtract => 0x56, K::NumpadAdd => 0x57, K::NumpadEnter => 0x58,
-        K::Numpad1 => 0x59, K::Numpad2 => 0x5a, K::Numpad3 => 0x5b,
-        K::Numpad4 => 0x5c, K::Numpad5 => 0x5d, K::Numpad6 => 0x5e,
-        K::Numpad7 => 0x5f, K::Numpad8 => 0x60, K::Numpad9 => 0x61,
-        K::Numpad0 => 0x62, K::NumpadDecimal => 0x63, K::NumpadEqual => 0x67,
-        K::F13 => 0x68, K::F14 => 0x69, K::F15 => 0x6a,
-        K::ControlLeft => 0xe0, K::ShiftLeft => 0xe1, K::AltLeft => 0xe2,
-        K::SuperLeft => 0xe3, K::ControlRight => 0xe4, K::ShiftRight => 0xe5,
-        K::AltRight => 0xe6, K::SuperRight => 0xe7,
-        K::Enter => return 13, K::Escape => return 27, K::Backspace => return 8,
-        K::Tab => return 9, K::Space => return 32, K::Delete => return 127,
+        K::CapsLock => 0x39,
+        K::F1 => 0x3a,
+        K::F2 => 0x3b,
+        K::F3 => 0x3c,
+        K::F4 => 0x3d,
+        K::F5 => 0x3e,
+        K::F6 => 0x3f,
+        K::F7 => 0x40,
+        K::F8 => 0x41,
+        K::F9 => 0x42,
+        K::F10 => 0x43,
+        K::F11 => 0x44,
+        K::F12 => 0x45,
+        K::ScrollLock => 0x47,
+        K::Pause => 0x48,
+        K::Insert => 0x49,
+        K::Home => 0x4a,
+        K::PageUp => 0x4b,
+        K::End => 0x4d,
+        K::PageDown => 0x4e,
+        K::ArrowRight => 0x4f,
+        K::ArrowLeft => 0x50,
+        K::ArrowDown => 0x51,
+        K::ArrowUp => 0x52,
+        K::NumLock => 0x53,
+        K::NumpadDivide => 0x54,
+        K::NumpadMultiply => 0x55,
+        K::NumpadSubtract => 0x56,
+        K::NumpadAdd => 0x57,
+        K::NumpadEnter => 0x58,
+        K::Numpad1 => 0x59,
+        K::Numpad2 => 0x5a,
+        K::Numpad3 => 0x5b,
+        K::Numpad4 => 0x5c,
+        K::Numpad5 => 0x5d,
+        K::Numpad6 => 0x5e,
+        K::Numpad7 => 0x5f,
+        K::Numpad8 => 0x60,
+        K::Numpad9 => 0x61,
+        K::Numpad0 => 0x62,
+        K::NumpadDecimal => 0x63,
+        K::NumpadEqual => 0x67,
+        K::F13 => 0x68,
+        K::F14 => 0x69,
+        K::F15 => 0x6a,
+        K::ControlLeft => 0xe0,
+        K::ShiftLeft => 0xe1,
+        K::AltLeft => 0xe2,
+        K::SuperLeft => 0xe3,
+        K::ControlRight => 0xe4,
+        K::ShiftRight => 0xe5,
+        K::AltRight => 0xe6,
+        K::SuperRight => 0xe7,
+        K::Enter => return 13,
+        K::Escape => return 27,
+        K::Backspace => return 8,
+        K::Tab => return 9,
+        K::Space => return 32,
+        K::Delete => return 127,
         _ => {
             return match event.key_without_modifiers() {
-                Key::Character(value) => value.chars().next()
-                    .and_then(|c| c.to_lowercase().next()).map_or(0, |c| c as i32),
+                Key::Character(value) => {
+                    value.chars().next().and_then(|c| c.to_lowercase().next()).map_or(0, |c| c as i32)
+                }
                 _ => 0,
             };
         }
@@ -378,27 +431,51 @@ struct NativeFrame<'a, B: UpdateInputBackend> {
 #[cfg(feature = "native-window")]
 impl<B: UpdateInputBackend> NativeFrame<'_, B> {
     fn event(&mut self, event: SdlEvent) {
-        if self.error.is_some() { return; }
-        let shadowed = game_controller::active() && matches!(event.kind,
-            sdl_event::JOYAXISMOTION | sdl_event::JOYBUTTONDOWN |
-            sdl_event::JOYBUTTONUP | sdl_event::JOYHATMOTION);
-        if !shadowed && input_trace::recording() && event.kind != sdl_event::WINDOWEVENT && event.kind != sdl_event::QUIT {
+        if self.error.is_some() {
+            return;
+        }
+        let shadowed = game_controller::active()
+            && matches!(
+                event.kind,
+                sdl_event::JOYAXISMOTION
+                    | sdl_event::JOYBUTTONDOWN
+                    | sdl_event::JOYBUTTONUP
+                    | sdl_event::JOYHATMOTION
+            );
+        if !shadowed
+            && input_trace::recording()
+            && event.kind != sdl_event::WINDOWEVENT
+            && event.kind != sdl_event::QUIT
+        {
             match self.backend.game_time() {
-                Ok(time) => if let Some(now) = input_trace::gameplay_time(time) {
-                    input_trace::record_event(now, &event);
-                },
-                Err(error) => { self.error = Some(error); return; }
+                Ok(time) => {
+                    if let Some(now) = input_trace::gameplay_time(time) {
+                        input_trace::record_event(now, &event);
+                    }
+                }
+                Err(error) => {
+                    self.error = Some(error);
+                    return;
+                }
             }
         }
         let result = (|| {
             let context = self.backend.context()?;
             let actions = {
                 let mut pointer = MENU_POINTER.lock().expect("menu pointer lock poisoned");
-                translate_event_inner(&context, &event, self.verification, Some(&mut pointer), game_controller::menu_mode())
+                translate_event_inner(
+                    &context,
+                    &event,
+                    self.verification,
+                    Some(&mut pointer),
+                    game_controller::menu_mode(),
+                )
             };
             execute_actions(self.backend, &actions)
         })();
-        if let Err(error) = result { self.error = Some(error); }
+        if let Err(error) = result {
+            self.error = Some(error);
+        }
     }
 
     fn text(&mut self, text: &str) {
@@ -415,17 +492,23 @@ fn dispatch_frame<B: UpdateInputBackend>(frame: &mut NativeFrame<'_, B>, event: 
     use winit::event::{ElementState, Event, Ime, MouseButton, MouseScrollDelta, WindowEvent};
     let Event::WindowEvent { window_id, event } = event else { return };
     let handle = crate::native_window::handle_for_id(*window_id);
-    if handle.is_null() { return; }
+    if handle.is_null() {
+        return;
+    }
     match frame.backend.window() {
         Ok(window) if window == handle => {}
         Ok(_) => return,
-        Err(error) => { frame.error = Some(error); return; }
+        Err(error) => {
+            frame.error = Some(error);
+            return;
+        }
     }
     let mut out = SdlEvent::default();
     match event {
         WindowEvent::Focused(focused) => {
             out.kind = sdl_event::WINDOWEVENT;
-            out.window_event = if *focused { sdl_window_event::FOCUS_GAINED } else { sdl_window_event::FOCUS_LOST };
+            out.window_event =
+                if *focused { sdl_window_event::FOCUS_GAINED } else { sdl_window_event::FOCUS_LOST };
             // SAFETY: the handle was resolved from this live winit window.
             out.window_flags = unsafe { crate::window_lifecycle::get_window_flags(handle.cast()) };
         }
@@ -438,16 +521,30 @@ fn dispatch_frame<B: UpdateInputBackend>(frame: &mut NativeFrame<'_, B>, event: 
             out.window_data2 = logical.height.round() as i32;
         }
         WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
-            out.kind = if event.state == ElementState::Pressed { sdl_event::KEYDOWN } else { sdl_event::KEYUP };
+            out.kind =
+                if event.state == ElementState::Pressed { sdl_event::KEYDOWN } else { sdl_event::KEYUP };
             out.key_sym = native_key(event);
             frame.event(out);
-            if event.state == ElementState::Pressed && !IME_ACTIVE.with(std::cell::Cell::get)
-                && let Some(text) = &event.text { frame.text(text); }
+            if event.state == ElementState::Pressed
+                && !IME_ACTIVE.with(std::cell::Cell::get)
+                && let Some(text) = &event.text
+            {
+                frame.text(text);
+            }
             return;
         }
-        WindowEvent::Ime(Ime::Enabled) => { IME_ACTIVE.with(|active| active.set(true)); return; }
-        WindowEvent::Ime(Ime::Disabled) => { IME_ACTIVE.with(|active| active.set(false)); return; }
-        WindowEvent::Ime(Ime::Commit(text)) => { frame.text(text); return; }
+        WindowEvent::Ime(Ime::Enabled) => {
+            IME_ACTIVE.with(|active| active.set(true));
+            return;
+        }
+        WindowEvent::Ime(Ime::Disabled) => {
+            IME_ACTIVE.with(|active| active.set(false));
+            return;
+        }
+        WindowEvent::Ime(Ime::Commit(text)) => {
+            frame.text(text);
+            return;
+        }
         WindowEvent::CursorMoved { .. } => {
             out.kind = sdl_event::MOUSEMOTION;
             let (x, y, buttons) = crate::mouse_state::get_mouse_state(1.0, 1.0);
@@ -456,8 +553,17 @@ fn dispatch_frame<B: UpdateInputBackend>(frame: &mut NativeFrame<'_, B>, event: 
             out.motion_state = (buttons & 1) | ((buttons & 4) >> 1) | ((buttons & 2) << 1);
         }
         WindowEvent::MouseInput { state, button, .. } => {
-            out.kind = if *state == ElementState::Pressed { sdl_event::MOUSEBUTTONDOWN } else { sdl_event::MOUSEBUTTONUP };
-            out.button = match button { MouseButton::Left => 1, MouseButton::Middle => 2, MouseButton::Right => 3, _ => return };
+            out.kind = if *state == ElementState::Pressed {
+                sdl_event::MOUSEBUTTONDOWN
+            } else {
+                sdl_event::MOUSEBUTTONUP
+            };
+            out.button = match button {
+                MouseButton::Left => 1,
+                MouseButton::Middle => 2,
+                MouseButton::Right => 3,
+                _ => return,
+            };
         }
         WindowEvent::MouseWheel { delta, .. } => {
             out.kind = sdl_event::MOUSEWHEEL;
@@ -488,7 +594,10 @@ pub fn dispatch_event_with<B: UpdateInputBackend>(
         error: None,
     };
     dispatch_frame(&mut frame, event);
-    match frame.error { Some(error) => Err(error), None => Ok(()) }
+    match frame.error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 
 /// Injects an already-normalized action independently of physical input isolation.
@@ -503,7 +612,6 @@ pub fn dispatch_injected_with<B: UpdateInputBackend>(
         action => backend.execute_action(action),
     }
 }
-
 
 /// Per-event snapshot of the `USDLViewport`/`USDLClient` fields the pump reads.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -566,17 +674,11 @@ pub struct ActionList {
 
 impl ActionList {
     pub fn new() -> Self {
-        Self {
-            items: [None; MAX_ACTIONS],
-            len: 0,
-        }
+        Self { items: [None; MAX_ACTIONS], len: 0 }
     }
 
     fn push(&mut self, action: Action) {
-        assert!(
-            self.len < MAX_ACTIONS,
-            "input pump produced more than MAX_ACTIONS actions"
-        );
+        assert!(self.len < MAX_ACTIONS, "input pump produced more than MAX_ACTIONS actions");
         self.items[self.len] = Some(action);
         self.len += 1;
     }
@@ -602,11 +704,7 @@ impl Default for ActionList {
 
 fn push_normalized(out: &mut ActionList, event: HP2InputEvent) {
     if event.key != ik::NONE {
-        out.push(Action::Cause {
-            key: event.key,
-            action: event.action,
-            delta: 0.0,
-        });
+        out.push(Action::Cause { key: event.key, action: event.action, delta: 0.0 });
     }
 }
 
@@ -696,11 +794,7 @@ pub fn translate_event(ctx: &Context, ev: &SdlEvent) -> ActionList {
 /// through `translate_window`, which keeps resize handling and suppresses
 /// the loss/restore grab-and-release side effects. Controlled replay or
 /// Engine input injection never enters this translator, so it is unaffected.
-pub fn translate_event_with_verification(
-    ctx: &Context,
-    ev: &SdlEvent,
-    verification: bool,
-) -> ActionList {
+pub fn translate_event_with_verification(ctx: &Context, ev: &SdlEvent, verification: bool) -> ActionList {
     translate_event_inner(ctx, ev, verification, None, false)
 }
 
@@ -721,17 +815,16 @@ fn translate_event_inner(
             let len = ev.text.iter().position(|&b| b == 0).unwrap_or(TEXT_SIZE);
             let normalized = input_event::make_text_event(Some(&ev.text[..len]));
             if normalized.key != ik::NONE && ctx.has_engine && ctx.has_actor {
-                out.push(Action::EngineKey {
-                    key: normalized.key,
-                });
+                out.push(Action::EngineKey { key: normalized.key });
             }
         }
         sdl_event::MOUSEMOTION if !verification => {
             if let Some(pointer) = pointer.as_deref_mut()
-                && !ctx.mouse_is_grabbed {
-                    pointer.position = Some((ev.motion_x as f32, ev.motion_y as f32));
-                    pointer.mouse_buttons = mouse_state::buttons_from_sdl_state(ev.motion_state);
-                }
+                && !ctx.mouse_is_grabbed
+            {
+                pointer.position = Some((ev.motion_x as f32, ev.motion_y as f32));
+                pointer.mouse_buttons = mouse_state::buttons_from_sdl_state(ev.motion_state);
+            }
             if !ctx.mouse_is_grabbed && ctx.has_engine {
                 out.push(Action::EngineMousePosition {
                     buttons: mouse_state::buttons_from_sdl_state(ev.motion_state),
@@ -741,21 +834,15 @@ fn translate_event_inner(
             }
         }
         sdl_event::MOUSEBUTTONDOWN | sdl_event::MOUSEBUTTONUP if !verification => {
-            let normalized = input_event::make_mouse_button_event(
-                ev.button,
-                ev.kind == sdl_event::MOUSEBUTTONDOWN,
-            );
+            let normalized =
+                input_event::make_mouse_button_event(ev.button, ev.kind == sdl_event::MOUSEBUTTONDOWN);
             push_normalized(&mut out, normalized);
         }
         sdl_event::MOUSEWHEEL if !verification => {
             let mut wheel = [input_event::make_none_event(); 3];
             let count = input_event::make_wheel_events(ev.wheel_y, &mut wheel);
             for event in wheel.iter().take(count as usize) {
-                out.push(Action::Cause {
-                    key: event.key,
-                    action: event.action,
-                    delta: event.delta,
-                });
+                out.push(Action::Cause { key: event.key, action: event.action, delta: event.delta });
             }
         }
         sdl_event::JOYAXISMOTION if !verification && !game_controller::active() => {
@@ -766,23 +853,14 @@ fn translate_event_inner(
                 ctx.scale_jbx,
                 ctx.scale_jby,
             ) {
-                out.push(Action::Cause {
-                    key,
-                    action: ist::AXIS,
-                    delta: value,
-                });
+                out.push(Action::Cause { key, action: ist::AXIS, delta: value });
             }
         }
         sdl_event::JOYBUTTONDOWN | sdl_event::JOYBUTTONUP if !verification && !game_controller::active() => {
-            if let Some((key, action)) = joystick_input::map_joystick_button(
-                ev.joy_button as i32,
-                ev.kind == sdl_event::JOYBUTTONDOWN,
-            ) {
-                out.push(Action::Cause {
-                    key,
-                    action,
-                    delta: 0.0,
-                });
+            if let Some((key, action)) =
+                joystick_input::map_joystick_button(ev.joy_button as i32, ev.kind == sdl_event::JOYBUTTONDOWN)
+            {
+                out.push(Action::Cause { key, action, delta: 0.0 });
             }
         }
         sdl_event::JOYHATMOTION if !verification && !game_controller::active() => {
@@ -790,20 +868,17 @@ fn translate_event_inner(
                 let (new_last, events, count) =
                     joystick_input::fold_joystick_hat(ev.joy_hat, ctx.last_joy_hat);
                 for &(key, action) in events.iter().take(count) {
-                    out.push(Action::Cause {
-                        key,
-                        action,
-                        delta: 0.0,
-                    });
+                    out.push(Action::Cause { key, action, delta: 0.0 });
                 }
                 out.push(Action::SetLastJoyHat(new_last));
             }
         }
         sdl_event::CONTROLLERAXISMOTION if !verification => {
             if let Some(pointer) = pointer.as_deref_mut()
-                && (ev.joy_axis as i32) <= game_controller::axis::LEFT_Y {
-                    pointer.stick[ev.joy_axis as usize] = (ev.joy_axis_value as f32 / 32767.0).clamp(-1.0, 1.0);
-                }
+                && (ev.joy_axis as i32) <= game_controller::axis::LEFT_Y
+            {
+                pointer.stick[ev.joy_axis as usize] = (ev.joy_axis_value as f32 / 32767.0).clamp(-1.0, 1.0);
+            }
             let events = game_controller::translate_axis(
                 ev.joy_axis as i32,
                 ev.joy_axis_value,
@@ -818,10 +893,14 @@ fn translate_event_inner(
         }
         sdl_event::CONTROLLERBUTTONDOWN | sdl_event::CONTROLLERBUTTONUP if !verification => {
             let pressed = ev.kind == sdl_event::CONTROLLERBUTTONDOWN;
-            if menu && pressed && ev.joy_button as i32 == game_controller::button::A && ctx.has_engine
-                && let Some(pointer) = pointer.as_deref_mut() {
-                    out.push(pointer.position_action(ctx));
-                }
+            if menu
+                && pressed
+                && ev.joy_button as i32 == game_controller::button::A
+                && ctx.has_engine
+                && let Some(pointer) = pointer.as_deref_mut()
+            {
+                out.push(pointer.position_action(ctx));
+            }
             let translated = if let Some(pointer) = pointer {
                 pointer.button(ev.joy_button as i32, pressed, menu)
             } else {
@@ -856,10 +935,7 @@ fn translate_window(ctx: &Context, ev: &SdlEvent, verification: bool, out: &mut 
         if verification {
             return;
         }
-        if matches!(
-            mouse_capture::on_loss(&state).action,
-            CaptureAction::Release
-        ) {
+        if matches!(mouse_capture::on_loss(&state).action, CaptureAction::Release) {
             out.push(Action::UpdateMouseGrab { capture: false });
             out.push(Action::SetLostGrab(true));
         }
@@ -874,17 +950,11 @@ fn translate_window(ctx: &Context, ev: &SdlEvent, verification: bool, out: &mut 
         }
         let flags = WindowFlags {
             has_input_focus: ev.window_flags & sdl_window_flags::INPUT_FOCUS != 0,
-            minimized_or_hidden: ev.window_flags
-                & (sdl_window_flags::MINIMIZED | sdl_window_flags::HIDDEN)
+            minimized_or_hidden: ev.window_flags & (sdl_window_flags::MINIMIZED | sdl_window_flags::HIDDEN)
                 != 0,
         };
-        if matches!(
-            mouse_capture::on_restore(&state, &flags).action,
-            CaptureAction::Restore
-        ) {
-            out.push(Action::UpdateMouseGrab {
-                capture: ctx.capture_mouse,
-            });
+        if matches!(mouse_capture::on_restore(&state, &flags).action, CaptureAction::Restore) {
+            out.push(Action::UpdateMouseGrab { capture: ctx.capture_mouse });
             out.push(Action::SetLostGrab(false));
         }
     } else if kind == we::RESIZED {
@@ -979,11 +1049,7 @@ pub enum ReleaseStep {
 /// per-key loop is skipped, exactly like the original `if( Input )` guard.
 pub fn release_all_begin(has_input: bool) -> ReleaseAllCursor {
     ReleaseAllCursor {
-        phase: if has_input {
-            ReleasePhase::Keys
-        } else {
-            ReleasePhase::JoyAxes
-        },
+        phase: if has_input { ReleasePhase::Keys } else { ReleasePhase::JoyAxes },
         index: 0,
         awaiting_key: false,
     }
@@ -1001,11 +1067,7 @@ pub fn release_all_next(cursor: &mut ReleaseAllCursor, held: bool) -> Option<Rel
                     let key = cursor.index;
                     cursor.index += 1;
                     if held {
-                        return Some(ReleaseStep::Cause {
-                            key,
-                            action: ist::RELEASE,
-                            delta: 0.0,
-                        });
+                        return Some(ReleaseStep::Cause { key, action: ist::RELEASE, delta: 0.0 });
                     }
                 } else if cursor.index < ik::MAX {
                     cursor.awaiting_key = true;
@@ -1019,11 +1081,7 @@ pub fn release_all_next(cursor: &mut ReleaseAllCursor, held: bool) -> Option<Rel
                 if cursor.index < MAX_JOYSTICK_AXES {
                     let key = JOY_AXIS_KEYS[cursor.index as usize];
                     cursor.index += 1;
-                    return Some(ReleaseStep::Cause {
-                        key,
-                        action: ist::AXIS,
-                        delta: 0.0,
-                    });
+                    return Some(ReleaseStep::Cause { key, action: ist::AXIS, delta: 0.0 });
                 }
                 cursor.phase = ReleasePhase::JoyHat;
             }
@@ -1036,11 +1094,7 @@ pub fn release_all_next(cursor: &mut ReleaseAllCursor, held: bool) -> Option<Rel
                 if (cursor.index as usize) < RELEASE_MOUSE_AXES.len() {
                     let key = RELEASE_MOUSE_AXES[cursor.index as usize];
                     cursor.index += 1;
-                    return Some(ReleaseStep::Cause {
-                        key,
-                        action: ist::AXIS,
-                        delta: 0.0,
-                    });
+                    return Some(ReleaseStep::Cause { key, action: ist::AXIS, delta: 0.0 });
                 }
                 cursor.phase = ReleasePhase::Done;
             }
@@ -1076,7 +1130,9 @@ pub trait UpdateInputBackend {
     /// Stores `LastJoyHat`.
     fn set_last_joy_hat(&mut self, key: i32) -> Result<(), Self::Error>;
     /// Called before reset or focus-loss releases, while all held keys remain available.
-    fn before_release_all(&mut self) -> Result<(), Self::Error> { Ok(()) }
+    fn before_release_all(&mut self) -> Result<(), Self::Error> {
+        Ok(())
+    }
 }
 
 /// Executes SDL polling, reset release, relative mouse, and translated events
@@ -1093,10 +1149,7 @@ pub trait UpdateInputBackend {
 /// # Safety
 /// The backend must maintain a live viewport through every synchronous callback.
 #[cfg(feature = "native-window")]
-pub unsafe fn update_input_with<B: UpdateInputBackend>(
-    backend: &mut B,
-    reset: bool,
-) -> Result<(), B::Error> {
+pub unsafe fn update_input_with<B: UpdateInputBackend>(backend: &mut B, reset: bool) -> Result<(), B::Error> {
     let verification = deterministic_verification();
     if verification {
         announce_input_isolation();
@@ -1122,12 +1175,13 @@ pub unsafe fn update_input_with<B: UpdateInputBackend>(
         return Ok(());
     }
     if !verification && backend.mouse_is_grabbed()? && !backend.window()?.is_null() {
-        let (dx, dy) = crate::mouse_state::get_relative_mouse_state()
-            .map_err(|error| backend.native_error(error))?;
+        let (dx, dy) =
+            crate::mouse_state::get_relative_mouse_state().map_err(|error| backend.native_error(error))?;
         if input_trace::recording()
-            && let Some(now) = input_trace::gameplay_time(backend.game_time()?) {
-                input_trace::record_relative(now, dx, dy);
-            }
+            && let Some(now) = input_trace::gameplay_time(backend.game_time()?)
+        {
+            input_trace::record_relative(now, dx, dy);
+        }
         let context = backend.context()?;
         let actions = relative_mouse(&context, dx, dy);
         execute_actions(backend, &actions)?;
@@ -1140,7 +1194,9 @@ pub unsafe fn update_input_with<B: UpdateInputBackend>(
                 game_controller::PolledEvent::Input(event) => {
                     let mut frame = NativeFrame { backend: &mut *backend, verification, error: None };
                     frame.event(event);
-                    if let Some(error) = frame.error { return Err(error); }
+                    if let Some(error) = frame.error {
+                        return Err(error);
+                    }
                 }
             }
         }
@@ -1150,7 +1206,9 @@ pub unsafe fn update_input_with<B: UpdateInputBackend>(
                 crate::joystick::PolledEvent::Input(event) => {
                     let mut frame = NativeFrame { backend: &mut *backend, verification, error: None };
                     frame.event(event);
-                    if let Some(error) = frame.error { return Err(error); }
+                    if let Some(error) = frame.error {
+                        return Err(error);
+                    }
                 }
                 crate::joystick::PolledEvent::Disconnected => {
                     for key in JOY_AXIS_KEYS {
@@ -1171,8 +1229,15 @@ pub unsafe fn update_input_with<B: UpdateInputBackend>(
         let action = {
             let mut pointer = MENU_POINTER.lock().expect("menu pointer lock poisoned");
             let now = std::time::Instant::now();
-            let dt = pointer.last_step.replace(now).map_or(0.0, |last| now.duration_since(last).as_secs_f32().min(0.1));
-            if game_controller::active() && game_controller::menu_mode() && context.has_engine && !context.mouse_is_grabbed {
+            let dt = pointer
+                .last_step
+                .replace(now)
+                .map_or(0.0, |last| now.duration_since(last).as_secs_f32().min(0.1));
+            if game_controller::active()
+                && game_controller::menu_mode()
+                && context.has_engine
+                && !context.mouse_is_grabbed
+            {
                 pointer.step(&context, dt)
             } else {
                 None
@@ -1188,9 +1253,7 @@ pub unsafe fn update_input_with<B: UpdateInputBackend>(
 /// Neutralizes every input the game controller layer can hold: axes to zero,
 /// buttons released only when currently down.
 #[cfg(feature = "native-window")]
-pub fn release_controller_inputs<B: UpdateInputBackend>(
-    backend: &mut B,
-) -> Result<(), B::Error> {
+pub fn release_controller_inputs<B: UpdateInputBackend>(backend: &mut B) -> Result<(), B::Error> {
     for key in game_controller::AXIS_KEYS {
         backend.cause_input(key, ist::AXIS, 0.0)?;
     }
@@ -1228,10 +1291,7 @@ pub(crate) fn release_all_with<B: UpdateInputBackend>(backend: &mut B) -> Result
 }
 
 #[cfg(feature = "native-window")]
-fn execute_actions<B: UpdateInputBackend>(
-    backend: &mut B,
-    actions: &ActionList,
-) -> Result<(), B::Error> {
+fn execute_actions<B: UpdateInputBackend>(backend: &mut B, actions: &ActionList) -> Result<(), B::Error> {
     for action in actions.iter() {
         match action {
             Action::Cause { key, action, delta } => backend.cause_input(key, action, delta)?,

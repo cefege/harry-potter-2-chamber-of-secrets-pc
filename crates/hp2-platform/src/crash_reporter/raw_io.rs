@@ -23,11 +23,7 @@ mod imp {
         if path_z.last() != Some(&0) {
             return Created::Failed;
         }
-        let mode = if exclusive {
-            libc::O_EXCL
-        } else {
-            libc::O_TRUNC
-        };
+        let mode = if exclusive { libc::O_EXCL } else { libc::O_TRUNC };
         // SAFETY: `path_z` is NUL-terminated.
         let fd = unsafe {
             libc::open(
@@ -50,9 +46,7 @@ mod imp {
             let mut off = 0;
             while off < bytes.len() {
                 // SAFETY: `off..len` lies inside `bytes`.
-                let wrote = unsafe {
-                    libc::write(self.0, bytes.as_ptr().add(off).cast(), bytes.len() - off)
-                };
+                let wrote = unsafe { libc::write(self.0, bytes.as_ptr().add(off).cast(), bytes.len() - off) };
                 if wrote <= 0 {
                     break;
                 }
@@ -96,13 +90,11 @@ mod imp {
     use super::Created;
     use std::cell::UnsafeCell;
     use std::sync::atomic::Ordering;
-    use windows::Win32::Foundation::{
-        CloseHandle, ERROR_FILE_EXISTS, GENERIC_READ, GENERIC_WRITE, HANDLE,
-    };
+    use windows::Win32::Foundation::{CloseHandle, ERROR_FILE_EXISTS, GENERIC_READ, GENERIC_WRITE, HANDLE};
     use windows::Win32::Storage::FileSystem::{
-        CREATE_ALWAYS, CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_BEGIN,
-        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FlushFileBuffers, GetFileSizeEx,
-        OPEN_EXISTING, ReadFile, SetFilePointerEx, WriteFile,
+        CREATE_ALWAYS, CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_BEGIN, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE, FlushFileBuffers, GetFileSizeEx, OPEN_EXISTING, ReadFile,
+        SetFilePointerEx, WriteFile,
     };
     use windows::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE};
     use windows::core::{HRESULT, PCWSTR};
@@ -154,9 +146,7 @@ mod imp {
             )
         } {
             Ok(handle) => Created::File(RawFile(handle)),
-            Err(error) if error.code() == HRESULT::from_win32(ERROR_FILE_EXISTS.0) => {
-                Created::Exists
-            }
+            Err(error) if error.code() == HRESULT::from_win32(ERROR_FILE_EXISTS.0) => Created::Exists,
             Err(_) => Created::Failed,
         }
     }
@@ -167,9 +157,7 @@ mod imp {
             let chunk = &bytes[off..bytes.len().min(off + (1 << 20))];
             let mut wrote = 0u32;
             // SAFETY: `handle` is open for writing and `wrote` is a valid out-pointer.
-            if unsafe { WriteFile(handle, Some(chunk), Some(&mut wrote), None) }.is_err()
-                || wrote == 0
-            {
+            if unsafe { WriteFile(handle, Some(chunk), Some(&mut wrote), None) }.is_err() || wrote == 0 {
                 break;
             }
             off += wrote as usize;
@@ -196,24 +184,13 @@ mod imp {
 
     /// Reads up to `N` bytes from the end of the NUL-terminated `path_z` into `into` and
     /// records the length and UTF-16LE (BOM) flag, like the POSIX engine-log tail.
-    pub(in super::super) fn read_tail<const N: usize>(
-        path_z: &[u8],
-        into: &Bytes<N>,
-    ) -> Option<usize> {
+    pub(in super::super) fn read_tail<const N: usize>(path_z: &[u8], into: &Bytes<N>) -> Option<usize> {
         use super::super::shared::{LOG_TAIL_LEN, LOG_TAIL_UTF16};
         let path = widen(path_z)?;
         let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
         // SAFETY: `path` points at the NUL-terminated wide path in `WIDE`.
         let handle = unsafe {
-            CreateFileW(
-                path,
-                GENERIC_READ.0,
-                share,
-                None,
-                OPEN_EXISTING,
-                FILE_ATTRIBUTE_NORMAL,
-                None,
-            )
+            CreateFileW(path, GENERIC_READ.0, share, None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None)
         }
         .ok()?;
         let file = RawFile(handle);
@@ -266,9 +243,7 @@ mod imp {
         // GetSystemTimePreciseAsFileTime: no allocation, no locks.
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| {
-                i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
-            })
+            .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
     }
 }
 
