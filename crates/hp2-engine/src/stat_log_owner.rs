@@ -531,10 +531,8 @@ unsafe extern "C" fn package_full_name(package: *mut c_void) -> *const TChar {
         })
     })
 }
-static DLL_EXT_MACOS: [TChar; 7] = [46, 100, 121, 108, 105, 98, 0];
-static DLL_EXT_OTHER: [TChar; 4] = [46, 115, 111, 0];
 unsafe extern "C" fn dll_ext() -> *const TChar {
-    if cfg!(target_os = "macos") { DLL_EXT_MACOS.as_ptr() } else { DLL_EXT_OTHER.as_ptr() }
+    crate::sys::dll_extension_tchars()
 }
 fn emit_logf(access: CoreAccess<'_>, text: &[u32]) -> RuntimeResult<()> {
     let category = access.intern_str("Log", FindName::Find)?;

@@ -24,19 +24,7 @@ pub(crate) mod cold_tick_trace {
         static NEXT: Cell<u32> = const { Cell::new(0) };
         static CURRENT: Cell<Option<u32>> = const { Cell::new(None) };
     }
-    #[cfg(unix)]
-    fn now_ns() -> u64 {
-        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-        // SAFETY: `ts` is valid writable storage for clock_gettime.
-        if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) } != 0 {
-            return 0;
-        }
-        ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
-    }
-    #[cfg(not(unix))]
-    fn now_ns() -> u64 {
-        0
-    }
+    use crate::sys::monotonic_ns as now_ns;
 
     pub(crate) struct TickGuard {
         previous: Option<u32>,

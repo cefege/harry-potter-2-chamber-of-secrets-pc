@@ -623,7 +623,7 @@ unsafe fn core_registry_leaf_impl(
             }
         }
         L::DllExtension => {
-            context.scratch = wide(if cfg!(target_os = "macos") { ".dylib" } else { ".so" });
+            context.scratch = wide(crate::sys::DLL_EXTENSION);
             unsafe {
                 output.write(context.scratch.as_ptr() as usize);
             }

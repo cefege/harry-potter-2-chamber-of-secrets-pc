@@ -41,7 +41,7 @@ impl<'a> CoreSaveGameOps<'a> {
         }
     }
 
-    #[cfg(unix)]
+    #[cfg(hp2_has_fork)]
     fn quiet(access: CoreAccess<'a>) -> Self {
         Self { quiet: true, ..Self::new(access) }
     }
@@ -459,7 +459,7 @@ pub(crate) unsafe fn save_game(
     );
     unsafe {
         save_with_events(access, engine, &mut timing, |timing| match mode {
-            #[cfg(unix)]
+            #[cfg(hp2_has_fork)]
             SaveMode::Fork => {
                 timing.set_mode("fork");
                 forked::save_game(access, engine, position)
@@ -484,16 +484,9 @@ enum SaveMode {
     Thread,
 }
 
-/// macOS and Linux fork; iOS and Android may not (the browser's fork fails at run time and
-/// falls back to the blocking save, as before).
-const FORK_AVAILABLE: bool = cfg!(unix) && hp2_platform::background_save_fork_allowed();
-/// Platforms that cannot fork write on a thread, except the browser (no threads there).
-const THREAD_AVAILABLE: bool = !cfg!(target_family = "wasm");
-// macOS/Linux keep the fork default; Windows, iOS and Android get the writer thread.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-const _: () = assert!(FORK_AVAILABLE && THREAD_AVAILABLE);
-#[cfg(any(windows, target_os = "ios", target_os = "android"))]
-const _: () = assert!(!FORK_AVAILABLE && THREAD_AVAILABLE);
+/// Where the forked and threaded saves are available (see `sys`).
+const FORK_AVAILABLE: bool = crate::sys::FORK_SAVE_AVAILABLE;
+const THREAD_AVAILABLE: bool = crate::sys::THREAD_SAVE_AVAILABLE;
 
 /// `HP2_SYNC_SAVE` (any value) forces the blocking save. `HP2_SAVE_MODE=thread` selects the
 /// threaded save where forking is the default (a test and diagnosis switch); other values
@@ -711,7 +704,7 @@ unsafe fn save_game_sync(
     Ok(ops.package_saved.get())
 }
 
-#[cfg(any(unix, test))]
+#[cfg(any(hp2_has_fork, test))]
 fn completed_save<E>(result: &std::result::Result<(), E>, package_saved: bool) -> bool {
     result.is_ok() && package_saved
 }
@@ -719,7 +712,7 @@ fn completed_save<E>(result: &std::result::Result<(), E>, package_saved: bool) -
 /// Waits for a background save (see `forked` and `threaded`) before something reads or
 /// replaces its files.
 pub(crate) fn finish_pending_save(access: CoreAccess<'_>) -> RuntimeResult<()> {
-    #[cfg(unix)]
+    #[cfg(hp2_has_fork)]
     forked::finish(access, true)?;
     threaded::finish(access, true)
 }
@@ -797,7 +790,7 @@ fn clear_retail_artifacts(path: &Path, cache: bool) -> RuntimeResult<()> {
 
 /// Non-blocking check for a finished background save; call once per tick.
 pub(crate) fn poll_pending_save(access: CoreAccess<'_>) -> RuntimeResult<()> {
-    #[cfg(unix)]
+    #[cfg(hp2_has_fork)]
     forked::finish(access, false)?;
     threaded::finish(access, false)
 }
@@ -812,7 +805,7 @@ pub(crate) fn poll_pending_save(access: CoreAccess<'_>) -> RuntimeResult<()> {
 /// mover saved positions, cache flush) and returns at once. Anything that reads or replaces the
 /// slot files first waits for the child: the next save, map load, and shutdown. A child that
 /// fails or hangs (30 s) is replaced by a blocking save of the then-current world.
-#[cfg(unix)]
+#[cfg(hp2_has_fork)]
 mod forked {
     use super::*;
     use std::sync::Mutex;

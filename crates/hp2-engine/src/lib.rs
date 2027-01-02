@@ -161,6 +161,7 @@ mod stock_resolution_popup;
 pub mod stock_resolution_transaction;
 #[cfg(all(feature = "native-window", not(feature = "native-window-test-support")))]
 mod stock_resolution_transaction;
+mod sys;
 pub mod tbfile;
 pub mod tex;
 pub mod texture_runtime;

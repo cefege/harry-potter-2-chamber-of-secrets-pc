@@ -210,18 +210,11 @@ pub(crate) unsafe fn load_game(a: CoreAccess<'_>, console: *mut UObject, slot: u
         RuntimeError::new("Unable to inspect selected save")
             .with_context(&format!("{}: {error}", path.display()))
     })?;
-    // The custom wasm64 Emscripten target's Rust stat layout does not match
-    // the SDK's file-size field. Read the length through the open file instead.
-    #[cfg(target_os = "emscripten")]
-    let length = {
-        use std::io::{Seek, SeekFrom};
-        fs::File::open(&path).and_then(|mut file| file.seek(SeekFrom::End(0))).map_err(|error| {
-            RuntimeError::new("Unable to measure selected save")
-                .with_context(&format!("{}: {error}", path.display()))
-        })?
-    };
-    #[cfg(not(target_os = "emscripten"))]
-    let length = metadata.len();
+    // The browser measures through the open file (see `sys::file_length`).
+    let length = crate::sys::file_length(&path, &metadata).map_err(|error| {
+        RuntimeError::new("Unable to measure selected save")
+            .with_context(&format!("{}: {error}", path.display()))
+    })?;
     if !metadata.is_file() || length == 0 {
         return Err(RuntimeError::new("Selected save slot has no loadable save"));
     }

@@ -1126,7 +1126,7 @@ pub(crate) unsafe fn pop_hit(
 ///
 /// # Safety
 /// `viewport` must be live and owned by `access` for the full synchronous call.
-#[cfg(target_os = "emscripten")]
+#[cfg(hp2_browser_host)]
 pub unsafe fn browser_input(
     access: CoreAccess<'_>,
     viewport: *mut UViewport,
@@ -1161,13 +1161,13 @@ pub(crate) unsafe fn update_input(
         // window remain live while its event pump runs.
         unsafe { hp2_platform::input_pump::update_input_with(&mut backend, reset) }
     }
-    #[cfg(all(not(feature = "native-window"), target_os = "emscripten"))]
+    #[cfg(all(not(feature = "native-window"), hp2_browser_host))]
     {
         // Browser events arrive from the host; there is no native window queue.
         let _ = reset;
         Ok(())
     }
-    #[cfg(all(not(feature = "native-window"), not(target_os = "emscripten")))]
+    #[cfg(all(not(feature = "native-window"), not(hp2_browser_host)))]
     {
         let _ = reset;
         Err(RuntimeError::new("SDL input update requested without the SDL platform feature"))
@@ -1250,13 +1250,13 @@ pub(crate) unsafe fn set_mouse_capture(
             },
         )
     }
-    #[cfg(all(not(feature = "native-window"), target_os = "emscripten"))]
+    #[cfg(all(not(feature = "native-window"), hp2_browser_host))]
     {
         // The browser owns pointer lock and must grant it in a user gesture.
         let _ = (capture, focus_only);
         Ok(())
     }
-    #[cfg(all(not(feature = "native-window"), not(target_os = "emscripten")))]
+    #[cfg(all(not(feature = "native-window"), not(hp2_browser_host)))]
     {
         let _ = (capture, focus_only);
         Err(RuntimeError::new("Mouse capture requested without the SDL platform feature"))
@@ -1563,7 +1563,7 @@ pub unsafe fn open_viewport_window(
         }
         Ok(())
     }
-    #[cfg(all(not(feature = "native-window"), target_os = "emscripten"))]
+    #[cfg(all(not(feature = "native-window"), hp2_browser_host))]
     {
         if !crate::engine_owner::platform_state(access)?.owns(viewport) {
             return Err(RuntimeError::new("Browser viewport is not registered"));
@@ -1599,7 +1599,7 @@ pub unsafe fn open_viewport_window(
         }
         Ok(())
     }
-    #[cfg(all(not(feature = "native-window"), not(target_os = "emscripten")))]
+    #[cfg(all(not(feature = "native-window"), not(hp2_browser_host)))]
     {
         let _ = (temporary, new_x, new_y, open_x, open_y);
         Err(RuntimeError::new("SDL viewport requested without the SDL platform feature"))

@@ -1,9 +1,6 @@
 //! Canonical Core ownership for render devices and their Rust GPU resources.
 
-#[cfg(all(
-    feature = "renderer-wgpu",
-    any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")
-))]
+#[cfg(all(feature = "renderer-wgpu", hp2_native_text))]
 use hp2_abi::engine::generated::TArrayRaw;
 #[cfg(feature = "renderer-wgpu")]
 use hp2_abi::engine::generated::{FMipmapBase, FSavedPoly, USDLViewport, UTexture};
@@ -52,18 +49,12 @@ const WGPU_OPERATIONS: ClassOps = {
 };
 #[cfg(feature = "renderer-wgpu")]
 static TEXT_DRAW_LOGGED: AtomicBool = AtomicBool::new(false);
-#[cfg(all(
-    feature = "renderer-wgpu",
-    any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")
-))]
+#[cfg(all(feature = "renderer-wgpu", hp2_native_text))]
 const NATIVE_TEXT_PAGE_SIZE: i32 = 1024;
-#[cfg(all(
-    feature = "renderer-wgpu",
-    any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")
-))]
+#[cfg(all(feature = "renderer-wgpu", hp2_native_text))]
 const NATIVE_TEXT_LAYOUT_MAGIC: u32 = 0x4E54_5854;
 
-#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(feature = "renderer-wgpu", hp2_text_coretext))]
 mod coretext_font_epoch {
     use std::{
         ffi::c_void,
@@ -243,10 +234,7 @@ unsafe fn expand_clamped_rgba7(
     }
 }
 
-#[cfg(all(
-    feature = "renderer-wgpu",
-    any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")
-))]
+#[cfg(all(feature = "renderer-wgpu", hp2_native_text))]
 fn fstring_units(value: TArrayRaw) -> RuntimeResult<Vec<u32>> {
     if value.num < 0 || (value.num > 0 && value.data.is_null()) {
         return Err(RuntimeError::new("Invalid canonical font FString"));
@@ -265,7 +253,7 @@ fn fstring_units(value: TArrayRaw) -> RuntimeResult<Vec<u32>> {
     Ok(units[..count].to_vec())
 }
 
-#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(feature = "renderer-wgpu", hp2_text_coretext))]
 unsafe extern "C" fn font_page_height(font: *const c_void, page: i32) -> i32 {
     if font.is_null() || page < 0 {
         return 0;
@@ -288,11 +276,7 @@ unsafe extern "C" fn font_page_height(font: *const c_void, page: i32) -> i32 {
         height
     }
 }
-#[cfg(all(
-    feature = "renderer-wgpu",
-    feature = "text-freetype",
-    not(all(feature = "text-coretext", target_os = "macos"))
-))]
+#[cfg(all(feature = "renderer-wgpu", feature = "text-freetype", not(hp2_text_coretext)))]
 fn freetype_font_pages(
     host: &mut hp2_render::native_text_layout_freetype_host::Hp2TextLayoutFreeTypeHost,
     font: *const c_void,
@@ -456,7 +440,7 @@ const WGPU_DEFAULTS: &[StartupDefault] = &[
     StartupDefault::SetBool { field: "ActorXBlending", value: true },
     StartupDefault::SetFloat { field: "GammaMultiplier", value: 1.75 },
     StartupDefault::SetFloat { field: "GammaMultiplierUED", value: 1.75 },
-    StartupDefault::SetByte { field: "UseVSync", value: if cfg!(target_os = "macos") { 0 } else { 2 } },
+    StartupDefault::SetByte { field: "UseVSync", value: crate::sys::DEFAULT_USE_VSYNC },
     StartupDefault::SetFloat { field: "RenderScale", value: 1.0 },
     StartupDefault::SetBool { field: "UseAA", value: true },
     StartupDefault::SetInt { field: "NumAASamples", value: 4 },
@@ -530,25 +514,22 @@ struct RenderResources {
     persisted_graphics_loaded: bool,
     created: Option<hp2_wgpu::CreatedDevice>,
     rgba7_scratch: Vec<u8>,
-    #[cfg(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype"))]
+    #[cfg(hp2_native_text)]
     text: TextResources,
-    #[cfg(all(feature = "native-window", target_os = "macos"))]
+    #[cfg(hp2_metal_view)]
     metal_view: Option<NonNull<c_void>>,
 }
 
-#[cfg(all(
-    feature = "renderer-wgpu",
-    any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")
-))]
+#[cfg(all(feature = "renderer-wgpu", hp2_native_text))]
 #[derive(Default)]
 struct TextResources {
-    #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+    #[cfg(hp2_text_coretext)]
     coretext: Option<CoreTextState>,
-    #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+    #[cfg(hp2_text_freetype)]
     freetype: Option<FreeTypeState>,
 }
 
-#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(feature = "renderer-wgpu", hp2_text_coretext))]
 struct CoreTextState {
     scratch: hp2_render::native_text_layout_coretext_host::Hp2TextLayoutCoreTextScratch,
     status: i32,
@@ -557,7 +538,7 @@ struct CoreTextState {
     measure_cache: Vec<(CoreTextMeasureKey, OwnedCanvasTextLayout)>,
 }
 
-#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(feature = "renderer-wgpu", hp2_text_coretext))]
 struct OwnedCanvasTextLayout {
     record: Box<FCanvasTextLayout>,
     layout: Box<hp2_render::native_text_layout_coretext::Layout>,
@@ -567,7 +548,7 @@ struct OwnedCanvasTextLayout {
 
 // Only invisible measurement layouts are retained. All request fields that can
 // influence provider output are included, rather than keying by a UFont address.
-#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(feature = "renderer-wgpu", hp2_text_coretext))]
 #[derive(PartialEq, Eq)]
 struct CoreTextMeasureKey<T = Vec<u32>> {
     text: T,
@@ -576,7 +557,7 @@ struct CoreTextMeasureKey<T = Vec<u32>> {
     values: CoreTextMeasureValues,
 }
 
-#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(feature = "renderer-wgpu", hp2_text_coretext))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct CoreTextMeasureValues {
     font: usize,
@@ -589,7 +570,7 @@ struct CoreTextMeasureValues {
     flags: [u32; 5],
 }
 
-#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(feature = "renderer-wgpu", hp2_text_coretext))]
 impl<'a> CoreTextMeasureKey<&'a [u32]> {
     unsafe fn new(
         request: &hp2_render::native_text_layout_coretext::Hp2TextLayoutCoreTextRequest,
@@ -661,7 +642,7 @@ impl<'a> CoreTextMeasureKey<&'a [u32]> {
     }
 }
 
-#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(feature = "renderer-wgpu", hp2_text_coretext))]
 impl CoreTextMeasureKey {
     fn matches(&self, key: &CoreTextMeasureKey<&[u32]>) -> bool {
         self.values == key.values
@@ -671,7 +652,7 @@ impl CoreTextMeasureKey {
     }
 }
 
-#[cfg(all(test, feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(test, feature = "renderer-wgpu", hp2_text_coretext))]
 #[test]
 fn coretext_measure_key_tracks_font_and_layout_inputs() {
     use hp2_render::native_text_layout_coretext::Hp2TextLayoutCoreTextRequest;
@@ -731,14 +712,14 @@ fn coretext_measure_key_tracks_font_and_layout_inputs() {
     }
 }
 
-#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(feature = "renderer-wgpu", hp2_text_coretext))]
 struct NativeTextDrawCache {
     glyphs: Vec<hp2_wgpu::native_text::NativeTextGlyph>,
     underlines: Vec<hp2_wgpu::native_text::NativeTextUnderline>,
     raster: Vec<TextRaster>,
 }
 
-#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(feature = "renderer-wgpu", hp2_text_coretext))]
 #[derive(Clone, Copy)]
 struct TextRaster {
     font: *const c_void,
@@ -746,21 +727,13 @@ struct TextRaster {
     bounds: [f64; 4],
     drawable: bool,
 }
-#[cfg(all(
-    feature = "renderer-wgpu",
-    feature = "text-freetype",
-    not(all(feature = "text-coretext", target_os = "macos"))
-))]
+#[cfg(all(feature = "renderer-wgpu", feature = "text-freetype", not(hp2_text_coretext)))]
 struct FreeTypeState {
     ready: bool,
     layouts: HashMap<usize, OwnedFreeTypeCanvasTextLayout>,
 }
 
-#[cfg(all(
-    feature = "renderer-wgpu",
-    feature = "text-freetype",
-    not(all(feature = "text-coretext", target_os = "macos"))
-))]
+#[cfg(all(feature = "renderer-wgpu", feature = "text-freetype", not(hp2_text_coretext)))]
 struct OwnedFreeTypeCanvasTextLayout {
     record: Box<FCanvasTextLayout>,
     layout: Box<hp2_render::native_text_layout_freetype::Layout>,
@@ -768,22 +741,14 @@ struct OwnedFreeTypeCanvasTextLayout {
     draw_cache: Option<Box<FreeTypeDrawCache>>,
 }
 
-#[cfg(all(
-    feature = "renderer-wgpu",
-    feature = "text-freetype",
-    not(all(feature = "text-coretext", target_os = "macos"))
-))]
+#[cfg(all(feature = "renderer-wgpu", feature = "text-freetype", not(hp2_text_coretext)))]
 struct FreeTypeDrawCache {
     glyphs: Vec<hp2_wgpu::native_text::NativeTextGlyph>,
     underlines: Vec<hp2_wgpu::native_text::NativeTextUnderline>,
     raster: Vec<hp2_render::native_text_layout_freetype::Hp2TextLayoutFreeTypePlacement>,
 }
 
-#[cfg(all(
-    feature = "renderer-wgpu",
-    feature = "text-freetype",
-    not(all(feature = "text-coretext", target_os = "macos"))
-))]
+#[cfg(all(feature = "renderer-wgpu", feature = "text-freetype", not(hp2_text_coretext)))]
 impl OwnedFreeTypeCanvasTextLayout {
     fn valid(&self) -> bool {
         self.record.magic == NATIVE_TEXT_LAYOUT_MAGIC && !self.record.raw.is_null()
@@ -793,7 +758,7 @@ impl OwnedFreeTypeCanvasTextLayout {
 #[cfg(feature = "renderer-wgpu")]
 #[derive(Clone, Copy, Default)]
 #[cfg_attr(
-    not(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")),
+    not(hp2_native_text),
     expect(dead_code, reason = "the fields are read only when a native text backend draws the layout")
 )]
 struct TextLayoutFields {
@@ -808,7 +773,7 @@ struct TextLayoutFields {
     color: [f32; 4],
 }
 
-#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(feature = "renderer-wgpu", hp2_text_coretext))]
 impl CoreTextState {
     fn new() -> Self {
         let mut scratch = hp2_render::native_text_layout_coretext_host::Hp2TextLayoutCoreTextScratch::new();
@@ -823,13 +788,13 @@ impl CoreTextState {
     }
 }
 
-#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(feature = "renderer-wgpu", hp2_text_coretext))]
 impl OwnedCanvasTextLayout {
     fn valid(&self) -> bool {
         self.record.magic == 0x4E54_5854 && !self.record.raw.is_null()
     }
 }
-#[cfg(all(feature = "renderer-wgpu", feature = "text-coretext", target_os = "macos"))]
+#[cfg(all(feature = "renderer-wgpu", hp2_text_coretext))]
 fn coretext_draw_cache(
     layout: &hp2_render::native_text_layout_coretext::Layout,
 ) -> RuntimeResult<NativeTextDrawCache> {
@@ -895,11 +860,7 @@ fn coretext_draw_cache(
         .collect();
     Ok(NativeTextDrawCache { glyphs, underlines, raster })
 }
-#[cfg(all(
-    feature = "renderer-wgpu",
-    feature = "text-freetype",
-    not(all(feature = "text-coretext", target_os = "macos"))
-))]
+#[cfg(all(feature = "renderer-wgpu", feature = "text-freetype", not(hp2_text_coretext)))]
 fn freetype_draw_cache(
     layout: &hp2_render::native_text_layout_freetype::Layout,
 ) -> RuntimeResult<FreeTypeDrawCache> {
@@ -1000,9 +961,9 @@ impl RenderResources {
             persisted_graphics_loaded: false,
             created: None,
             rgba7_scratch: Vec::new(),
-            #[cfg(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype"))]
+            #[cfg(hp2_native_text)]
             text: TextResources::default(),
-            #[cfg(all(feature = "native-window", target_os = "macos"))]
+            #[cfg(hp2_metal_view)]
             metal_view: None,
         }
     }
@@ -1178,7 +1139,7 @@ unsafe fn destroy_wgpu_device(access: CoreAccess<'_>, object: *mut UObject) -> R
 ///
 /// # Safety
 /// `viewport` must be a live canonical SDLViewport owned by the current Engine graph.
-#[cfg(any(feature = "native-window", target_os = "emscripten"))]
+#[cfg(any(feature = "native-window", hp2_browser_host))]
 pub(crate) unsafe fn create_for_viewport(
     access: CoreAccess<'_>,
     viewport: *mut USDLViewport,
@@ -1647,7 +1608,7 @@ pub(crate) unsafe fn contract_offscreen_frame(
         .ok_or_else(|| RuntimeError::new("Headless contract GPU readback failed"))
 }
 
-#[cfg(any(feature = "native-window", target_os = "emscripten"))]
+#[cfg(any(feature = "native-window", hp2_browser_host))]
 unsafe fn init(
     access: CoreAccess<'_>,
     device: *mut UWgpuRenderDevice,
@@ -1760,13 +1721,13 @@ struct CallState {
     text_glyph_count: usize,
     text_underline_count: usize,
     text_fields: Option<TextLayoutFields>,
-    #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+    #[cfg(hp2_text_coretext)]
     text_core_request: Option<hp2_render::native_text_layout_coretext::Hp2TextLayoutCoreTextRequest>,
-    #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+    #[cfg(hp2_text_freetype)]
     text_freetype_request: Option<hp2_render::native_text_layout_freetype::Hp2TextLayoutFreeTypeRequest>,
-    #[cfg(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype"))]
+    #[cfg(hp2_native_text)]
     text_name: Vec<u32>,
-    #[cfg(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype"))]
+    #[cfg(hp2_native_text)]
     text_family: Vec<u32>,
     scene: Option<hp2_wgpu::SceneFrame>,
 }
@@ -3591,14 +3552,14 @@ impl hp2_wgpu::driver_policy::DriverPolicyAdapter for CorePolicy<'_> {
                 })
                 .map(|v| value(v, 0.0)),
             Leaf::DestroyText => self.destroy_text().map(|()| value(0, 0.0)),
-            Leaf::Mac => Ok(value(i64::from(cfg!(target_os = "macos")), 0.0)),
+            Leaf::Mac => Ok(value(i64::from(crate::sys::TARGET_IS_MACOS), 0.0)),
             Leaf::Metal => self
                 .with_resources(|resources| {
-                    #[cfg(all(feature = "native-window", target_os = "macos"))]
+                    #[cfg(hp2_metal_view)]
                     {
                         Ok(i64::from(resources.metal_view.is_some()))
                     }
-                    #[cfg(not(all(feature = "native-window", target_os = "macos")))]
+                    #[cfg(not(hp2_metal_view))]
                     {
                         let _ = resources;
                         Ok(0)
@@ -3607,14 +3568,14 @@ impl hp2_wgpu::driver_policy::DriverPolicyAdapter for CorePolicy<'_> {
                 .map(|v| value(v, 0.0)),
             Leaf::DestroyMetal => self
                 .with_resources(|resources| {
-                    #[cfg(all(feature = "native-window", target_os = "macos"))]
+                    #[cfg(hp2_metal_view)]
                     {
                         resources.metal_view = None;
                         unsafe {
                             ptr::addr_of_mut!((*self.device).metal_view).write_unaligned(ptr::null_mut());
                         }
                     }
-                    #[cfg(not(all(feature = "native-window", target_os = "macos")))]
+                    #[cfg(not(hp2_metal_view))]
                     {
                         let _ = resources;
                     }
@@ -3654,14 +3615,14 @@ impl hp2_wgpu::driver_policy::DriverPolicyAdapter for CorePolicy<'_> {
                 .map(|v| value(v, 0.0)),
             Leaf::PublishMetal => self
                 .with_resources(|resources| {
-                    #[cfg(all(feature = "native-window", target_os = "macos"))]
+                    #[cfg(hp2_metal_view)]
                     {
                         let view = resources.metal_view.map_or(ptr::null_mut(), NonNull::as_ptr);
                         unsafe {
                             ptr::addr_of_mut!((*self.device).metal_view).write_unaligned(view);
                         }
                     }
-                    #[cfg(not(all(feature = "native-window", target_os = "macos")))]
+                    #[cfg(not(hp2_metal_view))]
                     {
                         let _ = resources;
                     }
@@ -5220,7 +5181,7 @@ impl CorePolicy<'_> {
         }
     }
     fn create_metal(&self) -> RuntimeResult<bool> {
-        #[cfg(all(feature = "native-window", target_os = "macos"))]
+        #[cfg(hp2_metal_view)]
         {
             let Some(window) = self.window()? else {
                 return Ok(false);
@@ -5233,7 +5194,7 @@ impl CorePolicy<'_> {
                 Ok(true)
             })
         }
-        #[cfg(not(all(feature = "native-window", target_os = "macos")))]
+        #[cfg(not(hp2_metal_view))]
         {
             Ok(false)
         }
@@ -5266,7 +5227,7 @@ impl CorePolicy<'_> {
                 Ok(true)
             })
         }
-        #[cfg(all(not(feature = "native-window"), target_os = "emscripten"))]
+        #[cfg(all(not(feature = "native-window"), hp2_browser_host))]
         {
             // SAFETY: the browser host retains its canvas for the session.
             let create_surface = |instance: &_| unsafe { hp2_wgpu::create_emscripten_surface(instance) };
@@ -5280,13 +5241,13 @@ impl CorePolicy<'_> {
                 Ok(true)
             })
         }
-        #[cfg(all(not(feature = "native-window"), not(target_os = "emscripten")))]
+        #[cfg(all(not(feature = "native-window"), not(hp2_browser_host)))]
         {
             Ok(false)
         }
     }
     fn create_text(&self) -> RuntimeResult<bool> {
-        #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+        #[cfg(hp2_text_coretext)]
         {
             let state = CoreTextState::new();
             let ready = state.ready;
@@ -5308,7 +5269,7 @@ impl CorePolicy<'_> {
             )?;
             Ok(ready)
         }
-        #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+        #[cfg(hp2_text_freetype)]
         {
             let mut host = hp2_render::native_text_layout_freetype_host::Hp2TextLayoutFreeTypeHost::new();
             let services = host.services();
@@ -5334,10 +5295,7 @@ impl CorePolicy<'_> {
             )?;
             Ok(ready)
         }
-        #[cfg(not(any(
-            all(feature = "text-coretext", target_os = "macos"),
-            all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos")))
-        )))]
+        #[cfg(not(any(hp2_text_coretext, hp2_text_freetype)))]
         {
             self.log("Init", "WgpuDrv: native text backend unavailable (capability.compile_time_disabled)")?;
             Ok(false)
@@ -5345,13 +5303,13 @@ impl CorePolicy<'_> {
     }
     fn destroy_text(&self) -> RuntimeResult<()> {
         self.with_resources(|resources| {
-            #[cfg(not(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")))]
+            #[cfg(not(hp2_native_text))]
             let _ = resources;
-            #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+            #[cfg(hp2_text_coretext)]
             {
                 resources.text.coretext = None;
             }
-            #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+            #[cfg(hp2_text_freetype)]
             {
                 resources.text.freetype = None;
             }
@@ -5360,18 +5318,15 @@ impl CorePolicy<'_> {
     }
     fn text_backend(&self) -> RuntimeResult<bool> {
         self.with_resources(|resources| {
-            #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+            #[cfg(hp2_text_coretext)]
             {
                 Ok(resources.text.coretext.as_ref().is_some_and(|state| state.ready))
             }
-            #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+            #[cfg(hp2_text_freetype)]
             {
                 return Ok(resources.text.freetype.as_ref().is_some_and(|state| state.ready));
             }
-            #[cfg(not(any(
-                all(feature = "text-coretext", target_os = "macos"),
-                all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos")))
-            )))]
+            #[cfg(not(any(hp2_text_coretext, hp2_text_freetype)))]
             {
                 let _ = resources;
                 Ok(false)
@@ -5454,7 +5409,7 @@ impl CorePolicy<'_> {
         Ok((value, 0.0))
     }
     fn project_text_request(&self) -> RuntimeResult<i64> {
-        #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+        #[cfg(hp2_text_coretext)]
         {
             let request = self.call.borrow().text_request;
             if request.is_null() {
@@ -5510,7 +5465,7 @@ impl CorePolicy<'_> {
                 });
             Ok(1)
         }
-        #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+        #[cfg(hp2_text_freetype)]
         {
             let request = self.call.borrow().text_request;
             if request.is_null() {
@@ -5567,10 +5522,7 @@ impl CorePolicy<'_> {
                 });
             Ok(1)
         }
-        #[cfg(not(any(
-            all(feature = "text-coretext", target_os = "macos"),
-            all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos")))
-        )))]
+        #[cfg(not(any(hp2_text_coretext, hp2_text_freetype)))]
         {
             Ok(0)
         }
@@ -5587,7 +5539,7 @@ impl CorePolicy<'_> {
         Ok(i64::from(safe))
     }
     fn create_text_layout(&self) -> RuntimeResult<i64> {
-        #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+        #[cfg(hp2_text_coretext)]
         {
             let (request, output, index, key) = {
                 let call = self.call.borrow();
@@ -5656,7 +5608,7 @@ impl CorePolicy<'_> {
                 Ok(1)
             })
         }
-        #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+        #[cfg(hp2_text_freetype)]
         {
             let (request, output) = {
                 let call = self.call.borrow();
@@ -5697,16 +5649,13 @@ impl CorePolicy<'_> {
                 Ok(1)
             })
         }
-        #[cfg(not(any(
-            all(feature = "text-coretext", target_os = "macos"),
-            all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos")))
-        )))]
+        #[cfg(not(any(hp2_text_coretext, hp2_text_freetype)))]
         {
             Ok(0)
         }
     }
     fn set_text_layout_origin(&self) -> RuntimeResult<i64> {
-        #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+        #[cfg(hp2_text_coretext)]
         {
             let (pointer, request) = {
                 let call = self.call.borrow();
@@ -5727,7 +5676,7 @@ impl CorePolicy<'_> {
                 Ok(1)
             })
         }
-        #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+        #[cfg(hp2_text_freetype)]
         {
             let (pointer, request) = {
                 let call = self.call.borrow();
@@ -5748,10 +5697,7 @@ impl CorePolicy<'_> {
                 Ok(1)
             })
         }
-        #[cfg(not(any(
-            all(feature = "text-coretext", target_os = "macos"),
-            all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos")))
-        )))]
+        #[cfg(not(any(hp2_text_coretext, hp2_text_freetype)))]
         {
             Ok(0)
         }
@@ -5761,7 +5707,7 @@ impl CorePolicy<'_> {
         if pointer.is_null() {
             return Ok(0);
         }
-        #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+        #[cfg(hp2_text_coretext)]
         self.with_resources(|resources| {
             if let Some(state) = resources.text.coretext.as_mut()
                 && let Some(mut owned) = state.layouts.remove(&(pointer as usize))
@@ -5775,7 +5721,7 @@ impl CorePolicy<'_> {
             }
             Ok(0)
         })?;
-        #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+        #[cfg(hp2_text_freetype)]
         self.with_resources(|resources| {
             if let Some(state) = resources.text.freetype.as_mut() {
                 state.layouts.remove(&(pointer as usize));
@@ -5790,7 +5736,7 @@ impl CorePolicy<'_> {
         if pointer.is_null() {
             return Ok(0);
         }
-        #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+        #[cfg(hp2_text_coretext)]
         return self.with_resources(|resources| {
             let Some(state) = resources.text.coretext.as_ref() else {
                 return Ok(0);
@@ -5812,7 +5758,7 @@ impl CorePolicy<'_> {
             }
             Ok(1)
         });
-        #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+        #[cfg(hp2_text_freetype)]
         return self.with_resources(|resources| {
             let Some(state) = resources.text.freetype.as_ref() else {
                 return Ok(0);
@@ -5837,10 +5783,7 @@ impl CorePolicy<'_> {
             }
             Ok(1)
         });
-        #[cfg(not(any(
-            all(feature = "text-coretext", target_os = "macos"),
-            all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos")))
-        )))]
+        #[cfg(not(any(hp2_text_coretext, hp2_text_freetype)))]
         {
             Ok(0)
         }
@@ -5850,7 +5793,7 @@ impl CorePolicy<'_> {
         if pointer.is_null() {
             return Ok(false);
         }
-        #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+        #[cfg(hp2_text_coretext)]
         return self.with_resources(|resources| {
             Ok(resources
                 .text
@@ -5859,7 +5802,7 @@ impl CorePolicy<'_> {
                 .and_then(|state| state.layouts.get(&(pointer as usize)))
                 .is_some_and(OwnedCanvasTextLayout::valid))
         });
-        #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+        #[cfg(hp2_text_freetype)]
         return self.with_resources(|resources| {
             Ok(resources
                 .text
@@ -5868,10 +5811,7 @@ impl CorePolicy<'_> {
                 .and_then(|state| state.layouts.get(&(pointer as usize)))
                 .is_some_and(OwnedFreeTypeCanvasTextLayout::valid))
         });
-        #[cfg(not(any(
-            all(feature = "text-coretext", target_os = "macos"),
-            all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos")))
-        )))]
+        #[cfg(not(any(hp2_text_coretext, hp2_text_freetype)))]
         {
             Ok(false)
         }
@@ -5881,7 +5821,7 @@ impl CorePolicy<'_> {
         if pointer.is_null() {
             return Ok(false);
         }
-        #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+        #[cfg(hp2_text_coretext)]
         return self.with_resources(|resources| {
             Ok(resources
                 .text
@@ -5890,7 +5830,7 @@ impl CorePolicy<'_> {
                 .and_then(|state| state.layouts.get(&(pointer as usize)))
                 .is_some_and(|layout| !layout.layout.draw_bridge().is_null()))
         });
-        #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+        #[cfg(hp2_text_freetype)]
         return self.with_resources(|resources| {
             Ok(resources
                 .text
@@ -5899,10 +5839,7 @@ impl CorePolicy<'_> {
                 .and_then(|state| state.layouts.get(&(pointer as usize)))
                 .is_some_and(|layout| !layout.layout.draw_bridge().is_null()))
         });
-        #[cfg(not(any(
-            all(feature = "text-coretext", target_os = "macos"),
-            all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos")))
-        )))]
+        #[cfg(not(any(hp2_text_coretext, hp2_text_freetype)))]
         {
             Ok(false)
         }
@@ -5912,7 +5849,7 @@ impl CorePolicy<'_> {
         if pointer.is_null() {
             return Ok(0);
         }
-        #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+        #[cfg(hp2_text_coretext)]
         {
             let counts = self.with_resources(|resources| {
                 let Some(state) = resources.text.coretext.as_mut() else {
@@ -5937,7 +5874,7 @@ impl CorePolicy<'_> {
                 call.text_underline_count = underlines;
             }
         }
-        #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+        #[cfg(hp2_text_freetype)]
         {
             let counts = self.with_resources(|resources| {
                 let Some(state) = resources.text.freetype.as_mut() else {
@@ -5969,7 +5906,7 @@ impl CorePolicy<'_> {
         if pointer.is_null() {
             return Ok(0);
         }
-        #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+        #[cfg(hp2_text_coretext)]
         {
             let fields = self.with_resources(|resources| {
                 let Some(state) = resources.text.coretext.as_ref() else {
@@ -6006,7 +5943,7 @@ impl CorePolicy<'_> {
                 call.text_underline_count = underlines;
             }
         }
-        #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+        #[cfg(hp2_text_freetype)]
         {
             let fields = self.with_resources(|resources| {
                 let Some(state) = resources.text.freetype.as_ref() else {
@@ -6054,10 +5991,10 @@ impl CorePolicy<'_> {
             return Ok(0);
         }
         let fields = fields.unwrap();
-        #[cfg(not(any(all(feature = "text-coretext", target_os = "macos"), feature = "text-freetype")))]
+        #[cfg(not(hp2_native_text))]
         let _ = fields;
         let (fx2, fy2) = unsafe { ((*frame).fx2, (*frame).fy2) };
-        #[cfg(all(feature = "text-coretext", target_os = "macos"))]
+        #[cfg(hp2_text_coretext)]
         {
             let drawn = self.with_resources(|resources| {
                 let Some(created) = resources.created.as_ref() else {
@@ -6114,7 +6051,7 @@ impl CorePolicy<'_> {
             self.call.borrow_mut().text_drawn = drawn;
             Ok(i64::from(drawn))
         }
-        #[cfg(all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos"))))]
+        #[cfg(hp2_text_freetype)]
         {
             let drawn = self.with_resources(|resources| {
                 let Some(created) = resources.created.as_ref() else {
@@ -6166,10 +6103,7 @@ impl CorePolicy<'_> {
             self.call.borrow_mut().text_drawn = drawn;
             return Ok(i64::from(drawn));
         }
-        #[cfg(not(any(
-            all(feature = "text-coretext", target_os = "macos"),
-            all(feature = "text-freetype", not(all(feature = "text-coretext", target_os = "macos")))
-        )))]
+        #[cfg(not(any(hp2_text_coretext, hp2_text_freetype)))]
         {
             let _ = (fx2, fy2);
             Ok(0)

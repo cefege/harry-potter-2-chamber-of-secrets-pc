@@ -247,33 +247,7 @@ pub(crate) unsafe fn update_level_system_time(
     access: CoreAccess<'_>,
     info: *mut ALevelInfo,
 ) -> RuntimeResult<()> {
-    #[cfg(windows)]
-    let values = hp2_core::unix_clock::windows_system_time();
-    #[cfg(not(windows))]
-    let values = {
-        let mut timeval = std::mem::MaybeUninit::<libc::timeval>::uninit();
-        if unsafe { libc::gettimeofday(timeval.as_mut_ptr(), ptr::null_mut()) } != 0 {
-            return Err(RuntimeError::new("LevelInfo UpdateTime gettimeofday failed"));
-        }
-        let now = unsafe { libc::time(ptr::null_mut()) };
-        if now == -1 {
-            return Err(RuntimeError::new("LevelInfo UpdateTime time failed"));
-        }
-        let Some(local) = hp2_core::unix_clock::local_time(now) else {
-            return Err(RuntimeError::new("LevelInfo UpdateTime localtime failed"));
-        };
-        let timeval = unsafe { timeval.assume_init() };
-        hp2_core::unix_clock::system_time(
-            local.tm_year,
-            local.tm_mon,
-            local.tm_wday,
-            local.tm_mday,
-            local.tm_hour,
-            local.tm_min,
-            local.tm_sec,
-            timeval.tv_usec as i64,
-        )
-    };
+    let values = crate::sys::local_system_time()?;
     const NAMES: [&str; 8] = ["Year", "Month", "DayOfWeek", "Day", "Hour", "Minute", "Second", "Millisecond"];
     let class = unsafe { ptr::addr_of!((*info.cast::<UObject>()).class).read_unaligned() };
     let property_class = access.native_class("IntProperty")?;

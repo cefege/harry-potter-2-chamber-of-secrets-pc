@@ -11,10 +11,7 @@ pub(crate) const LEVACT_NONE: i32 = 0;
 const LEVACT_SAVING: i32 = 2;
 const QUOTE: u32 = b'"' as u32;
 // Slot, hub-copy and queued-save filenames share the platform filesystem path limit.
-#[cfg(not(windows))]
-pub(crate) const PATH_CAPACITY: usize = libc::PATH_MAX as usize;
-#[cfg(windows)]
-pub(crate) const PATH_CAPACITY: usize = 32_767;
+pub(crate) use crate::sys::PATH_CAPACITY;
 const VALUE_CAPACITY: usize = 1024;
 const LOAD_URL_MIN_CAPACITY: i32 = 18;
 
