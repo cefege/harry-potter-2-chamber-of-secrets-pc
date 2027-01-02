@@ -7,19 +7,17 @@
 //! throw in C++ returns [`HostResult`], and `?` propagates it without touching
 //! the voice state that the original would not have reached.
 
-use crate::mixer::{MixerError, VoiceParams};
 use crate::ambient::{SF_LOOPING, SLOT_AMBIENT};
 use crate::fade::FadeMode;
 use crate::host::{Host, HostFailed, HostResult, LogKind};
 use crate::lipsync::{LipSync, ftime_get_float};
 use crate::listener::DISTANCE_FACTOR;
+use crate::mixer::{MixerError, VoiceParams};
 use crate::priority::{
-    LeastImportantSlot, SourceSlot, find_least_important_sound,
-    find_least_priority_non_talk_source, sound_priority,
+    LeastImportantSlot, SourceSlot, find_least_important_sound, find_least_priority_non_talk_source,
+    sound_priority,
 };
-use crate::subsystem::{
-    Config, SF_HAS_LIPSYNC, SF_MUSIC, SF_NO3D, SF_STREAMING, Source, Subsystem,
-};
+use crate::subsystem::{Config, SF_HAS_LIPSYNC, SF_MUSIC, SF_NO3D, SF_STREAMING, Source, Subsystem};
 use crate::vec3::{Vec3, clamp, dist_squared, scale};
 
 /// `SLOT_None` (`EngineClasses.h:488-495`).
@@ -57,8 +55,7 @@ pub struct PlayRequest {
 /// default and the character grunts), or a streamed non-music sound (the
 /// `AllDialog` XA streams).
 fn is_voice(is_talk: bool, core_flags: i32, req_flags: i32) -> bool {
-    is_talk
-        || ((core_flags | req_flags) & SF_STREAMING != 0 && (core_flags | req_flags) & SF_MUSIC == 0)
+    is_talk || ((core_flags | req_flags) & SF_STREAMING != 0 && (core_flags | req_flags) & SF_MUSIC == 0)
 }
 
 /// The slot match shared by `StopSound(Actor, Id, Sound, ...)` and `ModifySound`.
@@ -67,7 +64,10 @@ fn matches_slot(source: &Source, actor: usize, id: i32, sound: usize) -> bool {
     source.actor == actor && same_slot && (source.sound == sound || sound == 0)
 }
 
-pub(crate) fn mixer_result<H: Host + ?Sized, T>(host: &mut H, result: Result<T, MixerError>) -> HostResult<T> {
+pub(crate) fn mixer_result<H: Host + ?Sized, T>(
+    host: &mut H,
+    result: Result<T, MixerError>,
+) -> HostResult<T> {
     match result {
         Ok(value) => Ok(value),
         Err(error) => {
@@ -79,11 +79,7 @@ pub(crate) fn mixer_result<H: Host + ?Sized, T>(host: &mut H, result: Result<T, 
 
 impl Subsystem {
     /// `UALAudioSubsystem::StopSoundSource`.
-    pub fn stop_sound_source<H: Host + ?Sized>(
-        &mut self,
-        host: &mut H,
-        index: usize,
-    ) -> HostResult<()> {
+    pub fn stop_sound_source<H: Host + ?Sized>(&mut self, host: &mut H, index: usize) -> HostResult<()> {
         let sound = self.sources[index].sound;
         let id = self.sources[index].id;
         if sound != 0 {
@@ -93,11 +89,7 @@ impl Subsystem {
     }
 
     /// Stop the voice, release lip sync, and clear its identity fields.
-    pub fn old_stop_sound<H: Host + ?Sized>(
-        &mut self,
-        host: &mut H,
-        index: usize,
-    ) -> HostResult<()> {
+    pub fn old_stop_sound<H: Host + ?Sized>(&mut self, host: &mut H, index: usize) -> HostResult<()> {
         if self.sources[index].id == 0 {
             return Ok(());
         }
@@ -138,11 +130,8 @@ impl Subsystem {
         self.route_completions();
         let info = host.sound_info(req.sound)?;
         let name = host.sound_name(req.sound)?;
-        let note = if (info.core_flags & SF_STREAMING) != 0 {
-            "Playing Streaming sound "
-        } else {
-            "Playing sound "
-        };
+        let note =
+            if (info.core_flags & SF_STREAMING) != 0 { "Playing Streaming sound " } else { "Playing sound " };
         host.log(LogKind::DevSound, &format!("{}{}", note, name))?;
         host.sound_set_working_flags(req.sound, info.core_flags | req.flags)?;
 
@@ -156,11 +145,7 @@ impl Subsystem {
                 let slots: Vec<SourceSlot> = self
                     .sources
                     .iter()
-                    .map(|s| SourceSlot {
-                        has_sound: s.sound != 0,
-                        id: s.id,
-                        priority: s.priority,
-                    })
+                    .map(|s| SourceSlot { has_sound: s.sound != 0, id: s.id, priority: s.priority })
                     .collect();
                 find_least_priority_non_talk_source(&slots)
             } else {
@@ -232,26 +217,16 @@ impl Subsystem {
         let mut zone_radius = req.radius;
         let mut used_radius = req.radius;
         let mut wanted_radius = req.radius;
-        if let Some(occluded) =
-            self.occluded_radius(host, req.actor, req.location, req.radius, req.flags)?
-        {
+        if let Some(occluded) = self.occluded_radius(host, req.actor, req.location, req.radius, req.flags)? {
             zone_radius = occluded;
             used_radius = occluded * OCCLUSION_FACTOR;
             wanted_radius = used_radius;
         }
 
         let working = host.sound_info(req.sound)?.working_flags;
-        let location = if (req.flags & SF_NO3D) != 0 {
-            [0.0, 0.0, 0.0]
-        } else {
-            req.location
-        };
+        let location = if (req.flags & SF_NO3D) != 0 { [0.0, 0.0, 0.0] } else { req.location };
         let voice = is_voice(is_talk, info.core_flags, req.flags);
-        let volume_field = if (req.flags & SF_MUSIC) != 0 {
-            cfg.music_volume
-        } else {
-            volume
-        };
+        let volume_field = if (req.flags & SF_MUSIC) != 0 { cfg.music_volume } else { volume };
         let fade_in = req.fade_duration > 0.0;
         let last_change = host.app_seconds()?;
 
@@ -283,11 +258,7 @@ impl Subsystem {
             s.last_change = last_change;
             s.fade_duration = req.fade_duration;
             s.fade_time = 0.0;
-            s.fade_mode = if fade_in {
-                FadeMode::In
-            } else {
-                FadeMode::None
-            };
+            s.fade_mode = if fade_in { FadeMode::In } else { FadeMode::None };
             s.volume = volume_field;
             s.started = true;
             s.paused = false;
@@ -363,13 +334,7 @@ impl Subsystem {
             let view = host.viewport_info(self.viewport)?;
             dist_sq = dist_squared(location, view.view_target_location);
         }
-        Ok(sound_priority(
-            dist_sq,
-            radius,
-            cfg.max_radius_multiplier,
-            volume,
-            flags,
-        ))
+        Ok(sound_priority(dist_sq, radius, cfg.max_radius_multiplier, volume, flags))
     }
 
     /// The `!IsAudibleAt` branch shared by both occlusion blocks in PlaySound.
@@ -390,18 +355,11 @@ impl Subsystem {
         if info.level == 0 {
             return Ok(None);
         }
-        if host.level_is_audible_at(
-            info.level,
-            location,
-            self.last_position,
-            actor,
-            info.sound_occlusion,
-        )? {
+        if host.level_is_audible_at(info.level, location, self.last_position, actor, info.sound_occlusion)? {
             return Ok(None);
         }
         let zone = host.level_point_region_zone(info.level, info.actor_level, location)?;
-        let multiplier =
-            host.level_radius_multiplier(info.level, zone, self.region_listener_zone)?;
+        let multiplier = host.level_radius_multiplier(info.level, zone, self.region_listener_zone)?;
         Ok(Some(radius * multiplier))
     }
 
@@ -427,11 +385,7 @@ impl Subsystem {
                 };
                 dist_sq = dist_squared(source.location, target);
             }
-            let flags = if source.sound != 0 {
-                host.sound_info(source.sound)?.working_flags
-            } else {
-                0
-            };
+            let flags = if source.sound != 0 { host.sound_info(source.sound)?.working_flags } else { 0 };
             slots.push(LeastImportantSlot {
                 sound: source.sound,
                 id: source.id,
@@ -441,11 +395,7 @@ impl Subsystem {
                 flags,
             });
         }
-        Ok(find_least_important_sound(
-            &slots,
-            incoming,
-            cfg.max_radius_multiplier,
-        ))
+        Ok(find_least_important_sound(&slots, incoming, cfg.max_radius_multiplier))
     }
 
     /// `UALAudioSubsystem::StopSound(AActor*, USound*)`. Returns whether any voice stopped.
@@ -465,11 +415,7 @@ impl Subsystem {
         for i in 0..self.sources.len() {
             let s = &self.sources[i];
             let hit = if sound != 0 {
-                if actor != 0 {
-                    actor == s.actor && sound == s.sound
-                } else {
-                    sound == s.sound
-                }
+                if actor != 0 { actor == s.actor && sound == s.sound } else { sound == s.sound }
             } else {
                 actor == s.actor
             };
@@ -554,11 +500,8 @@ impl Subsystem {
                                 info.sound_occlusion,
                             )?
                         {
-                            let zone = host.level_point_region_zone(
-                                info.level,
-                                info.actor_level,
-                                info.location,
-                            )?;
+                            let zone =
+                                host.level_point_region_zone(info.level, info.actor_level, info.location)?;
                             let temp = value
                                 * host.level_radius_multiplier(
                                     info.level,
@@ -571,8 +514,7 @@ impl Subsystem {
                             self.sources[i].wanted_radius = temp;
                         }
                     }
-                    self.sources[i].params.reference_distance =
-                        self.sources[i].used_radius * DISTANCE_FACTOR;
+                    self.sources[i].params.reference_distance = self.sources[i].used_radius * DISTANCE_FACTOR;
                 }
                 SOUND_PITCH => {
                     let pitch = clamp(value, 0.1, 2.0);
@@ -581,8 +523,8 @@ impl Subsystem {
                 _ => {}
             }
             if matches!(parameter, SOUND_VOLUME | SOUND_RADIUS | SOUND_PITCH) {
-                let result = self.mixer.as_mut().expect("mixer initialized")
-                    .set_voice(sid, self.sources[i].params);
+                let result =
+                    self.mixer.as_mut().expect("mixer initialized").set_voice(sid, self.sources[i].params);
                 mixer_result(host, result)?;
             }
             ret = true;

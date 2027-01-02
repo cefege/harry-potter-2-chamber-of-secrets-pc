@@ -29,13 +29,7 @@ pub struct FadeStep {
 /// `FadeTime` only accumulates while `delta_time < 1.f`. `FADE_In` ends
 /// the fade once the time reaches the duration; `FADE_Out` multiplies the
 /// volume by `1.f - FadeTime/FadeDuration` and stops at the duration.
-pub fn step(
-    mode: FadeMode,
-    volume: f32,
-    fade_time: f32,
-    fade_duration: f32,
-    delta_time: f32,
-) -> FadeStep {
+pub fn step(mode: FadeMode, volume: f32, fade_time: f32, fade_duration: f32, delta_time: f32) -> FadeStep {
     let mut fade_time = fade_time;
     let mut volume = volume;
     let mut mode = mode;
@@ -65,12 +59,7 @@ pub fn step(
         FadeMode::None => {}
     }
 
-    FadeStep {
-        volume,
-        mode,
-        fade_time,
-        stop,
-    }
+    FadeStep { volume, mode, fade_time, stop }
 }
 
 #[cfg(test)]

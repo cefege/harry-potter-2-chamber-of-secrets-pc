@@ -45,11 +45,7 @@ pub fn orientation(
     if ds3d {
         up = z_axis;
 
-        right = if reverse_stereo {
-            vec3::neg(x_axis)
-        } else {
-            x_axis
-        };
+        right = if reverse_stereo { vec3::neg(x_axis) } else { x_axis };
         right[2] = -right[2];
 
         front = vec3::cross(right, up);
@@ -57,11 +53,7 @@ pub fn orientation(
         up = vec3::neg(y_axis);
         up[2] = -up[2];
 
-        right = if reverse_stereo {
-            vec3::neg(x_axis)
-        } else {
-            x_axis
-        };
+        right = if reverse_stereo { vec3::neg(x_axis) } else { x_axis };
         right[1] = -right[1];
 
         front = vec3::cross(right, up);
@@ -78,10 +70,7 @@ pub fn orientation(
 /// `(ViewLocation - LastPosition) / DeltaTime * DISTANCE_FACTOR`
 /// (`ALAudioSubsystem.cpp:1736`).
 pub fn listener_velocity(view_location: Vec3, last_position: Vec3, delta_time: f32) -> Vec3 {
-    vec3::scale(
-        vec3::div(vec3::sub(view_location, last_position), delta_time),
-        DISTANCE_FACTOR,
-    )
+    vec3::scale(vec3::div(vec3::sub(view_location, last_position), delta_time), DISTANCE_FACTOR)
 }
 
 /// `Velocity.Size() < MAX_LISTENER_VELOCITY` (`ALAudioSubsystem.cpp:1742`).

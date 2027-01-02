@@ -45,13 +45,7 @@ pub struct LipSync {
 impl LipSync {
     /// `FLipSyncAnimMgr(AActor*, FLipSyncData*)`.
     pub fn new(parent_actor: usize, sound: usize) -> Self {
-        Self {
-            parent_actor,
-            sound,
-            start_time: 0.0,
-            last_elapsed_time: 0.0,
-            chan: 0,
-        }
+        Self { parent_actor, sound, start_time: 0.0, last_elapsed_time: 0.0, chan: 0 }
     }
 
     /// `FLipSyncAnimMgr::Start(FLOAT)`. Returns whether a channel was created.

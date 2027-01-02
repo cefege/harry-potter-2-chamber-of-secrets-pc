@@ -164,9 +164,7 @@ where
     // Unqueue every processed buffer (`:1506-1529`).
     for _ in 0..processed.max(0) {
         let name = unqueue()?;
-        let index = (0..n)
-            .find(|&c| stream.buffers[c] == name)
-            .ok_or(StreamError::UnqueuedBufferNotFound)?;
+        let index = (0..n).find(|&c| stream.buffers[c] == name).ok_or(StreamError::UnqueuedBufferNotFound)?;
         stream.state[index] = on_unqueued(stream.state[index])?;
     }
 
@@ -200,11 +198,7 @@ where
             return Err(StreamError::NullRefillData.into());
         }
         queue(index)?;
-        let accepted = if !terminal_observed {
-            request(stream.refill[index])?
-        } else {
-            false
-        };
+        let accepted = if !terminal_observed { request(stream.refill[index])? } else { false };
         stream.state[index] = after_refill_queue(accepted, terminal_observed);
     }
 
@@ -259,72 +253,33 @@ mod tests {
 
     #[test]
     fn unqueue_transitions_match_cpp() {
-        assert_eq!(
-            on_unqueued(BufferState::QueuedPending),
-            Ok(BufferState::FreePending)
-        );
-        assert_eq!(
-            on_unqueued(BufferState::QueuedReady),
-            Ok(BufferState::FreeReady)
-        );
-        assert_eq!(
-            on_unqueued(BufferState::QueuedNoPrefetch),
-            Ok(BufferState::QueuedNoPrefetch)
-        );
-        assert_eq!(
-            on_unqueued(BufferState::FreeReady),
-            Err(StreamError::UnqueueFromBadState)
-        );
-        assert_eq!(
-            on_unqueued(BufferState::FreePending),
-            Err(StreamError::UnqueueFromBadState)
-        );
+        assert_eq!(on_unqueued(BufferState::QueuedPending), Ok(BufferState::FreePending));
+        assert_eq!(on_unqueued(BufferState::QueuedReady), Ok(BufferState::FreeReady));
+        assert_eq!(on_unqueued(BufferState::QueuedNoPrefetch), Ok(BufferState::QueuedNoPrefetch));
+        assert_eq!(on_unqueued(BufferState::FreeReady), Err(StreamError::UnqueueFromBadState));
+        assert_eq!(on_unqueued(BufferState::FreePending), Err(StreamError::UnqueueFromBadState));
     }
 
     #[test]
     fn completion_transitions_match_cpp() {
-        assert_eq!(
-            on_completed(BufferState::QueuedPending),
-            Ok(BufferState::QueuedReady)
-        );
-        assert_eq!(
-            on_completed(BufferState::FreePending),
-            Ok(BufferState::FreeReady)
-        );
-        assert_eq!(
-            on_completed(BufferState::QueuedReady),
-            Err(StreamError::CompletionFromBadState)
-        );
-        assert_eq!(
-            on_completed(BufferState::QueuedNoPrefetch),
-            Err(StreamError::CompletionFromBadState)
-        );
+        assert_eq!(on_completed(BufferState::QueuedPending), Ok(BufferState::QueuedReady));
+        assert_eq!(on_completed(BufferState::FreePending), Ok(BufferState::FreeReady));
+        assert_eq!(on_completed(BufferState::QueuedReady), Err(StreamError::CompletionFromBadState));
+        assert_eq!(on_completed(BufferState::QueuedNoPrefetch), Err(StreamError::CompletionFromBadState));
     }
 
     #[test]
     fn refill_state_respects_terminal_and_request_result() {
         assert_eq!(after_refill_queue(true, false), BufferState::QueuedPending);
-        assert_eq!(
-            after_refill_queue(false, false),
-            BufferState::QueuedNoPrefetch
-        );
-        assert_eq!(
-            after_refill_queue(true, true),
-            BufferState::QueuedNoPrefetch
-        );
-        assert_eq!(
-            after_refill_queue(false, true),
-            BufferState::QueuedNoPrefetch
-        );
+        assert_eq!(after_refill_queue(false, false), BufferState::QueuedNoPrefetch);
+        assert_eq!(after_refill_queue(true, true), BufferState::QueuedNoPrefetch);
+        assert_eq!(after_refill_queue(false, true), BufferState::QueuedNoPrefetch);
     }
 
     #[test]
     fn full_pass_refills_free_ready_and_issues_requests() {
-        let mut s = stream([
-            BufferState::FreeReady,
-            BufferState::QueuedNoPrefetch,
-            BufferState::QueuedNoPrefetch,
-        ]);
+        let mut s =
+            stream([BufferState::FreeReady, BufferState::QueuedNoPrefetch, BufferState::QueuedNoPrefetch]);
         let mut queued = Vec::new();
         let mut requested = Vec::new();
         tick(
@@ -349,11 +304,8 @@ mod tests {
 
     #[test]
     fn terminal_completion_stops_prefetch_and_clears_alive() {
-        let mut s = stream([
-            BufferState::FreePending,
-            BufferState::QueuedNoPrefetch,
-            BufferState::QueuedNoPrefetch,
-        ]);
+        let mut s =
+            stream([BufferState::FreePending, BufferState::QueuedNoPrefetch, BufferState::QueuedNoPrefetch]);
         let mut done = vec![(0x100usize, true)].into_iter();
         let mut queued = Vec::new();
         let mut requests = 0;
@@ -380,11 +332,8 @@ mod tests {
 
     #[test]
     fn dead_stream_treated_as_terminal_from_start() {
-        let mut s = stream([
-            BufferState::FreeReady,
-            BufferState::QueuedNoPrefetch,
-            BufferState::QueuedNoPrefetch,
-        ]);
+        let mut s =
+            stream([BufferState::FreeReady, BufferState::QueuedNoPrefetch, BufferState::QueuedNoPrefetch]);
         s.alive = false;
         let mut requests = 0;
         tick(
@@ -399,10 +348,7 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(
-            requests, 0,
-            "!Alive at entry means TerminalObserved is true"
-        );
+        assert_eq!(requests, 0, "!Alive at entry means TerminalObserved is true");
     }
 
     #[test]
@@ -413,77 +359,37 @@ mod tests {
             BufferState::QueuedNoPrefetch,
         ]);
         s.reset = true;
-        let first = tick(
-            &mut s,
-            0,
-            || unreachable!(),
-            || Ok(None),
-            |_| Ok(()),
-            |_| Ok(true),
-        )
-        .unwrap();
+        let first = tick(&mut s, 0, || unreachable!(), || Ok(None), |_| Ok(()), |_| Ok(true)).unwrap();
         assert!(first.played);
         assert!(!s.reset);
-        let second = tick(
-            &mut s,
-            0,
-            || unreachable!(),
-            || Ok(None),
-            |_| Ok(()),
-            |_| Ok(true),
-        )
-        .unwrap();
+        let second = tick(&mut s, 0, || unreachable!(), || Ok(None), |_| Ok(()), |_| Ok(true)).unwrap();
         assert!(!second.played);
     }
 
     #[test]
     fn unknown_unqueued_buffer_is_an_error() {
-        let mut s = stream([
-            BufferState::QueuedPending,
-            BufferState::QueuedPending,
-            BufferState::QueuedPending,
-        ]);
+        let mut s =
+            stream([BufferState::QueuedPending, BufferState::QueuedPending, BufferState::QueuedPending]);
         let err = tick(&mut s, 1, || Ok(999), || Ok(None), |_| Ok(()), |_| Ok(true)).unwrap_err();
         assert_eq!(err, TickError::Stream(StreamError::UnqueuedBufferNotFound));
     }
 
     #[test]
     fn ambiguous_completion_destination_is_an_error() {
-        let mut s = stream([
-            BufferState::FreePending,
-            BufferState::FreePending,
-            BufferState::FreePending,
-        ]);
+        let mut s = stream([BufferState::FreePending, BufferState::FreePending, BufferState::FreePending]);
         s.refill = [0x100, 0x100, 0x300];
         let mut done = vec![(0x100usize, false)].into_iter();
-        let err = tick(
-            &mut s,
-            0,
-            || unreachable!(),
-            || Ok(done.next()),
-            |_| Ok(()),
-            |_| Ok(true),
-        )
-        .unwrap_err();
+        let err =
+            tick(&mut s, 0, || unreachable!(), || Ok(done.next()), |_| Ok(()), |_| Ok(true)).unwrap_err();
         assert_eq!(err, TickError::Stream(StreamError::CompletionMatchCount(2)));
     }
 
     #[test]
     fn host_failure_during_tick_is_propagated() {
-        let mut s = stream([
-            BufferState::FreeReady,
-            BufferState::QueuedNoPrefetch,
-            BufferState::QueuedNoPrefetch,
-        ]);
-        let err = tick(
-            &mut s,
-            0,
-            || unreachable!(),
-            || Ok(None),
-            |_| Err(HostFailed),
-            |_| Ok(true),
-        )
-        .unwrap_err();
+        let mut s =
+            stream([BufferState::FreeReady, BufferState::QueuedNoPrefetch, BufferState::QueuedNoPrefetch]);
+        let err =
+            tick(&mut s, 0, || unreachable!(), || Ok(None), |_| Err(HostFailed), |_| Ok(true)).unwrap_err();
         assert_eq!(err, TickError::Host(HostFailed));
     }
 }

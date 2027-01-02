@@ -85,11 +85,14 @@ pub fn advance(delta_seconds: f32) -> Result<(), String> {
         return Ok(());
     }
     if !delta_seconds.is_finite() || delta_seconds < 0.0 {
-        return Err(format!("deterministic verification tick delta must be finite and nonnegative, got {delta_seconds}"));
+        return Err(format!(
+            "deterministic verification tick delta must be finite and nonnegative, got {delta_seconds}"
+        ));
     }
     OFFLINE.with(|slot| {
         let mut slot = slot.try_borrow_mut().map_err(|_| "recursive offline audio rendering".to_owned())?;
-        let offline = slot.as_mut().ok_or_else(|| "deterministic verification audio has no mixer".to_owned())?;
+        let offline =
+            slot.as_mut().ok_or_else(|| "deterministic verification audio has no mixer".to_owned())?;
         *SECONDS.lock().unwrap_or_else(|error| error.into_inner()) += f64::from(delta_seconds);
         offline.frame_fraction += f64::from(delta_seconds) * f64::from(offline.sample_rate);
         let frames = offline.frame_fraction.floor();

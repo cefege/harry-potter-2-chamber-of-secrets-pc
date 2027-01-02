@@ -158,15 +158,9 @@ mod tests {
         [-7.25, 0.3, 11.0],
     ];
     const DIVISORS: [f32; 4] = [3.0, 7.0, 0.1, -2.5];
-    const DIV_INPUTS: [Vec3; 4] = [
-        [3.0, -1.0, 0.5],
-        [7.0, 2.0, -9.0],
-        [0.1, 0.2, 0.3],
-        [-2.5, 4.25, 6.0],
-    ];
-    const SIZE_BITS: [u32; 7] = [
-        0x40a00000, 0x40400000, 0x3f44a328, 0x450f349b, 0x38d1b717, 0x3727c5ac, 0x4152d7f9,
-    ];
+    const DIV_INPUTS: [Vec3; 4] = [[3.0, -1.0, 0.5], [7.0, 2.0, -9.0], [0.1, 0.2, 0.3], [-2.5, 4.25, 6.0]];
+    const SIZE_BITS: [u32; 7] =
+        [0x40a00000, 0x40400000, 0x3f44a328, 0x450f349b, 0x38d1b717, 0x3727c5ac, 0x4152d7f9];
     const NORM_OK: [bool; 7] = [true, true, true, true, false, false, true];
     const NORM_BITS: [[u32; 3]; 7] = [
         [0x3f19999a, 0x3f4ccccd, 0x00000000],
@@ -228,11 +222,7 @@ mod tests {
     fn div_matches_cpp_reciprocal_multiply_bits() {
         for (i, v) in DIV_INPUTS.iter().enumerate() {
             for (j, d) in DIVISORS.iter().enumerate() {
-                assert_eq!(
-                    bits(div(*v, *d)),
-                    DIV_BITS[i][j],
-                    "div input {i} divisor {j}"
-                );
+                assert_eq!(bits(div(*v, *d)), DIV_BITS[i][j], "div input {i} divisor {j}");
             }
         }
     }
@@ -262,23 +252,14 @@ mod tests {
     // so these pins fail if the `mul_add` pairing regresses (oracle-verified).
     #[test]
     fn fused_forms_match_cpp_bits_where_plain_differs() {
-        assert_eq!(
-            size([40.252743, -12.33354, -81.13359]).to_bits(),
-            0x42b6cfe0
-        );
+        assert_eq!(size([40.252743, -12.33354, -81.13359]).to_bits(), 0x42b6cfe0);
         let mut n = [40.252743f32, -12.33354, -81.13359];
         assert!(normalize(&mut n));
         assert_eq!(bits(n), [0x3ee17893, 0xbe0a2b74, 0xbf633aea]);
         let a = [-6.236629e1f32, 9.799902e1, 9.661142e1];
         let b = [-6.767143e1f32, 6.522202e1, -4.40946];
         assert_eq!(bits(cross(a, b)), [0xc5d26a85, 0xc5d4e6ae, 0x45204142]);
-        assert_eq!(
-            lerp(5.8773685e1, -2.1701225e1, 6.303587e-1).to_bits(),
-            0x4100badf
-        );
-        assert_eq!(
-            lerp(3.1169804e1, 2.7109997, 7.0859337e-1).to_bits(),
-            0x413010bb
-        );
+        assert_eq!(lerp(5.8773685e1, -2.1701225e1, 6.303587e-1).to_bits(), 0x4100badf);
+        assert_eq!(lerp(3.1169804e1, 2.7109997, 7.0859337e-1).to_bits(), 0x413010bb);
     }
 }

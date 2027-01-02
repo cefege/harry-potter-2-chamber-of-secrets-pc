@@ -10,15 +10,14 @@
 use std::cell::RefCell;
 
 use crate::ambient::{
-    SF_LOOPING, SF_UPDATE_PITCH, SLOT_AMBIENT, ambient_admitted, ambient_flags,
-    ambient_out_of_range, ambient_source_id, sort_by_priority,
+    SF_LOOPING, SF_UPDATE_PITCH, SLOT_AMBIENT, ambient_admitted, ambient_flags, ambient_out_of_range,
+    ambient_source_id, sort_by_priority,
 };
 use crate::fade;
 use crate::host::{Host, HostFailed, HostResult, LogKind, ViewportInfo};
 use crate::lipsync::{FIXTIME, ftime_get_float};
 use crate::listener::{
-    DISTANCE_FACTOR, delta_time, listener_velocity, listener_velocity_ok, orientation,
-    source_velocity_ok,
+    DISTANCE_FACTOR, delta_time, listener_velocity, listener_velocity_ok, orientation, source_velocity_ok,
 };
 use crate::playback::{OCCLUSION_FACTOR, PlayRequest, mixer_result};
 use crate::radius;
@@ -83,26 +82,14 @@ impl Subsystem {
         }
         let view_location = view.view_location;
         let ds3d = cfg.use_eax && !cfg.use_mmsystem;
-        let ori = orientation(
-            view.x_axis,
-            view.y_axis,
-            view.z_axis,
-            ds3d,
-            cfg.reverse_stereo,
-        );
+        let ori = orientation(view.x_axis, view.y_axis, view.z_axis, ds3d, cfg.reverse_stereo);
 
         let vp: ViewportInfo = host.viewport_info(self.viewport)?;
-        self.region_listener_zone = host.level_point_region_zone(
-            vp.view_target_level,
-            vp.view_target_actor_level,
-            view_location,
-        )?;
+        self.region_listener_zone =
+            host.level_point_region_zone(vp.view_target_level, vp.view_target_actor_level, view_location)?;
 
         let current_time = host.app_seconds()?;
-        let delta = delta_time(
-            ftime_get_float(current_time),
-            ftime_get_float(self.last_time),
-        );
+        let delta = delta_time(ftime_get_float(current_time), ftime_get_float(self.last_time));
         self.last_time = current_time;
 
         let realtime = vp.realtime;
@@ -157,8 +144,8 @@ impl Subsystem {
             if id == 0 || sound == 0 || (flags & SF_LOOPING) != 0 {
                 continue;
             }
-            if self.sources[i].paused || self.completions[i].is_empty()
-                || !self.sources[i].pending.is_empty() {
+            if self.sources[i].paused || self.completions[i].is_empty() || !self.sources[i].pending.is_empty()
+            {
                 continue;
             }
             if (flags & SF_STREAMING) != 0 {
@@ -248,16 +235,10 @@ impl Subsystem {
                     info.sound_occlusion,
                 )?;
                 if !audible {
-                    let zone = host.level_point_region_zone(
-                        vp.view_target_level,
-                        info.actor_level,
-                        info.location,
-                    )?;
-                    radius_multiplier *= host.level_radius_multiplier(
-                        vp.view_target_level,
-                        zone,
-                        self.region_listener_zone,
-                    )?;
+                    let zone =
+                        host.level_point_region_zone(vp.view_target_level, info.actor_level, info.location)?;
+                    radius_multiplier *=
+                        host.level_radius_multiplier(vp.view_target_level, zone, self.region_listener_zone)?;
                 }
                 let dist = dist_squared(view_location, info.location);
                 if ambient_admitted(
@@ -433,8 +414,8 @@ impl Subsystem {
                     self.sources[i].params.velocity = velocity;
                 }
             }
-            let result = self.mixer.as_mut().expect("mixer initialized")
-                .set_voice(source, self.sources[i].params);
+            let result =
+                self.mixer.as_mut().expect("mixer initialized").set_voice(source, self.sources[i].params);
             mixer_result(host, result)?;
         }
         Ok(())
@@ -465,10 +446,16 @@ impl Subsystem {
                     let mut pair = cell.borrow_mut();
                     let (subsystem, _) = &mut *pair;
                     let clip_id = subsystem.completions[i].pop_front().expect("processed completion");
-                    let buffer = buffers.iter().copied().find(|&buffer| {
-                        buffer != 0 && subsystem.clips[buffer as usize - 1]
-                            .as_ref().is_some_and(|clip| clip.id() == clip_id)
-                    }).expect("completion belongs to stream");
+                    let buffer = buffers
+                        .iter()
+                        .copied()
+                        .find(|&buffer| {
+                            buffer != 0
+                                && subsystem.clips[buffer as usize - 1]
+                                    .as_ref()
+                                    .is_some_and(|clip| clip.id() == clip_id)
+                        })
+                        .expect("completion belongs to stream");
                     Ok(buffer)
                 },
                 || {
@@ -478,13 +465,13 @@ impl Subsystem {
                 |index| {
                     let mut pair = cell.borrow_mut();
                     let (subsystem, host) = &mut *pair;
-                    let data = subsystem.streams[idx].refill_data[index].take()
-                        .expect("registered refill data");
+                    let data =
+                        subsystem.streams[idx].refill_data[index].take().expect("registered refill data");
                     let result = subsystem.replace_clip(*host, buffers[index], format, rate, &data);
                     subsystem.streams[idx].refill_data[index] = Some(data);
                     result?;
-                    let clip = subsystem.clips[buffers[index] as usize - 1]
-                        .as_ref().expect("replacement clip");
+                    let clip =
+                        subsystem.clips[buffers[index] as usize - 1].as_ref().expect("replacement clip");
                     let result = subsystem.mixer.as_mut().expect("mixer initialized").queue(source, clip);
                     let queue = mixer_result(*host, result)?;
                     subsystem.sources[i].pending.push(queue);
@@ -532,30 +519,15 @@ impl Subsystem {
             let s = &self.sources[i];
             (s.actor, s.location)
         };
-        let occlusion = if actor != 0 {
-            host.actor_info(actor)?.sound_occlusion
-        } else {
-            0
-        };
+        let occlusion = if actor != 0 { host.actor_info(actor)?.sound_occlusion } else { 0 };
         let mut radius = self.sources[i].radius;
-        let audible = host.level_is_audible_at(
-            vp.view_target_level,
-            location,
-            view_location,
-            actor,
-            occlusion,
-        )?;
+        let audible =
+            host.level_is_audible_at(vp.view_target_level, location, view_location, actor, occlusion)?;
         if !audible {
-            let region_source = host.level_point_region_zone(
-                vp.view_target_level,
-                vp.viewport_actor_level,
-                location,
-            )?;
-            radius *= host.level_radius_multiplier(
-                vp.view_target_level,
-                region_source,
-                self.region_listener_zone,
-            )?;
+            let region_source =
+                host.level_point_region_zone(vp.view_target_level, vp.viewport_actor_level, location)?;
+            radius *=
+                host.level_radius_multiplier(vp.view_target_level, region_source, self.region_listener_zone)?;
             self.sources[i].zone_radius = radius;
             radius *= OCCLUSION_FACTOR;
         } else {

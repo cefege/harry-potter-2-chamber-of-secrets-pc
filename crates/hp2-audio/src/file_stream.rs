@@ -134,10 +134,7 @@ thread_local! {
 }
 
 fn runtime(instance: *mut c_void) -> Option<Arc<Runtime>> {
-    lock(&RUNTIME)
-        .as_ref()
-        .filter(|r| Arc::as_ptr(r).cast_mut().cast::<c_void>() == instance)
-        .cloned()
+    lock(&RUNTIME).as_ref().filter(|r| Arc::as_ptr(r).cast_mut().cast::<c_void>() == instance).cloned()
 }
 fn valid_id(runtime: &Runtime, id: i32) -> Option<usize> {
     (id >= 0 && (id as usize) < runtime.streams.len()).then_some(id as usize)
@@ -184,10 +181,7 @@ struct XaState {
 }
 impl XaState {
     unsafe fn refeed(&mut self, samples: i32) -> bool {
-        unsafe {
-            self.decoder
-                .feed(self.encoded.as_ptr(), self.encoded.len() as i32, samples)
-        }
+        unsafe { self.decoder.feed(self.encoded.as_ptr(), self.encoded.len() as i32, samples) }
     }
 }
 
@@ -258,11 +252,7 @@ unsafe fn read_stream(stream: &mut Hp2Stream, bytes: i32, destination: *mut c_vo
                         || !produced_since_seek
                         || !(&mut *stream.tdd.cast::<hp2_codecs::vorbis::Decoder>()).seek_to_start()
                     {
-                        ptr::write_bytes(
-                            destination.cast::<u8>().add(count),
-                            0,
-                            bytes as usize - count,
-                        );
+                        ptr::write_bytes(destination.cast::<u8>().add(count), 0, bytes as usize - count);
                         stream.end_of_file = 1;
                         return false;
                     }
@@ -331,12 +321,7 @@ fn take_pending(runtime: &Runtime, stream: &mut Hp2Stream) -> *mut c_void {
 /// reserved at `index`. Shared by the asynchronous worker and the synchronous
 /// deterministic verification path so both use the same decoder, queue and
 /// cancellation lifecycle.
-fn complete_read(
-    runtime: &Runtime,
-    stream: &mut Hp2Stream,
-    index: usize,
-    destination: *mut c_void,
-) {
+fn complete_read(runtime: &Runtime, stream: &mut Hp2Stream, index: usize, destination: *mut c_void) {
     let succeeded = guard(
         "file_stream_read",
         false,
@@ -375,9 +360,8 @@ fn worker(runtime: Arc<Runtime>) {
             let destination = take_pending(&runtime, stream);
             // The pending requests are the unready completion tail. The read just
             // removed its first request, so locate its reservation directly.
-            let index =
-                (stream.completion_head + stream.completion_count - stream.pending_count - 1)
-                    % HP2_STREAM_CAPACITY;
+            let index = (stream.completion_head + stream.completion_count - stream.pending_count - 1)
+                % HP2_STREAM_CAPACITY;
             complete_read(&runtime, stream, index, destination);
         }
     }
@@ -402,10 +386,7 @@ pub unsafe extern "C" fn hp2_rs_stream_init(capacity: i32, output: *mut *mut c_v
         let mut records = Box::<[UnsafeCell<Hp2Stream>]>::new_uninit_slice(capacity as usize);
         ptr::write_bytes(records.as_mut_ptr(), 0, capacity as usize);
         let records = records.assume_init();
-        let locks = (0..capacity)
-            .map(|_| StreamLock::default())
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
+        let locks = (0..capacity).map(|_| StreamLock::default()).collect::<Vec<_>>().into_boxed_slice();
         let runtime = Arc::new(Runtime {
             streams: records,
             locks,
@@ -415,15 +396,9 @@ pub unsafe extern "C" fn hp2_rs_stream_init(capacity: i32, output: *mut *mut c_v
         #[cfg(not(target_family = "wasm"))]
         {
             let worker_runtime = Arc::clone(&runtime);
-            let started = thread::Builder::new()
-                .name("hp2-file-stream".into())
-                .spawn(move || {
-                    guard(
-                        "file_stream_worker",
-                        (),
-                        AssertUnwindSafe(|| worker(worker_runtime)),
-                    );
-                });
+            let started = thread::Builder::new().name("hp2-file-stream".into()).spawn(move || {
+                guard("file_stream_worker", (), AssertUnwindSafe(|| worker(worker_runtime)));
+            });
             let Ok(worker) = started else {
                 return 0;
             };
@@ -439,9 +414,7 @@ pub unsafe extern "C" fn hp2_rs_stream_init(capacity: i32, output: *mut *mut c_v
 /// Returns the current opaque manager identity, or null before init/after shutdown.
 pub extern "C" fn hp2_rs_stream_manager() -> *mut c_void {
     guard("hp2_rs_stream_manager", ptr::null_mut(), || {
-        lock(&RUNTIME)
-            .as_ref()
-            .map_or(ptr::null_mut(), |runtime| Arc::as_ptr(runtime).cast_mut().cast())
+        lock(&RUNTIME).as_ref().map_or(ptr::null_mut(), |runtime| Arc::as_ptr(runtime).cast_mut().cast())
     })
 }
 
@@ -479,9 +452,7 @@ unsafe fn create_resource(
     xa: bool,
     samples: i32,
 ) -> Result<bool, i32> {
-    if (xa && (!(3..=4).contains(&stream.kind) || samples < 0))
-        || (!xa && !(0..=2).contains(&stream.kind))
-    {
+    if (xa && (!(3..=4).contains(&stream.kind) || samples < 0)) || (!xa && !(0..=2).contains(&stream.kind)) {
         return Ok(false);
     }
     if !xa && stream.kind != 0 && stream.tdd.is_null() {
@@ -502,15 +473,9 @@ unsafe fn create_resource(
             if length > i32::MAX as usize {
                 return Ok(false);
             }
-            let bytes = if length == 0 {
-                &[]
-            } else {
-                std::slice::from_raw_parts(data, length)
-            };
-            let mut state = Box::new(XaState {
-                encoded: bytes.into(),
-                decoder: hp2_codecs::eaxa::Decoder::new(),
-            });
+            let bytes = if length == 0 { &[] } else { std::slice::from_raw_parts(data, length) };
+            let mut state =
+                Box::new(XaState { encoded: bytes.into(), decoder: hp2_codecs::eaxa::Decoder::new() });
             if !state.refeed(samples) {
                 return Ok(false);
             }
@@ -524,9 +489,8 @@ unsafe fn create_resource(
                 return Ok(false);
             };
             let mut path = Vec::with_capacity(capacity);
-            let Some(length) = hp2_core::path::native_path_to_utf8(
-                input, path.as_mut_ptr(), capacity - 1,
-            ) else {
+            let Some(length) = hp2_core::path::native_path_to_utf8(input, path.as_mut_ptr(), capacity - 1)
+            else {
                 return Ok(false);
             };
             path.set_len(length);
@@ -613,7 +577,6 @@ pub unsafe extern "C" fn hp2_rs_stream_create(
     })
 }
 
-
 /// # Safety
 /// A queued destination provides `chunk_size` writable bytes, with no sample-alignment
 /// requirement, until completed, cancelled, or destroy returns. Capacity counts
@@ -651,13 +614,8 @@ pub unsafe extern "C" fn hp2_rs_stream_request(
             // lifecycle the worker uses, but before returning, so a pending
             // chunk never waits on OS scheduling. The pending queue stays empty
             // and the completion ring keeps the production capacity bound.
-            let index =
-                (stream.completion_head + stream.completion_count) % HP2_STREAM_CAPACITY;
-            stream.completed_chunks[index] = Hp2StreamCompletion {
-                destination,
-                terminal: 0,
-                ready: 0,
-            };
+            let index = (stream.completion_head + stream.completion_count) % HP2_STREAM_CAPACITY;
+            stream.completed_chunks[index] = Hp2StreamCompletion { destination, terminal: 0, ready: 0 };
             stream.completion_count += 1;
             complete_read(&runtime, stream, index, destination);
             return 1;
@@ -667,11 +625,7 @@ pub unsafe extern "C" fn hp2_rs_stream_request(
             return 0;
         }
         let tail = (stream.completion_head + stream.completion_count) % HP2_STREAM_CAPACITY;
-        stream.completed_chunks[tail] = Hp2StreamCompletion {
-            destination,
-            terminal: 0,
-            ready: 0,
-        };
+        stream.completed_chunks[tail] = Hp2StreamCompletion { destination, terminal: 0, ready: 0 };
         stream.completion_count += 1;
         let tail = (stream.pending_head + stream.pending_count) % HP2_STREAM_CAPACITY;
         stream.pending_destinations[tail] = destination;
@@ -738,11 +692,7 @@ pub unsafe extern "C" fn hp2_rs_stream_alive(instance: *mut c_void, id: i32) -> 
 
 /// # Safety
 /// Queued destinations remain writable through this call when drain is nonzero.
-pub unsafe extern "C" fn hp2_rs_stream_destroy(
-    instance: *mut c_void,
-    id: i32,
-    drain: i32,
-) -> i32 {
+pub unsafe extern "C" fn hp2_rs_stream_destroy(instance: *mut c_void, id: i32, drain: i32) -> i32 {
     guard("hp2_rs_stream_destroy", 0, || unsafe {
         let _lifecycle = lock(&LIFECYCLE);
         let Some(runtime) = runtime(instance) else {
@@ -795,10 +745,9 @@ pub unsafe extern "C" fn hp2_rs_stream_leave(instance: *mut c_void, id: i32) {
     guard("hp2_rs_stream_leave", (), || {
         LEASES.with(|leases| {
             let mut leases = leases.borrow_mut();
-            if let Some(index) = leases
-                .iter()
-                .rposition(|lease| Arc::as_ptr(&lease.runtime).cast_mut().cast::<c_void>() == instance && lease.id as i32 == id)
-            {
+            if let Some(index) = leases.iter().rposition(|lease| {
+                Arc::as_ptr(&lease.runtime).cast_mut().cast::<c_void>() == instance && lease.id as i32 == id
+            }) {
                 drop(leases.remove(index));
             }
         });
@@ -928,10 +877,24 @@ mod tests {
         let destination = unsafe { bytes.as_mut_ptr().add(1) }.cast::<c_void>();
         let mut id = -1;
         // Initial read uses the production stream path: 2 samples, then EOF.
-        assert_eq!(unsafe {
-            hp2_rs_stream_create(manager.instance(), xa_source, (&mut source as *mut Source).cast(),
-                1, 2, 8, 1, destination, HP2_STREAM_XA, ptr::null_mut(), &mut id)
-        }, 0);
+        assert_eq!(
+            unsafe {
+                hp2_rs_stream_create(
+                    manager.instance(),
+                    xa_source,
+                    (&mut source as *mut Source).cast(),
+                    1,
+                    2,
+                    8,
+                    1,
+                    destination,
+                    HP2_STREAM_XA,
+                    ptr::null_mut(),
+                    &mut id,
+                )
+            },
+            0
+        );
         assert!(id >= 0);
         let mut expected = Vec::new();
         expected.extend_from_slice(&3i16.to_ne_bytes());
@@ -953,8 +916,17 @@ mod tests {
         // SAFETY: the source and output remain live for the synchronous create call.
         let status = unsafe {
             hp2_rs_stream_create(
-                manager.instance(), one_shot_xa_source, (&mut source as *mut OneShotSource).cast(),
-                1, 2, 8, 0, ptr::null_mut(), HP2_STREAM_XA_LOOPING, ptr::null_mut(), &mut id,
+                manager.instance(),
+                one_shot_xa_source,
+                (&mut source as *mut OneShotSource).cast(),
+                1,
+                2,
+                8,
+                0,
+                ptr::null_mut(),
+                HP2_STREAM_XA_LOOPING,
+                ptr::null_mut(),
+                &mut id,
             )
         };
         assert_eq!((status, id, source.calls), (0, 0, 1));
@@ -992,8 +964,17 @@ mod tests {
         // SAFETY: the source and output are live and the destination holds 4 bytes.
         let status = unsafe {
             hp2_rs_stream_create(
-                manager.instance(), one_shot_xa_source, (&mut source as *mut OneShotSource).cast(),
-                1, 0, 4, 1, destination, HP2_STREAM_XA_LOOPING, ptr::null_mut(), &mut id,
+                manager.instance(),
+                one_shot_xa_source,
+                (&mut source as *mut OneShotSource).cast(),
+                1,
+                0,
+                4,
+                1,
+                destination,
+                HP2_STREAM_XA_LOOPING,
+                ptr::null_mut(),
+                &mut id,
             )
         };
         assert_eq!((status, id, source.calls), (0, 0, 1));
@@ -1007,10 +988,7 @@ mod tests {
     fn full_ring_duplicate_destinations_and_wraparound_preserve_reservations() {
         let _serial = lock(&TEST_SERIAL);
         let manager = Manager::new(2);
-        let mut source = Source {
-            bytes: [0; 15],
-            status: 0,
-        };
+        let mut source = Source { bytes: [0; 15], status: 0 };
         let blocker = manager.xa(4, &mut source);
         let stream_id = manager.xa(4, &mut source);
         let instance = manager.instance();
@@ -1020,15 +998,9 @@ mod tests {
             hp2_rs_stream_enter(instance, blocker);
         }
         for _ in 0..HP2_STREAM_CAPACITY {
-            assert_eq!(
-                unsafe { hp2_rs_stream_request(instance, stream_id, destination) },
-                1
-            );
+            assert_eq!(unsafe { hp2_rs_stream_request(instance, stream_id, destination) }, 1);
         }
-        assert_eq!(
-            unsafe { hp2_rs_stream_request(instance, stream_id, destination) },
-            0
-        );
+        assert_eq!(unsafe { hp2_rs_stream_request(instance, stream_id, destination) }, 0);
         unsafe {
             hp2_rs_stream_leave(instance, blocker);
         }
@@ -1036,10 +1008,7 @@ mod tests {
         // retain one completion per accepted request, not collapse into a map.
         for _ in 0..HP2_STREAM_CAPACITY + 7 {
             assert_eq!(pop(instance, stream_id), (destination, 0));
-            assert_eq!(
-                unsafe { hp2_rs_stream_request(instance, stream_id, destination) },
-                1
-            );
+            assert_eq!(unsafe { hp2_rs_stream_request(instance, stream_id, destination) }, 1);
         }
         for _ in 0..HP2_STREAM_CAPACITY {
             assert_eq!(pop(instance, stream_id), (destination, 0));
@@ -1048,12 +1017,7 @@ mod tests {
         let mut untouched_terminal = 77;
         assert_eq!(
             unsafe {
-                hp2_rs_stream_pop(
-                    instance,
-                    stream_id,
-                    &mut untouched_destination,
-                    &mut untouched_terminal,
-                )
+                hp2_rs_stream_pop(instance, stream_id, &mut untouched_destination, &mut untouched_terminal)
             },
             0
         );
@@ -1065,10 +1029,7 @@ mod tests {
     fn leave_remains_available_while_shutdown_holds_lifecycle() {
         let _serial = lock(&TEST_SERIAL);
         let manager = Manager::new(1);
-        let mut source = Source {
-            bytes: [0; 15],
-            status: 0,
-        };
+        let mut source = Source { bytes: [0; 15], status: 0 };
         let stream_id = manager.xa(4, &mut source);
         let instance = manager.instance();
         let live = runtime(instance).unwrap();
@@ -1082,10 +1043,7 @@ mod tests {
         });
         let deadline = Instant::now() + Duration::from_secs(5);
         while !lock(&live.work).stop {
-            assert!(
-                Instant::now() < deadline,
-                "shutdown did not request worker stop"
-            );
+            assert!(Instant::now() < deadline, "shutdown did not request worker stop");
             thread::yield_now();
         }
         // Destroy holds LIFECYCLE and cannot finish while the lease is held.
@@ -1101,10 +1059,7 @@ mod tests {
     fn callback_failure_resets_reservation_and_propagates_status() {
         let _serial = lock(&TEST_SERIAL);
         let manager = Manager::new(1);
-        let mut source = Source {
-            bytes: [0; 15],
-            status: 37,
-        };
+        let mut source = Source { bytes: [0; 15], status: 37 };
         let mut id = 123;
         assert_eq!(
             unsafe {
@@ -1133,9 +1088,7 @@ mod tests {
     // re-exec of this test binary. This exercises the public stream ABI only.
     #[test]
     fn deterministic_request_publishes_completion_before_returning() {
-        if std::env::var_os(crate::verification::ENV).as_deref()
-            != Some(std::ffi::OsStr::new("1"))
-        {
+        if std::env::var_os(crate::verification::ENV).as_deref() != Some(std::ffi::OsStr::new("1")) {
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
@@ -1156,41 +1109,26 @@ mod tests {
         }
         let _serial = lock(&TEST_SERIAL);
         let manager = Manager::new(1);
-        let mut source = Source {
-            bytes: [0; 15],
-            status: 0,
-        };
+        let mut source = Source { bytes: [0; 15], status: 0 };
         let stream_id = manager.xa(4, &mut source);
         let instance = manager.instance();
         let mut samples = [0i16; 1];
         let destination = samples.as_mut_ptr().cast::<c_void>();
-        assert_eq!(
-            unsafe { hp2_rs_stream_request(instance, stream_id, destination) },
-            1
-        );
+        assert_eq!(unsafe { hp2_rs_stream_request(instance, stream_id, destination) }, 1);
         // The work queue was never armed: the completion was produced inline.
         assert_eq!(lock(&runtime(instance).unwrap().work).pending, 0);
         // No worker turn has been requested or awaited; the completion must
         // already be visible.
         let mut reported = ptr::null_mut();
         let mut terminal = -1;
-        assert_eq!(
-            unsafe { hp2_rs_stream_pop(instance, stream_id, &mut reported, &mut terminal) },
-            1
-        );
+        assert_eq!(unsafe { hp2_rs_stream_pop(instance, stream_id, &mut reported, &mut terminal) }, 1);
         assert_eq!(reported, destination);
         assert_eq!(terminal, 0);
         // The completion ring still bounds outstanding requests exactly like
         // the asynchronous path.
         for _ in 0..HP2_STREAM_CAPACITY {
-            assert_eq!(
-                unsafe { hp2_rs_stream_request(instance, stream_id, destination) },
-                1
-            );
+            assert_eq!(unsafe { hp2_rs_stream_request(instance, stream_id, destination) }, 1);
         }
-        assert_eq!(
-            unsafe { hp2_rs_stream_request(instance, stream_id, destination) },
-            0
-        );
+        assert_eq!(unsafe { hp2_rs_stream_request(instance, stream_id, destination) }, 0);
     }
 }

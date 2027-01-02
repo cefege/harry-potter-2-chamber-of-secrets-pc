@@ -13,14 +13,38 @@ struct Address {
 
 #[link(name = "CoreAudio", kind = "framework")]
 unsafe extern "C" {
-    fn AudioObjectGetPropertyDataSize(object: u32, address: *const Address, qualifier_size: u32, qualifier: *const c_void, size: *mut u32) -> i32;
-    fn AudioObjectGetPropertyData(object: u32, address: *const Address, qualifier_size: u32, qualifier: *const c_void, size: *mut u32, data: *mut c_void) -> i32;
+    fn AudioObjectGetPropertyDataSize(
+        object: u32,
+        address: *const Address,
+        qualifier_size: u32,
+        qualifier: *const c_void,
+        size: *mut u32,
+    ) -> i32;
+    fn AudioObjectGetPropertyData(
+        object: u32,
+        address: *const Address,
+        qualifier_size: u32,
+        qualifier: *const c_void,
+        size: *mut u32,
+        data: *mut c_void,
+    ) -> i32;
 }
 
 #[link(name = "AudioToolbox", kind = "framework")]
 unsafe extern "C" {
-    fn AudioFormatGetPropertyInfo(property: u32, specifier_size: u32, specifier: *const c_void, size: *mut u32) -> i32;
-    fn AudioFormatGetProperty(property: u32, specifier_size: u32, specifier: *const c_void, size: *mut u32, data: *mut c_void) -> i32;
+    fn AudioFormatGetPropertyInfo(
+        property: u32,
+        specifier_size: u32,
+        specifier: *const c_void,
+        size: *mut u32,
+    ) -> i32;
+    fn AudioFormatGetProperty(
+        property: u32,
+        specifier_size: u32,
+        specifier: *const c_void,
+        size: *mut u32,
+        data: *mut c_void,
+    ) -> i32;
 }
 
 /// Gets the output stream's speaker order rather than guessing from its count.
@@ -29,19 +53,31 @@ pub(crate) fn layout(channels: usize) -> Result<SpeakerLayout, String> {
         return SpeakerLayout::new(&[Speaker::Mono]).ok_or_else(|| "invalid mono output layout".to_owned());
     }
     if channels == 2 {
-        return SpeakerLayout::new(&[Speaker::FrontLeft, Speaker::FrontRight]).ok_or_else(|| "invalid stereo output layout".to_owned());
+        return SpeakerLayout::new(&[Speaker::FrontLeft, Speaker::FrontRight])
+            .ok_or_else(|| "invalid stereo output layout".to_owned());
     }
 
-    let default = Address { selector: u32::from_be_bytes(*b"dOut"), scope: u32::from_be_bytes(*b"glob"), element: 0 };
+    let default =
+        Address { selector: u32::from_be_bytes(*b"dOut"), scope: u32::from_be_bytes(*b"glob"), element: 0 };
     let mut device = 0_u32;
     let mut size = std::mem::size_of::<u32>() as u32;
     // SAFETY: CoreAudio writes one UInt32 device ID to the supplied aligned storage.
-    let status = unsafe { AudioObjectGetPropertyData(1, &default, 0, std::ptr::null(), &mut size, (&mut device as *mut u32).cast()) };
+    let status = unsafe {
+        AudioObjectGetPropertyData(
+            1,
+            &default,
+            0,
+            std::ptr::null(),
+            &mut size,
+            (&mut device as *mut u32).cast(),
+        )
+    };
     if status != 0 || size != 4 || device == 0 {
         return Err(format!("cannot identify CoreAudio default output device ({status})"));
     }
 
-    let address = Address { selector: u32::from_be_bytes(*b"srnd"), scope: u32::from_be_bytes(*b"outp"), element: 0 };
+    let address =
+        Address { selector: u32::from_be_bytes(*b"srnd"), scope: u32::from_be_bytes(*b"outp"), element: 0 };
     let mut bytes = 0_u32;
     // SAFETY: the device ID and property address came from CoreAudio.
     let status = unsafe { AudioObjectGetPropertyDataSize(device, &address, 0, std::ptr::null(), &mut bytes) };
@@ -50,7 +86,9 @@ pub(crate) fn layout(channels: usize) -> Result<SpeakerLayout, String> {
     }
     let mut raw = vec![0_u32; bytes as usize / 4];
     // SAFETY: raw is aligned and contains exactly the requested number of bytes.
-    let status = unsafe { AudioObjectGetPropertyData(device, &address, 0, std::ptr::null(), &mut bytes, raw.as_mut_ptr().cast()) };
+    let status = unsafe {
+        AudioObjectGetPropertyData(device, &address, 0, std::ptr::null(), &mut bytes, raw.as_mut_ptr().cast())
+    };
     if status != 0 || bytes as usize > raw.len() * 4 || bytes < 12 {
         return Err(format!("cannot read CoreAudio output channel layout ({status})"));
     }
@@ -66,13 +104,23 @@ pub(crate) fn layout(channels: usize) -> Result<SpeakerLayout, String> {
         };
         let mut expanded_bytes = 0_u32;
         // SAFETY: AudioFormat expects a pointer to one UInt32 tag or bitmap.
-        let status = unsafe { AudioFormatGetPropertyInfo(property, 4, (&specifier as *const u32).cast(), &mut expanded_bytes) };
+        let status = unsafe {
+            AudioFormatGetPropertyInfo(property, 4, (&specifier as *const u32).cast(), &mut expanded_bytes)
+        };
         if status != 0 || expanded_bytes < 12 || !expanded_bytes.is_multiple_of(4) {
             return Err(format!("cannot expand CoreAudio output layout ({status})"));
         }
         let mut expanded = vec![0_u32; expanded_bytes as usize / 4];
         // SAFETY: expanded is aligned and large enough for AudioFormat's declared result.
-        let status = unsafe { AudioFormatGetProperty(property, 4, (&specifier as *const u32).cast(), &mut expanded_bytes, expanded.as_mut_ptr().cast()) };
+        let status = unsafe {
+            AudioFormatGetProperty(
+                property,
+                4,
+                (&specifier as *const u32).cast(),
+                &mut expanded_bytes,
+                expanded.as_mut_ptr().cast(),
+            )
+        };
         if status != 0 || expanded_bytes as usize > expanded.len() * 4 || expanded_bytes < 12 {
             return Err(format!("cannot expand CoreAudio output layout ({status})"));
         }

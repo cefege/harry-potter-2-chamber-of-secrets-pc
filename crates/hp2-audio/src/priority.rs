@@ -59,11 +59,7 @@ pub fn sound_priority(
         1.0
     };
     volume * radius_factor
-        + if flags & SF_HAS_LIP_SYNC != 0 {
-            4.0
-        } else {
-            0.0
-        }
+        + if flags & SF_HAS_LIP_SYNC != 0 { 4.0 } else { 0.0 }
         + if flags & SF_MUSIC != 0 { 2.0 } else { 0.0 }
         + if flags & SF_NO3D != 0 { 1.0 } else { 0.0 }
 }
@@ -178,11 +174,7 @@ mod tests {
     use super::*;
 
     fn slot(has_sound: bool, id: i32, priority: f32) -> SourceSlot {
-        SourceSlot {
-            has_sound,
-            id,
-            priority,
-        }
+        SourceSlot { has_sound, id, priority }
     }
 
     // The mirror test below is a literal copy of the deleted C++ test
@@ -307,10 +299,7 @@ mod tests {
         assert_eq!(sound_priority(0.0, 0.0, 100.0, 0.0, SF_HAS_LIP_SYNC), 4.0);
         assert_eq!(sound_priority(0.0, 0.0, 100.0, 0.0, SF_MUSIC), 2.0);
         assert_eq!(sound_priority(0.0, 0.0, 100.0, 0.0, SF_NO3D), 1.0);
-        assert_eq!(
-            sound_priority(0.0, 0.0, 100.0, 0.0, SF_HAS_LIP_SYNC | SF_MUSIC | SF_NO3D),
-            7.0
-        );
+        assert_eq!(sound_priority(0.0, 0.0, 100.0, 0.0, SF_HAS_LIP_SYNC | SF_MUSIC | SF_NO3D), 7.0);
     }
 
     // find_least_important_sound: pinned by
@@ -321,14 +310,7 @@ mod tests {
     // slot.volume exactly, letting volume double as a priority proxy.
 
     fn li_slot(sound: usize, id: i32, volume: f32) -> LeastImportantSlot {
-        LeastImportantSlot {
-            sound,
-            id,
-            dist_squared: 0.0,
-            volume,
-            radius: 0.0,
-            flags: 0,
-        }
+        LeastImportantSlot { sound, id, dist_squared: 0.0, volume, radius: 0.0, flags: 0 }
     }
 
     #[test]
@@ -356,9 +338,9 @@ mod tests {
         let slots = [
             li_slot(0xAAAA, SLOT_MISC * 2, 10.0), // index 0
             li_slot(0xAAAA, SLOT_MISC * 2, 5.0),  // index 1: lowest eligible
-            li_slot(0xAAAA, SLOT_TALK_ID, 1.0), // index 2: lower still, but SLOT_Talk is protected
-            li_slot(0xAAAA, SLOT_MISC * 2, 5.0), // index 3: ties index 1, must not win
-            li_slot(0xBBBB, SLOT_MISC * 2, 0.5), // index 4: a different sound, never exceeds the count
+            li_slot(0xAAAA, SLOT_TALK_ID, 1.0),   // index 2: lower still, but SLOT_Talk is protected
+            li_slot(0xAAAA, SLOT_MISC * 2, 5.0),  // index 3: ties index 1, must not win
+            li_slot(0xBBBB, SLOT_MISC * 2, 0.5),  // index 4: a different sound, never exceeds the count
         ];
         assert_eq!(find_least_important_sound(&slots, 0, 100.0), 1);
     }
@@ -372,10 +354,7 @@ mod tests {
             li_slot(0xAAAA, SLOT_MISC * 2, 1.0),
             li_slot(0xAAAA, SLOT_MISC * 2, 2.0),
         ];
-        assert_eq!(
-            find_least_important_sound(&slots, 0xAAAA, 100.0),
-            INDEX_NONE
-        );
+        assert_eq!(find_least_important_sound(&slots, 0xAAAA, 100.0), INDEX_NONE);
     }
 
     #[test]
@@ -392,10 +371,7 @@ mod tests {
             li_slot(0, SLOT_MISC * 2, 1.0),
             li_slot(0, SLOT_MISC * 2, 2.0),
         ];
-        assert_eq!(
-            find_least_important_sound(&slots, 0xFFFF, 100.0),
-            INDEX_NONE
-        );
+        assert_eq!(find_least_important_sound(&slots, 0xFFFF, 100.0), INDEX_NONE);
     }
 
     #[test]

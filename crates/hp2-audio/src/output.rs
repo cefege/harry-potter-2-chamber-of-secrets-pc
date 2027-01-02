@@ -23,7 +23,9 @@ pub fn render_offline<S: Signal<Frame = [f32; 2]> + ?Sized>(
     sample_rate: u32,
     frames: &mut [[f32; 2]],
 ) -> Result<(), OutputError> {
-    if sample_rate == 0 { return Err(OutputError); }
+    if sample_rate == 0 {
+        return Err(OutputError);
+    }
     oddio::run(signal, sample_rate, frames);
     Ok(())
 }
@@ -79,7 +81,9 @@ mod browser {
             })
         }
 
-        pub fn has_stream_error(&self) -> bool { false }
+        pub fn has_stream_error(&self) -> bool {
+            false
+        }
     }
 
     impl Drop for Output {
@@ -91,8 +95,8 @@ mod browser {
 
 #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android", windows))]
 mod platform {
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use cpal::{FromSample, SampleFormat, SizedSample};
@@ -108,8 +112,10 @@ mod platform {
 
     impl std::fmt::Debug for Output {
         fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.debug_struct("Output").field("sample_rate", &self.sample_rate)
-                .field("stream_error", &self.has_stream_error()).finish_non_exhaustive()
+            f.debug_struct("Output")
+                .field("sample_rate", &self.sample_rate)
+                .field("stream_error", &self.has_stream_error())
+                .finish_non_exhaustive()
         }
     }
 
@@ -121,13 +127,17 @@ mod platform {
         pub fn open<C>(
             create: impl FnOnce(u32, SpeakerLayout, bool) -> Result<(MixerSignal, C), String> + Send + 'static,
         ) -> Result<(Self, C), String> {
-            let device = cpal::default_host().default_output_device()
+            let device = cpal::default_host()
+                .default_output_device()
                 .ok_or_else(|| "no default audio output device".to_owned())?;
-            let config = device.default_output_config().map_err(|e| format!("querying output configuration: {e}"))?;
+            let config =
+                device.default_output_config().map_err(|e| format!("querying output configuration: {e}"))?;
             #[cfg(windows)]
             let config = windows_pcm_config(&device, config)?;
             let sample_rate = config.sample_rate();
-            if sample_rate == 0 { return Err("audio sample rate must be nonzero".to_owned()); }
+            if sample_rate == 0 {
+                return Err("audio sample rate must be nonzero".to_owned());
+            }
             #[cfg(target_os = "macos")]
             let layout = crate::mac_output_route::layout(usize::from(config.channels()))?;
             // Windows and phones: mono or the default stereo layout.
@@ -158,13 +168,16 @@ mod platform {
                 SampleFormat::F32 => build_stream::<f32>(&device, &stream_config, signal, error_flag),
                 SampleFormat::F64 => build_stream::<f64>(&device, &stream_config, signal, error_flag),
                 _ => return Err("output device has an unsupported PCM format".to_owned()),
-            }.map_err(|e| format!("building audio output stream: {e}"))?;
+            }
+            .map_err(|e| format!("building audio output stream: {e}"))?;
             stream.play().map_err(|e| format!("starting audio output stream: {e}"))?;
             Ok((Self { _stream: stream, sample_rate, stream_error }, control))
         }
 
         /// Whether the stream has reported an asynchronous error.
-        pub fn has_stream_error(&self) -> bool { self.stream_error.load(Ordering::Relaxed) }
+        pub fn has_stream_error(&self) -> bool {
+            self.stream_error.load(Ordering::Relaxed)
+        }
     }
 
     #[cfg(windows)]
@@ -178,13 +191,16 @@ mod platform {
         // CPAL does not expose the WASAPI channel mask. Negotiate stereo
         // instead of assuming how an arbitrary multichannel route is wired.
         let rate = default.sample_rate();
-        let stereo = device.supported_output_configs()
+        let stereo = device
+            .supported_output_configs()
             .map_err(|error| format!("querying stereo output format: {error}"))?
             .filter(|format| format.channels() == 2)
-            .max_by_key(|format| (
-                format.min_sample_rate() <= rate && rate <= format.max_sample_rate(),
-                format.sample_format() == SampleFormat::F32,
-            ))
+            .max_by_key(|format| {
+                (
+                    format.min_sample_rate() <= rate && rate <= format.max_sample_rate(),
+                    format.sample_format() == SampleFormat::F32,
+                )
+            })
             .ok_or_else(|| "default Windows output does not accept stereo PCM".to_owned())?;
         let rate = rate.clamp(stereo.min_sample_rate(), stereo.max_sample_rate());
         Ok(stereo.with_sample_rate(rate))
@@ -197,15 +213,24 @@ mod platform {
         error_flag: Arc<AtomicBool>,
     ) -> Result<cpal::Stream, cpal::BuildStreamError> {
         let channels = usize::from(config.channels);
-        device.build_output_stream(config, move |data: &mut [T], _| {
-            let mut samples = [0.0; 256 * 8];
-            for chunk in data.chunks_mut(256 * channels) {
-                signal.render_interleaved(&mut samples[..chunk.len()]);
-                for (out, &sample) in chunk.iter_mut().zip(&samples) {
-                    let sample = if sample.is_nan() { 0.0 } else { sample.clamp(-1.0, f32::from_bits(0x3f7f_ffff)) };
-                    *out = T::from_sample(sample);
+        device.build_output_stream(
+            config,
+            move |data: &mut [T], _| {
+                let mut samples = [0.0; 256 * 8];
+                for chunk in data.chunks_mut(256 * channels) {
+                    signal.render_interleaved(&mut samples[..chunk.len()]);
+                    for (out, &sample) in chunk.iter_mut().zip(&samples) {
+                        let sample = if sample.is_nan() {
+                            0.0
+                        } else {
+                            sample.clamp(-1.0, f32::from_bits(0x3f7f_ffff))
+                        };
+                        *out = T::from_sample(sample);
+                    }
                 }
-            }
-        }, move |_| error_flag.store(true, Ordering::Relaxed), None)
+            },
+            move |_| error_flag.store(true, Ordering::Relaxed),
+            None,
+        )
     }
 }

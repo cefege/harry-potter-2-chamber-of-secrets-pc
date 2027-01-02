@@ -47,16 +47,10 @@ impl Subsystem {
             filename.push_str(".ogg");
         }
 
-        host.log(
-            LogKind::DevMusic,
-            &format!("PlayMusic request: {} -> {}", song, filename),
-        )?;
+        host.log(LogKind::DevMusic, &format!("PlayMusic request: {} -> {}", song, filename))?;
         let music = host.music_sound_new(&filename)?;
         if music == 0 {
-            host.log(
-                LogKind::Warning,
-                &format!("PlayMusic could not allocate {}", filename),
-            )?;
+            host.log(LogKind::Warning, &format!("PlayMusic could not allocate {}", filename))?;
             return Ok(0);
         }
 
@@ -76,16 +70,10 @@ impl Subsystem {
         };
         let source_index = self.play_sound(host, cfg, &request)?;
         if source_index < 0 {
-            host.log(
-                LogKind::Warning,
-                &format!("PlayMusic could not start {}", filename),
-            )?;
+            host.log(LogKind::Warning, &format!("PlayMusic could not start {}", filename))?;
             return Ok(0);
         }
-        host.log(
-            LogKind::DevMusic,
-            &format!("PlayMusic started source {}: {}", source_index, filename),
-        )?;
+        host.log(LogKind::DevMusic, &format!("PlayMusic started source {}: {}", source_index, filename))?;
         Ok(source_index + 1)
     }
 
@@ -115,11 +103,7 @@ impl Subsystem {
 
     /// `UALAudioSubsystem::StopAllMusic`. Always returns 0 in the original, so
     /// it returns nothing here.
-    pub fn stop_all_music<H: Host + ?Sized>(
-        &mut self,
-        host: &mut H,
-        fade_out_time: f32,
-    ) -> HostResult<()> {
+    pub fn stop_all_music<H: Host + ?Sized>(&mut self, host: &mut H, fade_out_time: f32) -> HostResult<()> {
         for i in 0..self.sources.len() {
             if (self.sources[i].flags & SF_MUSIC) != 0 {
                 self.stop_music(host, i as i32 + 1, fade_out_time)?;

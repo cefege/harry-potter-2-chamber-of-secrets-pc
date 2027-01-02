@@ -27,15 +27,9 @@ pub struct RadiusStep {
 /// `else UsedRadius = Radius;`
 pub fn transition(used_radius: f32, radius: f32, elapsed: f32) -> RadiusStep {
     if elapsed < 1.0 {
-        RadiusStep {
-            radius: lerp(used_radius, radius, elapsed),
-            used_radius,
-        }
+        RadiusStep { radius: lerp(used_radius, radius, elapsed), used_radius }
     } else {
-        RadiusStep {
-            radius,
-            used_radius: radius,
-        }
+        RadiusStep { radius, used_radius: radius }
     }
 }
 

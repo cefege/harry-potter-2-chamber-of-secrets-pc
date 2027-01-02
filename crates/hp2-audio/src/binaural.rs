@@ -110,12 +110,7 @@ impl Binaural {
         let sphere = HrirSphere::new(resampled.as_deref().unwrap_or(DATA), sample_rate)
             .map_err(|_| BinauralInitError::InvalidDataset)?;
         let processor = HrtfProcessor::new(sphere, 1, frame_len);
-        Ok(Self {
-            processor,
-            sample_rate,
-            frame_len,
-            history_len: impulse_len - 1,
-        })
+        Ok(Self { processor, sample_rate, frame_len, history_len: impulse_len - 1 })
     }
 
     /// Device sample rate in hertz used to initialize this processor.
@@ -218,9 +213,7 @@ impl BinauralSource {
 }
 
 fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, BinauralInitError> {
-    let data = bytes
-        .get(offset..offset + 4)
-        .ok_or(BinauralInitError::InvalidDataset)?;
+    let data = bytes.get(offset..offset + 4).ok_or(BinauralInitError::InvalidDataset)?;
     Ok(u32::from_le_bytes([data[0], data[1], data[2], data[3]]))
 }
 
@@ -272,7 +265,10 @@ fn resample_dataset(data: &[u8], sample_rate: u32) -> Result<(Vec<u8>, usize), B
                     let window = 0.5 + 0.5 * (std::f64::consts::PI * x / RESAMPLE_LOBES).cos();
                     let offset = i * 4;
                     let sample = f32::from_le_bytes([
-                        samples[offset], samples[offset + 1], samples[offset + 2], samples[offset + 3],
+                        samples[offset],
+                        samples[offset + 1],
+                        samples[offset + 2],
+                        samples[offset + 3],
                     ]);
                     value += f64::from(sample) * sinc * window * cutoff / ratio;
                 }

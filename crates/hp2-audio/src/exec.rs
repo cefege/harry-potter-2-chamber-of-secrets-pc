@@ -57,17 +57,15 @@ impl Subsystem {
                 let id = self.sources[i].id;
                 let handle = host.sound_get_handle(sound, id)?;
                 let stream = &self.streams[stream_index(handle)];
-                let streaming_buffer_size = if info.is_ogg {
-                    OGGVORBIS_STREAM_CHUNKSIZE
-                } else {
-                    XA_STREAM_CHUNKSIZE
-                };
+                let streaming_buffer_size =
+                    if info.is_ogg { OGGVORBIS_STREAM_CHUNKSIZE } else { XA_STREAM_CHUNKSIZE };
                 overhead += streaming_buffer_size;
 
                 let mut sum: i32 = 0;
                 for j in 0..stream.st.num_buffers {
                     sum += self.clips[stream.st.buffers[j] as usize - 1]
-                        .as_ref().map_or(0, |clip| clip.byte_len() as i32);
+                        .as_ref()
+                        .map_or(0, |clip| clip.byte_len() as i32);
                 }
                 al_buffer_size = sum;
 
@@ -82,8 +80,8 @@ impl Subsystem {
                 let handle = host.sound_get_handle(sound, -1)?;
                 let index = usize::try_from(handle - 1).expect("non-streaming sound has a buffer");
                 let buffer = self.buffers[index].buffer;
-                al_buffer_size = self.clips[buffer as usize - 1]
-                    .as_ref().map_or(0, |clip| clip.byte_len() as i32);
+                al_buffer_size =
+                    self.clips[buffer as usize - 1].as_ref().map_or(0, |clip| clip.byte_len() as i32);
                 host.output(&format!(
                     "Sound:  Name = {}  Sound data = {}K  ALAudio buffer = {}K",
                     name,
@@ -96,11 +94,7 @@ impl Subsystem {
             total_mem += overhead + data_size;
         }
 
-        host.output(&format!(
-            "Total memory = {}K  Overhead = {}K",
-            total_mem / 1024,
-            overhead / 1024
-        ))?;
+        host.output(&format!("Total memory = {}K  Overhead = {}K", total_mem / 1024, overhead / 1024))?;
         Ok(())
     }
 }

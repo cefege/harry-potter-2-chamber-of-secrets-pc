@@ -24,11 +24,7 @@ pub fn ambient_source_id(actor_index: i32) -> i32 {
 /// Flags an ambient sound starts with (`ALAudioSubsystem.cpp:1460` owned,
 /// `:1480` occluded/distance-gated).
 pub fn ambient_flags(owned: bool) -> i32 {
-    if owned {
-        SF_LOOPING | SF_NO3D | SF_UPDATE_PITCH
-    } else {
-        SF_LOOPING | SF_UPDATE_PITCH
-    }
+    if owned { SF_LOOPING | SF_NO3D | SF_UPDATE_PITCH } else { SF_LOOPING | SF_UPDATE_PITCH }
 }
 
 /// `HandleAmbience` admission (`ALAudioSubsystem.cpp:1455-1482`). Owned actors
@@ -52,11 +48,7 @@ pub fn ambient_admitted(
 
 /// `UpdateAmbience` stop rule (`ALAudioSubsystem.cpp:1514-1524`): a playing
 /// ambient source is stopped once `dist_squared > Square(zone_radius*max)`.
-pub fn ambient_out_of_range(
-    dist_squared: f32,
-    zone_radius: f32,
-    max_radius_multiplier: f32,
-) -> bool {
+pub fn ambient_out_of_range(dist_squared: f32, zone_radius: f32, max_radius_multiplier: f32) -> bool {
     let reach = zone_radius * max_radius_multiplier;
     dist_squared > reach * reach
 }
@@ -92,23 +84,13 @@ mod tests {
         (0..n)
             .map(|i| {
                 x = x.wrapping_mul(1103515245).wrapping_add(12345) & 0x7fff_ffff;
-                Entry {
-                    priority: (x % 7) as f32,
-                    id: i as i32,
-                }
+                Entry { priority: (x % 7) as f32, id: i as i32 }
             })
             .collect()
     }
 
     fn entries(priorities: &[f32]) -> Vec<Entry> {
-        priorities
-            .iter()
-            .enumerate()
-            .map(|(i, &p)| Entry {
-                priority: p,
-                id: i as i32,
-            })
-            .collect()
+        priorities.iter().enumerate().map(|(i, &p)| Entry { priority: p, id: i as i32 }).collect()
     }
 
     fn order(list: &[Entry]) -> Vec<i32> {
@@ -126,13 +108,8 @@ mod tests {
     /// original algorithm's, not a stable sort.
     #[test]
     fn sort_order_with_ties_matches_cpp_quicksort_path() {
-        let a = entries(&[
-            5., 1., 5., 3., 5., 2., 5., 4., 5., 0., 5., 5., 1., 9., 9., 0.,
-        ]);
-        assert_eq!(
-            sorted(a),
-            [13, 14, 8, 0, 10, 2, 6, 4, 11, 7, 3, 5, 1, 12, 9, 15]
-        );
+        let a = entries(&[5., 1., 5., 3., 5., 2., 5., 4., 5., 0., 5., 5., 1., 9., 9., 0.]);
+        assert_eq!(sorted(a), [13, 14, 8, 0, 10, 2, 6, 4, 11, 7, 3, 5, 1, 12, 9, 15]);
     }
 
     #[test]
@@ -152,9 +129,9 @@ mod tests {
         assert_eq!(
             sorted(lcg_entries(50)),
             [
-                44, 1, 27, 48, 43, 14, 19, 18, 36, 32, 46, 11, 37, 23, 29, 15, 22, 21, 49, 25, 7,
-                2, 47, 45, 0, 30, 26, 38, 41, 31, 35, 40, 24, 33, 3, 16, 8, 28, 13, 5, 10, 9, 42,
-                6, 39, 12, 4, 20, 34, 17
+                44, 1, 27, 48, 43, 14, 19, 18, 36, 32, 46, 11, 37, 23, 29, 15, 22, 21, 49, 25, 7, 2, 47, 45,
+                0, 30, 26, 38, 41, 31, 35, 40, 24, 33, 3, 16, 8, 28, 13, 5, 10, 9, 42, 6, 39, 12, 4, 20, 34,
+                17
             ]
         );
     }
@@ -201,11 +178,7 @@ mod tests {
         let expected = [true, true, false, true, false, false, false, true];
         for (k, (case, want)) in cases.iter().zip(expected).enumerate() {
             let &(owned, dist, radius, rm, mult) = case;
-            assert_eq!(
-                ambient_admitted(owned, dist, radius, rm, mult),
-                want,
-                "case {k}"
-            );
+            assert_eq!(ambient_admitted(owned, dist, radius, rm, mult), want, "case {k}");
         }
     }
 

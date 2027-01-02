@@ -202,12 +202,7 @@ pub trait Host {
         location: Vec3,
     ) -> HostResult<i32>;
     /// `level->CalculateRadiusMultiplier(zone_a, zone_b)`.
-    fn level_radius_multiplier(
-        &mut self,
-        level: usize,
-        zone_a: i32,
-        zone_b: i32,
-    ) -> HostResult<f32>;
+    fn level_radius_multiplier(&mut self, level: usize, zone_a: i32, zone_b: i32) -> HostResult<f32>;
     fn viewport_info(&mut self, viewport: usize) -> HostResult<ViewportInfo>;
     /// `Level->Actors.Num()`.
     fn level_actor_count(&mut self, level: usize) -> HostResult<usize>;
@@ -218,5 +213,4 @@ pub trait Host {
     fn lipsync_start(&mut self, actor: usize) -> HostResult<usize>;
     fn lipsync_set_frame(&mut self, channel: usize, sound: usize, elapsed: f32) -> HostResult<()>;
     fn lipsync_release(&mut self, channel: usize) -> HostResult<()>;
-
 }

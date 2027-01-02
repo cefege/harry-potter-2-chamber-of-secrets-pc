@@ -67,10 +67,7 @@ const PLAYINGSOUNDSTATS: [TChar; 18] = wide(b"PLAYINGSOUNDSTATS\0");
 /// a NUL-terminated native TCHAR string valid throughout the call. Callbacks
 /// must contain native exceptions, return status, and not invalidate command
 /// storage or the services table. A null command is unhandled.
-pub unsafe fn exec(
-    services: &Hp2AudioConsoleServices,
-    mut command: *const TChar,
-) -> Result<bool, i32> {
+pub unsafe fn exec(services: &Hp2AudioConsoleServices, mut command: *const TChar) -> Result<bool, i32> {
     if command.is_null() {
         return Ok(false);
     }

@@ -32,7 +32,9 @@ fn override_setting() -> Result<Option<bool>, String> {
         Ok(value) if value.eq_ignore_ascii_case("auto") => Ok(None),
         Ok(value) => Err(format!("invalid HP2_AUDIO_HRTF value {value:?}; expected auto, on or off")),
         Err(std::env::VarError::NotPresent) => Ok(None),
-        Err(std::env::VarError::NotUnicode(_)) => Err("HP2_AUDIO_HRTF is not Unicode; expected auto, on or off".to_owned()),
+        Err(std::env::VarError::NotUnicode(_)) => {
+            Err("HP2_AUDIO_HRTF is not Unicode; expected auto, on or off".to_owned())
+        }
     }
 }
 
@@ -66,7 +68,14 @@ fn automatic() -> Result<bool, String> {
         // SAFETY: the address and output storage use CoreAudio's documented
         // property ABI, and both queried properties have a UInt32 value.
         let status = unsafe {
-            AudioObjectGetPropertyData(object, &address, 0, std::ptr::null(), &mut size, (&mut value as *mut u32).cast())
+            AudioObjectGetPropertyData(
+                object,
+                &address,
+                0,
+                std::ptr::null(),
+                &mut size,
+                (&mut value as *mut u32).cast(),
+            )
         };
         (status == 0 && size == std::mem::size_of::<u32>() as u32).then_some(value)
     }

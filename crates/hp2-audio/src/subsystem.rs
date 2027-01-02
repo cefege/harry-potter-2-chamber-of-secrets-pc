@@ -11,12 +11,12 @@
 
 use std::collections::VecDeque;
 
-use crate::mixer::{Clip, ClipId, Listener, MixerControl, PcmFormat, QueueId, VoiceId, VoiceParams};
-use crate::output::Output;
 pub use crate::ambient::SF_LOOPING;
 use crate::fade::FadeMode;
 use crate::host::{Host, HostFailed, HostResult, LogKind, SoundInfo};
 use crate::lipsync::LipSync;
+use crate::mixer::{Clip, ClipId, Listener, MixerControl, PcmFormat, QueueId, VoiceId, VoiceParams};
+use crate::output::Output;
 use crate::stream::{BufferState, MAX_BUFFERS_PER_STREAM, StreamState};
 use crate::vec3::Vec3;
 
@@ -269,7 +269,11 @@ impl Subsystem {
         rate: i32,
         data: &[u8],
     ) -> HostResult<()> {
-        let Some(index) = id.checked_sub(1).map(|i| i as usize).filter(|&i| i < self.clips.len() && self.clips[i].is_some()) else {
+        let Some(index) = id
+            .checked_sub(1)
+            .map(|i| i as usize)
+            .filter(|&i| i < self.clips.len() && self.clips[i].is_some())
+        else {
             host.app_error("Invalid audio clip identifier")?;
             return Err(HostFailed);
         };
@@ -300,10 +304,11 @@ impl Subsystem {
         let Some(mixer) = self.mixer.as_mut() else { return };
         while let Some(event) = mixer.completion() {
             if let Some(source) = self.sources.iter().position(|s| s.source == event.voice)
-                && let Some(index) = self.sources[source].pending.iter().position(|&id| id == event.queue_id) {
-                    self.sources[source].pending.remove(index);
-                    self.completions[source].push_back(event.clip.id());
-                }
+                && let Some(index) = self.sources[source].pending.iter().position(|&id| id == event.queue_id)
+            {
+                self.sources[source].pending.remove(index);
+                self.completions[source].push_back(event.clip.id());
+            }
         }
     }
 
@@ -318,11 +323,7 @@ impl Subsystem {
 
     /// `UALAudioSubsystem::Init`. Returns `Ok(false)` on the original's
     /// `return 0` paths. Writes `roll_off` back into `config`.
-    pub fn init<H: Host + ?Sized>(
-        &mut self,
-        host: &mut H,
-        config: &mut Config,
-    ) -> HostResult<bool> {
+    pub fn init<H: Host + ?Sized>(&mut self, host: &mut H, config: &mut Config) -> HostResult<bool> {
         if self.initialized {
             return Ok(true);
         }
@@ -340,8 +341,7 @@ impl Subsystem {
         let listener = Listener { doppler_factor: config.doppler_factor, ..Listener::default() };
         let create = move |rate, hrtf| -> Result<_, std::io::Error> {
             let pair = if hrtf {
-                let binaural = crate::binaural::Binaural::new(rate)
-                    .map_err(std::io::Error::other)?;
+                let binaural = crate::binaural::Binaural::new(rate).map_err(std::io::Error::other)?;
                 crate::mixer::mixer_with_binaural(rate, limit, 128, 4096, binaural)
             } else {
                 crate::mixer::mixer(rate, limit, 128, 4096)
@@ -480,11 +480,7 @@ impl Subsystem {
     /// `UALAudioSubsystem::RegisterSound`. Returns whether the sound is
     /// usable. A failed ogg/XA registration returns `false` without bumping
     /// `RefCount`, as the original does.
-    pub fn register_sound<H: Host + ?Sized>(
-        &mut self,
-        host: &mut H,
-        sound: usize,
-    ) -> HostResult<bool> {
+    pub fn register_sound<H: Host + ?Sized>(&mut self, host: &mut H, sound: usize) -> HostResult<bool> {
         if !host.sound_is_registered(sound)? {
             // Avoid recursion as USound->Load calls RegisterSound.
             host.sound_set_handle(sound, HANDLE_PENDING)?;
@@ -509,12 +505,7 @@ impl Subsystem {
     }
 
     /// Ogg Vorbis branch of `RegisterSound`.
-    fn register_ogg<H: Host + ?Sized>(
-        &mut self,
-        host: &mut H,
-        sound: usize,
-        flags: i32,
-    ) -> HostResult<bool> {
+    fn register_ogg<H: Host + ?Sized>(&mut self, host: &mut H, sound: usize, flags: i32) -> HostResult<bool> {
         let chunk = OGGVORBIS_STREAM_CHUNKSIZE;
         let chunk_len = chunk as usize;
         let num = MAX_BUFFERS_PER_STREAM;
@@ -527,34 +518,24 @@ impl Subsystem {
             return Ok(false);
         }
         let looping = (flags & SF_MUSIC) != 0;
-        let id =
-            host.gfile_create_ogg_stream(sound, chunk, num as i32, &mut prime, looping, decoder)?;
+        let id = host.gfile_create_ogg_stream(sound, chunk, num as i32, &mut prime, looping, decoder)?;
         if id < 0 {
             let filename = host.sound_filename(sound)?;
-            host.log(
-                LogKind::DevSound,
-                &format!("Failed to register sound: {filename}"),
-            )?;
+            host.log(LogKind::DevSound, &format!("Failed to register sound: {filename}"))?;
             host.vorbis_free(decoder)?;
             return Ok(false);
         }
         let info = host.vorbis_info(decoder)?;
         if info.pcm_total < chunk as i64 * num as i64 {
             let filename = host.sound_filename(sound)?;
-            host.log(
-                LogKind::DevSound,
-                &format!("Sound is too short for streaming: {filename}"),
-            )?;
+            host.log(LogKind::DevSound, &format!("Sound is too short for streaming: {filename}"))?;
         }
         host.sound_set_duration(sound, info.time_total as f32)?;
 
         let index = self.get_new_stream_struct(host)? + 1;
         if index == 0 {
             let filename = host.sound_filename(sound)?;
-            host.log(
-                LogKind::DevSound,
-                &format!("Failed to register sound: {filename}"),
-            )?;
+            host.log(LogKind::DevSound, &format!("Failed to register sound: {filename}"))?;
             // A successful CreateStream transferred the decoder to the stream.
             host.gfile_destroy_stream(id)?;
             return Ok(false);
@@ -588,7 +569,8 @@ impl Subsystem {
         let slot = (index - 1) as usize;
         self.streams[slot].format = Some(format);
         for i in 0..num {
-            let buffer = self.register_clip(host, format, info.rate, &prime[i * chunk_len..(i + 1) * chunk_len])?;
+            let buffer =
+                self.register_clip(host, format, info.rate, &prime[i * chunk_len..(i + 1) * chunk_len])?;
             self.streams[slot].st.buffers[i] = buffer;
         }
         for i in 0..num {
@@ -612,18 +594,11 @@ impl Subsystem {
             .raw_num_samples
             .wrapping_mul(info.raw_bits_per_sample / 8)
             .wrapping_mul(info.raw_num_channels);
-        let decoded_chunks = if decoded_length == 0 {
-            0
-        } else {
-            decoded_length.wrapping_sub(1) / XA_STREAM_CHUNKSIZE + 1
-        };
+        let decoded_chunks =
+            if decoded_length == 0 { 0 } else { decoded_length.wrapping_sub(1) / XA_STREAM_CHUNKSIZE + 1 };
         let looping = (flags & SF_LOOPING) != 0;
         let max = MAX_BUFFERS_PER_STREAM as i32;
-        let num_buffers = if looping {
-            max
-        } else {
-            decoded_chunks.min(max)
-        };
+        let num_buffers = if looping { max } else { decoded_chunks.min(max) };
         let needs_ongoing = looping || decoded_chunks > max;
 
         let chunk = XA_STREAM_CHUNKSIZE;
@@ -631,36 +606,20 @@ impl Subsystem {
         let num = num_buffers.max(0) as usize;
         let mut prime = vec![0u8; chunk_len * num];
         let refill: [Option<Box<[u8]>>; MAX_BUFFERS_PER_STREAM] = std::array::from_fn(|i| {
-            if needs_ongoing && i < num {
-                Some(vec![0u8; chunk_len].into_boxed_slice())
-            } else {
-                None
-            }
+            if needs_ongoing && i < num { Some(vec![0u8; chunk_len].into_boxed_slice()) } else { None }
         });
 
-        let id = host.gfile_create_xa_stream(
-            sound,
-            info.raw_num_samples,
-            chunk,
-            num as i32,
-            &mut prime,
-            looping,
-        )?;
+        let id =
+            host.gfile_create_xa_stream(sound, info.raw_num_samples, chunk, num as i32, &mut prime, looping)?;
         if id < 0 {
             let name = host.sound_name(sound)?;
-            host.log(
-                LogKind::DevSound,
-                &format!("Failed to register sound: {name}"),
-            )?;
+            host.log(LogKind::DevSound, &format!("Failed to register sound: {name}"))?;
             return Ok(false);
         }
         let index = self.get_new_stream_struct(host)? + 1;
         if index == 0 {
             let name = host.sound_name(sound)?;
-            host.log(
-                LogKind::DevSound,
-                &format!("Failed to register sound: {name}"),
-            )?;
+            host.log(LogKind::DevSound, &format!("Failed to register sound: {name}"))?;
             host.gfile_destroy_stream(id)?;
             return Ok(false);
         }
@@ -685,11 +644,7 @@ impl Subsystem {
         let format = if info.raw_bits_per_sample == 8 {
             let warning = format!("WARNING: 8 bit sound detected [{}]", stream.name);
             host.log(LogKind::DevSound, &warning)?;
-            if info.raw_num_channels == 1 {
-                PcmFormat::Mono8
-            } else {
-                PcmFormat::Stereo8
-            }
+            if info.raw_num_channels == 1 { PcmFormat::Mono8 } else { PcmFormat::Stereo8 }
         } else if info.raw_num_channels == 1 {
             PcmFormat::Mono16
         } else {
@@ -698,7 +653,12 @@ impl Subsystem {
         let slot = (index - 1) as usize;
         self.streams[slot].format = Some(format);
         for i in 0..num {
-            let buffer = self.register_clip(host, format, info.raw_sample_rate, &prime[i * chunk_len..(i + 1) * chunk_len])?;
+            let buffer = self.register_clip(
+                host,
+                format,
+                info.raw_sample_rate,
+                &prime[i * chunk_len..(i + 1) * chunk_len],
+            )?;
             self.streams[slot].st.buffers[i] = buffer;
         }
         for i in 0..num {
@@ -715,22 +675,11 @@ impl Subsystem {
     fn register_wave<H: Host + ?Sized>(&mut self, host: &mut H, sound: usize) -> HostResult<()> {
         host.sound_load_data(sound)?;
         let wave = host.sound_wave_info(sound)?;
-        let flags = if wave.sample_loops_num != 0 {
-            SF_LOOPING
-        } else {
-            0
-        };
+        let flags = if wave.sample_loops_num != 0 { SF_LOOPING } else { 0 };
         let format = if wave.bits_per_sample == 8 {
             let path = host.sound_path_name(sound)?;
-            host.log(
-                LogKind::DevSound,
-                &format!("WARNING: 8 bit sound detected [{path}]"),
-            )?;
-            if wave.channels == 1 {
-                PcmFormat::Mono8
-            } else {
-                PcmFormat::Stereo8
-            }
+            host.log(LogKind::DevSound, &format!("WARNING: 8 bit sound detected [{path}]"))?;
+            if wave.channels == 1 { PcmFormat::Mono8 } else { PcmFormat::Stereo8 }
         } else if wave.channels == 1 {
             PcmFormat::Mono16
         } else {
@@ -808,11 +757,7 @@ impl Subsystem {
     }
 
     /// Stops and frees one stream slot and its owned refill data.
-    fn destroy_stream_slot<H: Host + ?Sized>(
-        &mut self,
-        host: &mut H,
-        slot: usize,
-    ) -> HostResult<()> {
+    fn destroy_stream_slot<H: Host + ?Sized>(&mut self, host: &mut H, slot: usize) -> HostResult<()> {
         let stream = &mut self.streams[slot];
         host.gfile_destroy_stream(stream.id - 1)?;
         for &buffer in &stream.st.buffers[..stream.st.num_buffers] {
@@ -833,10 +778,7 @@ impl Subsystem {
                 return Ok(i as i32);
             }
         }
-        host.log(
-            LogKind::DevSound,
-            &format!("More than {MAX_AUDIOSTREAMS} streams in use"),
-        )?;
+        host.log(LogKind::DevSound, &format!("More than {MAX_AUDIOSTREAMS} streams in use"))?;
         Ok(-1)
     }
 }
