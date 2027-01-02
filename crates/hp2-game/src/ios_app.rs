@@ -16,7 +16,7 @@
 //! * `finish`: `entry::run`'s teardown; the platform then calls `std::process::exit`
 //!   with the code, as `entry::run` does.
 use crate::boot_services::BootHost;
-use crate::entry::{arguments_without_seed, boot_event, BootEventContext};
+use crate::entry::{BootEventContext, arguments_without_seed, boot_event};
 use crate::main_loop_services::SteppedLoop;
 use hp2_core::core_access::RuntimeResult;
 use hp2_launcher::boot::{self, Hp2LauncherBootServices};
@@ -66,7 +66,8 @@ impl IosGame {
         let mut context = Box::new(BootEventContext { host, error: None });
         // SAFETY: the host and the boxed context stay alive, at fixed addresses,
         // until `complete_boot` drops this guard.
-        let scope = unsafe { EventCallbackScope::enter((&mut *context as *mut BootEventContext).cast(), boot_event) };
+        let scope =
+            unsafe { EventCallbackScope::enter((&mut *context as *mut BootEventContext).cast(), boot_event) };
         self.boot_context = Some(context);
         self.boot_events = Some(scope);
         let services = self.services();
@@ -122,10 +123,8 @@ impl AppLifecycle for IosGame {
         // MOBILE: an app launched from the home screen has no arguments; TESTTICKS,
         // fixed-dt, --mod and the data-directory override need another source.
         let args = arguments_without_seed();
-        let Some(args) = args
-            .iter()
-            .map(|argument| argument.to_str().map(str::to_owned))
-            .collect::<Option<Vec<_>>>()
+        let Some(args) =
+            args.iter().map(|argument| argument.to_str().map(str::to_owned)).collect::<Option<Vec<_>>>()
         else {
             eprintln!("hp2_game: command-line arguments must be valid UTF-8");
             std::process::exit(2);

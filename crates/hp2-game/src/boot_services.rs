@@ -1,9 +1,7 @@
 use hp2_abi::engine::generated::UGameEngine;
 use hp2_core::core_access::{CoreOptions, CoreProcessMode, RuntimeError, RuntimeResult};
 use hp2_engine::EngineOwner;
-use hp2_launcher::boot::{
-    Hp2LauncherBootLeaf as Leaf, Hp2LauncherBootServices, Hp2LauncherBootValue,
-};
+use hp2_launcher::boot::{Hp2LauncherBootLeaf as Leaf, Hp2LauncherBootServices, Hp2LauncherBootValue};
 use std::{ffi::c_void, fs, io::Write, path::PathBuf, ptr};
 
 #[cfg(test)]
@@ -33,9 +31,11 @@ fn select_script_backend(value: Option<&std::ffi::OsStr>) -> RuntimeResult<Scrip
         }
         None | Some(Some("production" | "compiled-rust")) => ScriptBackend::Compiled,
         Some(Some("retail-bytecode")) => ScriptBackend::RetailBytecode,
-        _ => return Err(RuntimeError::new(
-            "HP2_SCRIPT_MODE must be unset, 'production', 'compiled-rust', or 'retail-bytecode'",
-        )),
+        _ => {
+            return Err(RuntimeError::new(
+                "HP2_SCRIPT_MODE must be unset, 'production', 'compiled-rust', or 'retail-bytecode'",
+            ));
+        }
     };
     match backend {
         ScriptBackend::Compiled if !cfg!(feature = "compiled-scripts") => {
@@ -72,11 +72,7 @@ fn extract_mod_roots(args: &mut Vec<String>) -> RuntimeResult<Vec<PathBuf>> {
         }
         true
     });
-    if invalid {
-        Err(RuntimeError::new("--mod requires a nonempty path: use --mod=PATH"))
-    } else {
-        Ok(roots)
-    }
+    if invalid { Err(RuntimeError::new("--mod requires a nonempty path: use --mod=PATH")) } else { Ok(roots) }
 }
 
 #[cfg(test)]
@@ -169,10 +165,7 @@ impl BootHost {
     }
 
     pub fn services(&mut self) -> Hp2LauncherBootServices {
-        Hp2LauncherBootServices {
-            context: (self as *mut Self).cast(),
-            call: Self::invoke,
-        }
+        Hp2LauncherBootServices { context: (self as *mut Self).cast(), call: Self::invoke }
     }
 
     unsafe extern "C" fn invoke(
@@ -183,45 +176,45 @@ impl BootHost {
         out: *mut Hp2LauncherBootValue,
     ) -> i32 {
         let host = context.cast::<Self>();
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            match leaf {
-                Leaf::RunMainLoop => crate::main_loop_services::run(host, arg, scalar),
-                Leaf::CreateEngine => {
-                    unsafe { Self::create_engine_raw(host)? };
-                    unsafe { (*out).integer = i32::from(!(*host).engine.is_null()) };
-                    Ok(())
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match leaf {
+            Leaf::RunMainLoop => crate::main_loop_services::run(host, arg, scalar),
+            Leaf::CreateEngine => {
+                unsafe { Self::create_engine_raw(host)? };
+                unsafe { (*out).integer = i32::from(!(*host).engine.is_null()) };
+                Ok(())
+            }
+            Leaf::SdlInit => {
+                if let Some(owner) = unsafe { (*host).owner.as_ref() } {
+                    hp2_engine::display_options::publish_boot_preferences(owner.access());
                 }
-                Leaf::SdlInit => {
-                    if let Some(owner) = unsafe { (*host).owner.as_ref() } {
-                        hp2_engine::display_options::publish_boot_preferences(owner.access());
-                    }
-                    unsafe { (*out).integer = if hp2_platform::background_mode() {
+                unsafe {
+                    (*out).integer = if hp2_platform::background_mode() {
                         0
                     } else {
                         hp2_platform::launcher_boot_video::init_video_and_joystick()
-                    } };
-                    Ok(())
-                }
-                Leaf::ShowSplashFile => {
-                    if !hp2_platform::background_mode() {
-                        let path = unsafe { (&*host).splash_path(arg) };
-                        if let Ok(bytes) = fs::read(path) {
-                            let splash = hp2_platform::launcher_splash::show_splash(&bytes);
-                            unsafe { (*host).splash = Some(splash) };
-                        }
                     }
-                    Ok(())
-                }
-                Leaf::HideSplashLeaf => {
-                    let splash = unsafe { (*host).splash.take() };
-                    if let Some(splash) = splash {
-                        unsafe { hp2_platform::launcher_splash::hide_splash(splash) };
-                    }
-                    Ok(())
-                }
-                Leaf::CleanUpOnExitLeaf => unsafe { Self::clean_engine_raw(host) },
-                _ => unsafe { (&mut *host).call(leaf, arg, scalar, &mut *out) },
+                };
+                Ok(())
             }
+            Leaf::ShowSplashFile => {
+                if !hp2_platform::background_mode() {
+                    let path = unsafe { (&*host).splash_path(arg) };
+                    if let Ok(bytes) = fs::read(path) {
+                        let splash = hp2_platform::launcher_splash::show_splash(&bytes);
+                        unsafe { (*host).splash = Some(splash) };
+                    }
+                }
+                Ok(())
+            }
+            Leaf::HideSplashLeaf => {
+                let splash = unsafe { (*host).splash.take() };
+                if let Some(splash) = splash {
+                    unsafe { hp2_platform::launcher_splash::hide_splash(splash) };
+                }
+                Ok(())
+            }
+            Leaf::CleanUpOnExitLeaf => unsafe { Self::clean_engine_raw(host) },
+            _ => unsafe { (&mut *host).call(leaf, arg, scalar, &mut *out) },
         }));
         unsafe { Self::leaf_status(host, result) }
     }
@@ -274,10 +267,11 @@ impl BootHost {
             return Ok(());
         }
         if let Some(reporters) = self.reporters.as_mut()
-            && let Some(value) = reporters.boot_leaf(leaf, arg)? {
-                out.integer = value;
-                return Ok(());
-            }
+            && let Some(value) = reporters.boot_leaf(leaf, arg)?
+        {
+            out.integer = value;
+            return Ok(());
+        }
         match leaf {
             Leaf::SetIsStarted1 => self.is_started = true,
             Leaf::ArgCount => out.integer = self.args.len() as i32,
@@ -285,8 +279,7 @@ impl BootHost {
             Leaf::InstallCrashReporter => self.install_crash_reporter(),
             Leaf::DataDirectoryArgument => {
                 if let Some(value) = self.args.get(arg as usize).and_then(|s| {
-                    hp2_bootstrap_paths::bootstrap_paths::argument(s.as_bytes())
-                        .map(|offset| &s[offset..])
+                    hp2_bootstrap_paths::bootstrap_paths::argument(s.as_bytes()).map(|offset| &s[offset..])
                 }) {
                     self.override_root = Some(value.to_owned());
                     out.integer = 1;
@@ -305,9 +298,7 @@ impl BootHost {
             // those owner operations completed before their later use.
             Leaf::InstallNativeLookups => {
                 if !self.is_started {
-                    return Err(RuntimeError::new(
-                        "Native lookups installed before platform startup",
-                    ));
+                    return Err(RuntimeError::new("Native lookups installed before platform startup"));
                 }
             }
             Leaf::RegisterClasses => {
@@ -319,9 +310,7 @@ impl BootHost {
             }
             Leaf::AppInit => {
                 if !self.is_started || !self.is_guarded {
-                    return Err(RuntimeError::new(
-                        "appInit called outside the guarded boot phase",
-                    ));
+                    return Err(RuntimeError::new("appInit called outside the guarded boot phase"));
                 }
                 self.app_init()?;
             }
@@ -335,11 +324,11 @@ impl BootHost {
             Leaf::LogSdlInitFailure => self.log_sdl_failure()?,
             Leaf::QueryNoFrontendParam => out.integer = i32::from(self.has_param("NOFRONTEND")),
             Leaf::SplashCandidateExists => out.integer = i32::from(self.splash_path(arg).is_file()),
-            Leaf::ShowSplashFile | Leaf::HideSplashLeaf => unreachable!("splash uses invocation-local pointers"),
-            Leaf::QueryLogParam => out.integer = i32::from(self.has_param("LOG")),
-            Leaf::SetLogHookStdout => {
-                LOG_TO_STDOUT.store(true, std::sync::atomic::Ordering::Relaxed)
+            Leaf::ShowSplashFile | Leaf::HideSplashLeaf => {
+                unreachable!("splash uses invocation-local pointers")
             }
+            Leaf::QueryLogParam => out.integer = i32::from(self.has_param("LOG")),
+            Leaf::SetLogHookStdout => LOG_TO_STDOUT.store(true, std::sync::atomic::Ordering::Relaxed),
             Leaf::QueryServerParam => out.integer = i32::from(self.has_param("SERVER")),
             Leaf::QueryLazyParam => out.integer = i32::from(self.has_param("LAZY")),
             Leaf::SetContextFlags => {
@@ -375,9 +364,7 @@ impl BootHost {
             | Leaf::ErrorFireTextureProvenance
             | Leaf::SetFireTextureTarget
             | Leaf::RunFireTextureProbe => {
-                return Err(RuntimeError::new(
-                    "FireProbe did not handle a fire reporter boot operation",
-                ));
+                return Err(RuntimeError::new("FireProbe did not handle a fire reporter boot operation"));
             }
             Leaf::LogEnteringMainLoop => {
                 hp2_platform::input_pump::gameplay_gate::set_active();
@@ -395,8 +382,7 @@ impl BootHost {
                 return Err(RuntimeError::new("fixed-dt must be positive"));
             }
             Leaf::IsRequestingExit => {
-                out.integer =
-                    i32::from(self.exit_requested || hp2_core::unix_signal::exit_requested())
+                out.integer = i32::from(self.exit_requested || hp2_core::unix_signal::exit_requested())
             }
             Leaf::RunMainLoop => unreachable!("main loop is entered without borrowing the boot host"),
             Leaf::CleanUpOnExitLeaf => unreachable!("engine cleanup uses invocation-local pointers"),
@@ -405,17 +391,21 @@ impl BootHost {
     }
 
     fn bootstrap_paths(&mut self, out: &mut Hp2LauncherBootValue) -> RuntimeResult<()> {
-        self.mod_roots
-            .as_ref()
-            .map_err(|error| RuntimeError::new(&error.to_string()))?;
+        self.mod_roots.as_ref().map_err(|error| RuntimeError::new(&error.to_string()))?;
         let args = self.args.iter().map(|s| s.as_bytes()).collect::<Vec<_>>();
         let attempt = |args: &[&[u8]]| {
             let mut installed = None;
             let mut failure = None;
             let outcome = hp2_bootstrap_paths::bootstrap_paths::run(0, b"", b"", args, |system, user| {
                 match bootstrap_root_paths(system, user) {
-                    Ok(paths) => { installed = Some(paths); 1 }
-                    Err(error) => { failure = Some(error); -1 }
+                    Ok(paths) => {
+                        installed = Some(paths);
+                        1
+                    }
+                    Err(error) => {
+                        failure = Some(error);
+                        -1
+                    }
                 }
             });
             (outcome, installed, failure)
@@ -432,7 +422,9 @@ impl BootHost {
         if imported == Some(true) {
             (outcome, installed, failure) = attempt(&args);
         }
-        if let Some(error) = failure { return Err(error); }
+        if let Some(error) = failure {
+            return Err(error);
+        }
         // Startup is about to exit with only a stderr diagnostic, which a Windows player never
         // sees; say it in a dialog unless they just chose Quit in the first-run welcome.
         #[cfg(windows)]
@@ -441,7 +433,8 @@ impl BootHost {
         }
         out.integer = i32::from(outcome.success);
         if outcome.success {
-            let (data, user) = installed.ok_or_else(|| RuntimeError::new("bootstrap path installer did not publish roots"))?;
+            let (data, user) = installed
+                .ok_or_else(|| RuntimeError::new("bootstrap path installer did not publish roots"))?;
             self.data_root = Some(data);
             self.user_root = Some(user);
             self.verified_retail = outcome.verified_retail.take();
@@ -466,10 +459,8 @@ impl BootHost {
     }
 
     fn app_init(&mut self) -> RuntimeResult<()> {
-        let root = self
-            .data_root
-            .clone()
-            .ok_or_else(|| RuntimeError::new("Game data root was not installed"))?;
+        let root =
+            self.data_root.clone().ok_or_else(|| RuntimeError::new("Game data root was not installed"))?;
         let paths = hp2_bootstrap_paths::bootstrap_paths::runtime_configuration_paths(
             &root,
             self.forwarded.as_bytes(),
@@ -478,7 +469,9 @@ impl BootHost {
         self.system_ini = Some(paths.system_ini.clone());
         self.user_ini = Some(paths.user_ini.clone());
         let verified_retail = self.verified_retail.take().ok_or_else(|| {
-            RuntimeError::new("Game data is not a verified retail-only installation; import retail data with hp2_import")
+            RuntimeError::new(
+                "Game data is not a verified retail-only installation; import retail data with hp2_import",
+            )
         })?;
         let content = hp2_engine::content_profile::LoadedContent::load(
             verified_retail,
@@ -486,7 +479,11 @@ impl BootHost {
             &paths.user_root,
         )?;
         let profile = content.profile();
-        eprintln!("<HP2_CONTENT_PROFILE> fingerprint={} base_identity={}", profile.fingerprint(), profile.base_identity());
+        eprintln!(
+            "<HP2_CONTENT_PROFILE> fingerprint={} base_identity={}",
+            profile.fingerprint(),
+            profile.base_identity()
+        );
         for selected in profile.mods() {
             eprintln!("<HP2_CONTENT_MOD> id={} version={}", selected.id, selected.version);
         }
@@ -506,12 +503,7 @@ impl BootHost {
             data_root: root,
             system_ini: paths.system_ini,
             user_ini: paths.user_ini,
-            command_line: self
-                .engine_command_line
-                .chars()
-                .map(u32::from)
-                .chain([0])
-                .collect(),
+            command_line: self.engine_command_line.chars().map(u32::from).chain([0]).collect(),
             output: core_output,
             log_file: Some(log),
             content_profile: None,
@@ -523,9 +515,8 @@ impl BootHost {
             #[cfg(feature = "compiled-scripts")]
             ScriptBackend::Compiled => {
                 eprintln!("<HP2_SCRIPT_MODE> mode=production");
-                let owner = EngineOwner::new_with_content(
-                    options, content, Some(crate::reporters::fire_observer),
-                )?;
+                let owner =
+                    EngineOwner::new_with_content(options, content, Some(crate::reporters::fire_observer))?;
                 eprintln!("<HP2_SCRIPT_BACKEND> compiled-rust");
                 owner
             }
@@ -533,7 +524,9 @@ impl BootHost {
             ScriptBackend::RetailBytecode => {
                 eprintln!("<HP2_SCRIPT_MODE> mode=retail-bytecode");
                 let owner = EngineOwner::new_retail_bytecode_with_content(
-                    options, content, Some(crate::reporters::fire_observer),
+                    options,
+                    content,
+                    Some(crate::reporters::fire_observer),
                 )?;
                 eprintln!("<HP2_SCRIPT_BACKEND> retail-bytecode");
                 owner
@@ -544,14 +537,10 @@ impl BootHost {
         owner.access().initialize_application_system()?;
         self.owner = Some(owner);
         apply_portable_config(
-            self.owner
-                .as_ref()
-                .ok_or_else(|| RuntimeError::new("EngineOwner creation failed"))?,
+            self.owner.as_ref().ok_or_else(|| RuntimeError::new("EngineOwner creation failed"))?,
         )?;
         self.reporters = Some(unsafe {
-            crate::reporters::RuntimeReporters::new(
-                self.owner.as_ref().unwrap() as *const EngineOwner
-            )?
+            crate::reporters::RuntimeReporters::new(self.owner.as_ref().unwrap() as *const EngineOwner)?
         });
         Ok(())
     }
@@ -572,30 +561,19 @@ impl BootHost {
                 access.set_language(&language)?;
             }
         }
-        let name = "ini:Engine.Engine.GameEngine"
-            .chars()
-            .map(u32::from)
-            .chain([0])
-            .collect::<Vec<_>>();
+        let name = "ini:Engine.Engine.GameEngine".chars().map(u32::from).chain([0]).collect::<Vec<_>>();
         let class = unsafe {
-            access.static_load_class(
-                access.native_class("Engine.Engine")?,
-                ptr::null_mut(),
-                &name,
-                1,
-            )?
+            access.static_load_class(access.native_class("Engine.Engine")?, ptr::null_mut(), &name, 1)?
         };
-        let engine = unsafe {
-            access.construct_object(class, access.transient_package(), 0, 0, ptr::null_mut())?
-        }.cast();
+        let engine =
+            unsafe { access.construct_object(class, access.transient_package(), 0, 0, ptr::null_mut())? }
+                .cast();
         unsafe { (*host).engine = engine };
         unsafe {
             hp2_engine::game_engine_owner::init(access, engine)?;
         }
         unsafe { (*host).reporters.as_mut() }
-            .ok_or_else(|| {
-                RuntimeError::new("RuntimeReporters is unavailable after Engine construction")
-            })?
+            .ok_or_else(|| RuntimeError::new("RuntimeReporters is unavailable after Engine construction"))?
             .bind_engine(engine.cast());
         Ok(())
     }
@@ -612,17 +590,8 @@ impl BootHost {
         Ok(())
     }
     fn has_param(&self, parameter: &str) -> bool {
-        let stream = self
-            .engine_command_line
-            .chars()
-            .map(u32::from)
-            .chain([0])
-            .collect::<Vec<_>>();
-        let param = parameter
-            .chars()
-            .map(u32::from)
-            .chain([0])
-            .collect::<Vec<_>>();
+        let stream = self.engine_command_line.chars().map(u32::from).chain([0]).collect::<Vec<_>>();
+        let param = parameter.chars().map(u32::from).chain([0]).collect::<Vec<_>>();
         unsafe { hp2_core::search::parse_param(stream.as_ptr().cast(), param.as_ptr().cast()) }
     }
     fn parse_integer_param(&self, parameter: &str) -> Option<i32> {
@@ -633,22 +602,14 @@ impl BootHost {
     }
     fn parameter_value(&self, parameter: &str) -> Option<&str> {
         self.args.iter().skip(1).find_map(|argument| {
-            let argument =
-                argument.trim_start_matches(['-', '/']);
+            let argument = argument.trim_start_matches(['-', '/']);
             let (key, value) = argument.split_at_checked(parameter.len())?;
             key.eq_ignore_ascii_case(parameter).then_some(value)
         })
     }
     fn splash_path(&self, candidate: i32) -> PathBuf {
-        let root = self
-            .data_root
-            .as_deref()
-            .unwrap_or_else(|| std::path::Path::new("."));
-        root.join("..").join("Help").join(if candidate == 0 {
-            "Splash.bmp"
-        } else {
-            "Logo.bmp"
-        })
+        let root = self.data_root.as_deref().unwrap_or_else(|| std::path::Path::new("."));
+        root.join("..").join("Help").join(if candidate == 0 { "Splash.bmp" } else { "Logo.bmp" })
     }
     fn hide_splash(&mut self) {
         if let Some(handle) = self.splash.take() {
@@ -679,10 +640,8 @@ impl BootHost {
         self.log_message_category("Warning", &format!("native window initialization failed: {error}"))
     }
     fn log_message_category(&self, category_name: &str, text: &str) -> RuntimeResult<()> {
-        let owner = self
-            .owner
-            .as_ref()
-            .ok_or_else(|| RuntimeError::new("EngineOwner unavailable while logging"))?;
+        let owner =
+            self.owner.as_ref().ok_or_else(|| RuntimeError::new("EngineOwner unavailable while logging"))?;
         let access = owner.access();
         let category = access.intern_str(category_name, hp2_core::name_owner::FindName::Add)?;
         let text = text.chars().map(u32::from).collect::<Vec<_>>();
@@ -691,9 +650,10 @@ impl BootHost {
     pub fn finish(&mut self) -> bool {
         self.hide_splash();
         if let Some(reporters) = self.reporters.as_mut()
-            && let Err(error) = reporters.detach() {
-                self.retain(error);
-            }
+            && let Err(error) = reporters.detach()
+        {
+            self.retain(error);
+        }
         self.reporters.take();
         let result = self.owner.take().map_or(Ok(()), EngineOwner::shutdown);
         if let Err(error) = result {
@@ -713,30 +673,29 @@ unsafe extern "C" fn command_callback(
     let host = unsafe { &mut *raw.cast::<BootHost>() };
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         use hp2_launcher::command_policy::Hp2LauncherCommandLeaf as L;
-        let value = match leaf {
-            L::IsDataDirectory => i32::from(host.args.get(index as usize).is_some_and(|arg| {
-                hp2_bootstrap_paths::bootstrap_paths::argument(arg.as_bytes()).is_some()
-            })),
-            L::ConvertArgument => i32::from(host.args.get(index as usize).is_some()),
-            L::ReportInvalid => {
-                host.retain(RuntimeError::new(
-                    "Could not convert a command-line argument to TCHAR",
-                ));
-                0
-            }
-            L::CommandLineLength => host.forwarded.chars().count() as i32,
-            L::AppendSeparator => {
-                host.forwarded.push(' ');
-                0
-            }
-            L::AppendArgument => {
-                if let Some(argument) = host.args.get(index as usize) {
-                    host.forwarded.push_str(argument);
+        let value =
+            match leaf {
+                L::IsDataDirectory => i32::from(host.args.get(index as usize).is_some_and(|arg| {
+                    hp2_bootstrap_paths::bootstrap_paths::argument(arg.as_bytes()).is_some()
+                })),
+                L::ConvertArgument => i32::from(host.args.get(index as usize).is_some()),
+                L::ReportInvalid => {
+                    host.retain(RuntimeError::new("Could not convert a command-line argument to TCHAR"));
+                    0
                 }
-                0
-            }
-            L::ConvertStatus => 0,
-        };
+                L::CommandLineLength => host.forwarded.chars().count() as i32,
+                L::AppendSeparator => {
+                    host.forwarded.push(' ');
+                    0
+                }
+                L::AppendArgument => {
+                    if let Some(argument) = host.args.get(index as usize) {
+                        host.forwarded.push_str(argument);
+                    }
+                    0
+                }
+                L::ConvertStatus => 0,
+            };
         unsafe {
             out.write(value);
         }
@@ -744,9 +703,7 @@ unsafe extern "C" fn command_callback(
     match result {
         Ok(()) => 0,
         Err(_) => {
-            host.retain(RuntimeError::new(
-                "panic in command-line forwarding callback",
-            ));
+            host.retain(RuntimeError::new("panic in command-line forwarding callback"));
             1
         }
     }
@@ -833,15 +790,9 @@ unsafe extern "C" fn config_set(
     length: usize,
 ) -> i32 {
     let context = unsafe { &mut *raw.cast::<ConfigContext<'_>>() };
-    let bytes = if length == 0 {
-        &[]
-    } else {
-        unsafe { std::slice::from_raw_parts(value, length) }
-    };
+    let bytes = if length == 0 { &[] } else { unsafe { std::slice::from_raw_parts(value, length) } };
     let Ok(text) = std::str::from_utf8(bytes) else {
-        context.failure = Some(RuntimeError::new(
-            "Portable configuration value is not UTF-8",
-        ));
+        context.failure = Some(RuntimeError::new("Portable configuration value is not UTF-8"));
         return 1;
     };
     let section = "Engine.Engine".chars().map(u32::from).collect::<Vec<_>>();
@@ -858,11 +809,7 @@ unsafe extern "C" fn config_set(
 
 unsafe extern "C" fn config_log(raw: *mut c_void, bytes: *const u8, length: usize) -> i32 {
     let context = unsafe { &mut *raw.cast::<ConfigContext<'_>>() };
-    let bytes = if length == 0 {
-        &[]
-    } else {
-        unsafe { std::slice::from_raw_parts(bytes, length) }
-    };
+    let bytes = if length == 0 { &[] } else { unsafe { std::slice::from_raw_parts(bytes, length) } };
     let text = bytes.iter().copied().map(u32::from).collect::<Vec<_>>();
     match context
         .access
@@ -879,10 +826,7 @@ unsafe extern "C" fn config_log(raw: *mut c_void, bytes: *const u8, length: usiz
 
 fn apply_portable_config(owner: &EngineOwner) -> RuntimeResult<()> {
     let access = owner.access();
-    let mut context = ConfigContext {
-        access,
-        failure: None,
-    };
+    let mut context = ConfigContext { access, failure: None };
     let services = hp2_launcher::boot_config::Hp2LauncherConfigServices {
         context: (&mut context as *mut ConfigContext<'_>).cast(),
         get_string: config_get,
@@ -891,9 +835,7 @@ fn apply_portable_config(owner: &EngineOwner) -> RuntimeResult<()> {
     };
     match unsafe { hp2_launcher::boot_config::apply(&services) } {
         Ok(()) => context.failure.map_or(Ok(()), Err),
-        Err(_) => Err(context
-            .failure
-            .unwrap_or_else(|| RuntimeError::new("ApplyPortableConfig failed"))),
+        Err(_) => Err(context.failure.unwrap_or_else(|| RuntimeError::new("ApplyPortableConfig failed"))),
     }
 }
 
@@ -902,7 +844,8 @@ fn bootstrap_root_paths(system: &[u8], user: &[u8]) -> RuntimeResult<(PathBuf, P
     publish_app_paths(system, user)?;
     // Outcome.text[0] is intentionally unused for installation operations.
     let system = bootstrap_os_path(system)?;
-    let data = system.parent().ok_or_else(|| RuntimeError::new("bootstrap System directory has no data parent"))?;
+    let data =
+        system.parent().ok_or_else(|| RuntimeError::new("bootstrap System directory has no data parent"))?;
     Ok((data.to_path_buf(), bootstrap_os_path(user)?.to_path_buf()))
 }
 
@@ -915,7 +858,8 @@ fn bootstrap_os_path(bytes: &[u8]) -> RuntimeResult<&std::path::Path> {
     }
     #[cfg(windows)]
     {
-        std::str::from_utf8(bytes).map(std::path::Path::new)
+        std::str::from_utf8(bytes)
+            .map(std::path::Path::new)
             .map_err(|_| RuntimeError::new("Bootstrap path is not valid Unicode"))
     }
 }
@@ -951,7 +895,9 @@ unsafe extern "C" fn bootstrap_unix_allocate(
     size: usize,
     out: *mut *mut c_void,
 ) -> i32 {
-    if out.is_null() { return 1; }
+    if out.is_null() {
+        return 1;
+    }
     let allocation = unsafe { libc::malloc(size.max(1)) };
     if allocation.is_null() {
         1
@@ -990,10 +936,7 @@ mod script_mode_tests {
             assert_eq!(result.ok(), enabled.then_some(backend), "{mode}");
         }
         for rejected in ["reference", "", "Reference", "vm", "1"] {
-            assert!(
-                select_script_backend(Some(OsStr::new(rejected))).is_err(),
-                "{rejected}",
-            );
+            assert!(select_script_backend(Some(OsStr::new(rejected))).is_err(), "{rejected}",);
         }
     }
 }

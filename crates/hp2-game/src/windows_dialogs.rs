@@ -9,8 +9,7 @@ use std::path::Path;
 /// Whether a person is likely watching: not a background or artifact-collecting run.
 #[cfg(windows)]
 fn interactive() -> bool {
-    !hp2_platform::background_mode()
-        && std::env::var_os("HP2_ARTIFACT_DIR").is_none_or(|dir| dir.is_empty())
+    !hp2_platform::background_mode() && std::env::var_os("HP2_ARTIFACT_DIR").is_none_or(|dir| dir.is_empty())
 }
 
 #[cfg(windows)]
@@ -20,10 +19,7 @@ const TITLE: &[u8] = b"Harry Potter and the Chamber of Secrets";
 #[cfg(windows)]
 pub(crate) fn fatal_error(message: &str, log: Option<&Path>) {
     if interactive() {
-        hp2_platform::message_box::show_simple_error(
-            TITLE,
-            fatal_error_text(message, log).as_bytes(),
-        );
+        hp2_platform::message_box::show_simple_error(TITLE, fatal_error_text(message, log).as_bytes());
     }
 }
 
@@ -31,9 +27,7 @@ pub(crate) fn fatal_error(message: &str, log: Option<&Path>) {
 #[cfg(windows)]
 pub(crate) fn missing_data(args: &[&[u8]]) {
     if interactive() {
-        let explicit = args
-            .iter()
-            .any(|arg| arg.to_ascii_lowercase().starts_with(b"-datadir"));
+        let explicit = args.iter().any(|arg| arg.to_ascii_lowercase().starts_with(b"-datadir"));
         let install = hp2_bootstrap_paths::bootstrap_paths::retail_install_dir();
         hp2_platform::message_box::show_simple_error(
             TITLE,
@@ -80,14 +74,10 @@ mod tests {
     fn fatal_errors_name_the_crash_log_in_windows_spelling() {
         let text = fatal_error_text(
             "could not open game log: Access is denied.",
-            Some(Path::new(
-                "C:/Users/Zoë/AppData/Roaming/harry-potter-2/Logs/crash-1.log",
-            )),
+            Some(Path::new("C:/Users/Zoë/AppData/Roaming/harry-potter-2/Logs/crash-1.log")),
         );
         assert!(text.contains("could not open game log: Access is denied."));
-        assert!(
-            text.contains("C:\\Users\\Zoë\\AppData\\Roaming\\harry-potter-2\\Logs\\crash-1.log")
-        );
+        assert!(text.contains("C:\\Users\\Zoë\\AppData\\Roaming\\harry-potter-2\\Logs\\crash-1.log"));
         assert!(!fatal_error_text("boom", None).contains("crash log"));
     }
 

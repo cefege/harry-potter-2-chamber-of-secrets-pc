@@ -10,19 +10,19 @@
 #[cfg(not(any(feature = "compiled-scripts", feature = "script-interpreter")))]
 compile_error!("Enable either compiled-scripts or script-interpreter to build the game");
 
-mod first_run;
 mod boot_services;
 mod fire_probe;
+mod first_run;
 mod gate_reporters;
 mod reporters;
 mod runtime_trace;
 #[cfg(test)]
 mod windows_dialogs;
 
-mod main_loop_services;
 mod entry;
 #[cfg(target_os = "ios")]
 mod ios_app;
+mod main_loop_services;
 
 /// The iOS process: boots on the first `resumed` and steps the main loop from
 /// winit's `run_app`. Never returns.

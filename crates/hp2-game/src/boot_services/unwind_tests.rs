@@ -42,9 +42,7 @@ fn attached(root: &Path) -> Box<BootHost> {
     // its declaration order drops reporters before the owner on unwind.
     host.reporters = Some(
         unsafe {
-            crate::reporters::RuntimeReporters::new(
-                host.owner.as_ref().unwrap() as *const EngineOwner
-            )
+            crate::reporters::RuntimeReporters::new(host.owner.as_ref().unwrap() as *const EngineOwner)
         }
         .expect("attach real runtime reporters"),
     );
@@ -57,11 +55,7 @@ fn dirty(host: &BootHost) {
         .as_ref()
         .unwrap()
         .access()
-        .config_set_units(
-            &units("UnwindContract"),
-            &units("Marker"),
-            &units("present"),
-        )
+        .config_set_units(&units("UnwindContract"), &units("Marker"), &units("present"))
         .expect("dirty real config cache");
 }
 
@@ -73,19 +67,13 @@ struct Probe {
     observed: ProbeReads,
 }
 impl SpawnInstrumentation for Probe {
-    fn on_spawn_instrumentation(
-        &self,
-        _: CoreAccess<'_>,
-        _: SpawnInstrumentationEvent,
-    ) -> RuntimeResult<()> {
+    fn on_spawn_instrumentation(&self, _: CoreAccess<'_>, _: SpawnInstrumentationEvent) -> RuntimeResult<()> {
         Ok(())
     }
 }
 impl Drop for Probe {
     fn drop(&mut self) {
-        self.observed
-            .borrow_mut()
-            .push(fs::read(&self.path).map_err(|e| e.to_string()));
+        self.observed.borrow_mut().push(fs::read(&self.path).map_err(|e| e.to_string()));
     }
 }
 
@@ -103,21 +91,14 @@ fn probe(host: &BootHost, root: &Path, observed: &ProbeReads) {
 fn assert_flushed(root: &Path) {
     let bytes = fs::read(root.join("System/Default.ini")).expect("read flushed ini");
     assert!(
-        bytes
-            .windows(b"Marker=present".len())
-            .any(|w| w == b"Marker=present"),
+        bytes.windows(b"Marker=present".len()).any(|w| w == b"Marker=present"),
         "the ASCII fixture key must be flushed: {bytes:?}"
     );
 }
 
 fn assert_probe(observed: &ProbeReads) {
-    assert_eq!(
-        &*observed.borrow(),
-        &[Ok(Vec::new())],
-        "probe must drop exactly once before config flush"
-    );
+    assert_eq!(&*observed.borrow(), &[Ok(Vec::new())], "probe must drop exactly once before config flush");
 }
-
 
 #[derive(Debug, PartialEq, Eq)]
 enum ExpectedPanic {
@@ -169,10 +150,7 @@ fn boot_unwind_real_owner_and_finish_contracts() {
     // SAFETY: `other` remains live and unmoved; the already active context rejects attachment.
     let result = unsafe { crate::reporters::RuntimeReporters::new(&other as *const EngineOwner) };
     match result {
-        Err(error) => assert_eq!(
-            error.to_string(),
-            "A canonical reporter owner is already attached"
-        ),
+        Err(error) => assert_eq!(error.to_string(), "A canonical reporter owner is already attached"),
         Ok(reporters) => {
             drop(reporters);
             panic!("a second active reporter must be rejected");
@@ -200,11 +178,7 @@ fn boot_unwind_real_owner_and_finish_contracts() {
         assert!(host.finish(), "finish must report a retained error");
         assert_eq!(
             host.first_error.as_ref().unwrap().to_string(),
-            if prior {
-                "first failure"
-            } else {
-                "injected reporter failure"
-            }
+            if prior { "first failure" } else { "injected reporter failure" }
         );
         assert!(host.owner.is_none() && host.reporters.is_none());
         assert_probe(&observed);
@@ -212,8 +186,5 @@ fn boot_unwind_real_owner_and_finish_contracts() {
     }
     let root = fixture("final-reuse");
     let mut host = attached(&root);
-    assert!(
-        !host.finish(),
-        "reporters can attach again after error cleanup"
-    );
+    assert!(!host.finish(), "reporters can attach again after error cleanup");
 }

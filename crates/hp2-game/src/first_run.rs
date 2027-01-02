@@ -45,10 +45,7 @@ enum Source {
 enum Imported {
     Done,
     /// The player stopped it; back to the welcome.
-    #[cfg_attr(
-        not(windows),
-        allow(dead_code, reason = "only the Windows progress dialog can cancel")
-    )]
+    #[cfg_attr(not(windows), allow(dead_code, reason = "only the Windows progress dialog can cancel"))]
     Cancelled,
     /// The importer refused the source; carries its message.
     Failed(String),
@@ -69,10 +66,7 @@ trait Host {
 /// Whether startup should offer the import: no verified retail data was found and the player
 /// did not name a data directory (`-datadir`, any case) on the command line.
 pub(crate) fn wanted(data_ready: bool, args: &[&[u8]]) -> bool {
-    !data_ready
-        && !args
-            .iter()
-            .any(|arg| arg.to_ascii_lowercase().starts_with(b"-datadir"))
+    !data_ready && !args.iter().any(|arg| arg.to_ascii_lowercase().starts_with(b"-datadir"))
 }
 
 /// Walks the player through importing their game: `Some(true)` once data is installed,
@@ -115,10 +109,9 @@ fn explain(source: &Source, stderr: &str) -> String {
         Source::Folder(path) => {
             format!("“{}” doesn’t look like the installed game.", path.display())
         }
-        Source::Archive(path) => format!(
-            "“{}” doesn’t look like an archive of the installed game.",
-            path.display()
-        ),
+        Source::Archive(path) => {
+            format!("“{}” doesn’t look like an archive of the installed game.", path.display())
+        }
     };
     format!(
         "{what}\n\nChoose the folder where the game is installed: it contains the folders Maps, System and Textures. \
@@ -138,11 +131,7 @@ fn importer_command(importer: &Path, source: &Source, output: &Path) -> Command 
         Source::Archive(path) => ("--archive", path),
     };
     let mut command = Command::new(importer);
-    command
-        .arg(flag)
-        .arg(path)
-        .args(["--profile", "retail-only", "--output"])
-        .arg(output);
+    command.arg(flag).arg(path).args(["--profile", "retail-only", "--output"]).arg(output);
     command
 }
 
@@ -155,9 +144,7 @@ mod platform {
     fn bundle_dir() -> Option<PathBuf> {
         let exe = std::env::current_exe().ok()?;
         let dir = exe.parent()?.to_path_buf();
-        dir.to_string_lossy()
-            .contains(".app/Contents/MacOS")
-            .then_some(dir)
+        dir.to_string_lossy().contains(".app/Contents/MacOS").then_some(dir)
     }
 
     /// Where the game looks for imported data (`hp2-bootstrap-paths`).
@@ -170,23 +157,12 @@ mod platform {
 
     /// Runs an AppleScript and returns its trimmed output, or `None` if it failed or was cancelled.
     fn osascript(script: &str) -> Option<String> {
-        let output = Command::new("/usr/bin/osascript")
-            .arg("-e")
-            .arg(script)
-            .output()
-            .ok()?;
-        output
-            .status
-            .success()
-            .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        let output = Command::new("/usr/bin/osascript").arg("-e").arg(script).output().ok()?;
+        output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
 
     fn notify(text: &str) {
-        let _ = osascript(&format!(
-            "display notification {} with title {}",
-            quoted(text),
-            quoted(TITLE)
-        ));
+        let _ = osascript(&format!("display notification {} with title {}", quoted(text), quoted(TITLE)));
     }
 
     pub(super) fn quoted(text: &str) -> String {
@@ -199,10 +175,7 @@ mod platform {
     }
 
     pub(super) fn host() -> Option<AppBundle> {
-        Some(AppBundle {
-            dir: bundle_dir()?,
-            output: data_dir()?,
-        })
+        Some(AppBundle { dir: bundle_dir()?, output: data_dir()? })
     }
 
     impl Host for AppBundle {
@@ -224,9 +197,7 @@ mod platform {
 
         fn import(&mut self, source: &Source) -> Imported {
             notify("Importing your game. This can take a minute…");
-            let result = match importer_command(&importer_in(&self.dir), source, &self.output)
-                .output()
-            {
+            let result = match importer_command(&importer_in(&self.dir), source, &self.output).output() {
                 Ok(result) => result,
                 Err(e) => return Imported::Failed(format!("the importer could not start: {e}")),
             };
@@ -243,8 +214,7 @@ mod platform {
 #[cfg(windows)]
 mod platform {
     use super::{
-        ARCHIVE_PATTERNS, BUTTONS, Host, Imported, QUIT, Source, TITLE, importer_command,
-        importer_in,
+        ARCHIVE_PATTERNS, BUTTONS, Host, Imported, QUIT, Source, TITLE, importer_command, importer_in,
     };
     use hp2_platform::file_dialog::{self, FileType};
     use std::io::Read;
@@ -269,9 +239,7 @@ mod platform {
         let exe = std::env::current_exe().ok()?;
         let importer = importer_in(exe.parent()?);
         let output = hp2_bootstrap_paths::bootstrap_paths::retail_install_dir()?;
-        importer
-            .is_file()
-            .then_some(Installation { importer, output })
+        importer.is_file().then_some(Installation { importer, output })
     }
 
     /// A chooser that cannot open is reported and treated like Cancel.
@@ -305,14 +273,8 @@ mod platform {
 
         fn pick_archive(&mut self) -> Option<PathBuf> {
             let types = [
-                FileType {
-                    label: "Game archives (.zip, .7z, .tar)",
-                    patterns: ARCHIVE_PATTERNS,
-                },
-                FileType {
-                    label: "All files",
-                    patterns: "*.*",
-                },
+                FileType { label: "Game archives (.zip, .7z, .tar)", patterns: ARCHIVE_PATTERNS },
+                FileType { label: "All files", patterns: "*.*" },
             ];
             chosen(file_dialog::pick_file(ARCHIVE_PROMPT, &types))
         }
@@ -332,19 +294,18 @@ mod platform {
             let stdout = drain(child.stdout.take());
             let stderr = drain(child.stderr.take());
             let mut status = None;
-            let shown = hp2_platform::task_dialog::progress(TITLE, IMPORTING, &mut || match child
-                .try_wait()
-            {
-                Ok(None) => false,
-                Ok(Some(exit)) => {
-                    status = Some(Ok(exit));
-                    true
-                }
-                Err(error) => {
-                    status = Some(Err(error));
-                    true
-                }
-            });
+            let shown =
+                hp2_platform::task_dialog::progress(TITLE, IMPORTING, &mut || match child.try_wait() {
+                    Ok(None) => false,
+                    Ok(Some(exit)) => {
+                        status = Some(Ok(exit));
+                        true
+                    }
+                    Err(error) => {
+                        status = Some(Err(error));
+                        true
+                    }
+                });
             if shown == Some(false) {
                 // Cancelled: stop the importer; the next start offers the import again.
                 let _ = child.kill();
@@ -354,9 +315,7 @@ mod platform {
             // Without a task dialog, wait silently.
             let status = status.unwrap_or_else(|| child.wait());
             let _ = stdout.map(JoinHandle::join);
-            let stderr = stderr
-                .and_then(|reader| reader.join().ok())
-                .unwrap_or_default();
+            let stderr = stderr.and_then(|reader| reader.join().ok()).unwrap_or_default();
             match status {
                 Ok(status) if status.success() => Imported::Done,
                 Ok(_) => Imported::Failed(String::from_utf8_lossy(&stderr).into_owned()),
@@ -428,39 +387,22 @@ mod tests {
         );
         assert!(text.starts_with("“/Volumes/HP2” doesn’t look like the installed game."));
         assert!(text.contains("Maps, System and Textures"));
-        assert!(
-            text.ends_with("Details: missing Old textures directory under /Volumes/HP2/Textures")
-        );
+        assert!(text.ends_with("Details: missing Old textures directory under /Volumes/HP2/Textures"));
     }
 
     #[cfg(target_os = "macos")]
     #[test]
     fn applescript_strings_are_escaped() {
-        assert_eq!(
-            platform::quoted(r#"say "hi" \ bye"#),
-            r#""say \"hi\" \\ bye""#
-        );
+        assert_eq!(platform::quoted(r#"say "hi" \ bye"#), r#""say \"hi\" \\ bye""#);
     }
 
     #[test]
     fn import_is_offered_only_without_data_and_without_an_explicit_data_dir() {
         assert!(wanted(false, &[b"hp2_game_rust"]));
-        assert!(
-            !wanted(true, &[b"hp2_game_rust"]),
-            "verified data is already installed"
-        );
-        assert!(!wanted(
-            false,
-            &[b"hp2_game_rust", b"-datadir=C:/Games/HP2"]
-        ));
-        assert!(
-            !wanted(false, &[b"-DataDir", b"/srv/hp2"]),
-            "the flag is case-insensitive"
-        );
-        assert!(
-            wanted(false, &[b"-windowed", b"datadir"]),
-            "only the flag counts"
-        );
+        assert!(!wanted(true, &[b"hp2_game_rust"]), "verified data is already installed");
+        assert!(!wanted(false, &[b"hp2_game_rust", b"-datadir=C:/Games/HP2"]));
+        assert!(!wanted(false, &[b"-DataDir", b"/srv/hp2"]), "the flag is case-insensitive");
+        assert!(wanted(false, &[b"-windowed", b"datadir"]), "only the flag counts");
     }
 
     #[test]
@@ -485,34 +427,19 @@ mod tests {
         );
         assert_eq!(
             args(&Source::Archive(PathBuf::from("/Users/Zoë/hp2.7z"))),
-            [
-                "--archive",
-                "/Users/Zoë/hp2.7z",
-                "--profile",
-                "retail-only",
-                "--output",
-                "/data/Retail"
-            ]
+            ["--archive", "/Users/Zoë/hp2.7z", "--profile", "retail-only", "--output", "/data/Retail"]
         );
         let importer = importer_in(Path::new("/Applications/HarryPotter2.app/Contents/MacOS"));
-        let expected = if cfg!(windows) {
-            "hp2_import.exe"
-        } else {
-            "hp2_import"
-        };
+        let expected = if cfg!(windows) { "hp2_import.exe" } else { "hp2_import" };
         assert_eq!(importer.file_name().unwrap(), expected);
     }
 
     #[test]
     fn the_archive_chooser_offers_every_format_the_importer_reads() {
         // `hp2-import/src/archive.rs` `extract`'s supported list.
-        for extension in [
-            ".7z", ".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz",
-        ] {
+        for extension in [".7z", ".zip", ".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz"] {
             assert!(
-                ARCHIVE_PATTERNS
-                    .split(';')
-                    .any(|pattern| pattern == format!("*{extension}")),
+                ARCHIVE_PATTERNS.split(';').any(|pattern| pattern == format!("*{extension}")),
                 "{extension}"
             );
         }
@@ -549,16 +476,8 @@ mod tests {
     fn a_wrong_folder_is_explained_and_a_retry_succeeds() {
         let mut player = Player {
             choices: [Some(0), Some(0)].into(),
-            folders: [
-                Some(PathBuf::from("/cd")),
-                Some(PathBuf::from("/games/hp2")),
-            ]
-            .into(),
-            imports: [
-                Imported::Failed("hp2_import: not a game".into()),
-                Imported::Done,
-            ]
-            .into(),
+            folders: [Some(PathBuf::from("/cd")), Some(PathBuf::from("/games/hp2"))].into(),
+            imports: [Imported::Failed("hp2_import: not a game".into()), Imported::Done].into(),
             ..Player::default()
         };
         assert!(walk(&mut player, || None));
@@ -567,13 +486,7 @@ mod tests {
             player.shown[1].starts_with("“/cd” doesn’t look like the installed game.")
                 && player.shown[1].ends_with("Details: not a game")
         );
-        assert_eq!(
-            player.imported,
-            [
-                Source::Folder("/cd".into()),
-                Source::Folder("/games/hp2".into())
-            ]
-        );
+        assert_eq!(player.imported, [Source::Folder("/cd".into()), Source::Folder("/games/hp2".into())]);
     }
 
     #[test]
@@ -586,19 +499,13 @@ mod tests {
         };
         assert!(!walk(&mut player, || None), "Quit leaves without data");
         assert_eq!(player.shown, [WELCOME, WELCOME, WELCOME]);
-        assert_eq!(
-            player.imported,
-            [Source::Archive("/archives/hp2.zip".into())]
-        );
+        assert_eq!(player.imported, [Source::Archive("/archives/hp2.zip".into())]);
     }
 
     #[test]
     fn closing_the_welcome_or_having_no_dialog_quits() {
         for answer in [None, Some(QUIT)] {
-            let mut player = Player {
-                choices: [answer].into(),
-                ..Player::default()
-            };
+            let mut player = Player { choices: [answer].into(), ..Player::default() };
             assert!(!walk(&mut player, || None));
             assert!(player.imported.is_empty());
         }
@@ -606,18 +513,12 @@ mod tests {
 
     #[test]
     fn the_scripted_source_replaces_only_the_folder_chooser() {
-        let mut player = Player {
-            choices: [Some(0)].into(),
-            imports: [Imported::Done].into(),
-            ..Player::default()
-        };
+        let mut player =
+            Player { choices: [Some(0)].into(), imports: [Imported::Done].into(), ..Player::default() };
         assert!(walk(&mut player, || Some("/scripted/hp2".into())));
         assert_eq!(player.imported, [Source::Folder("/scripted/hp2".into())]);
-        let mut player = Player {
-            choices: [Some(1)].into(),
-            imports: [Imported::Done].into(),
-            ..Player::default()
-        };
+        let mut player =
+            Player { choices: [Some(1)].into(), imports: [Imported::Done].into(), ..Player::default() };
         assert!(walk(&mut player, || Some("/scripted/hp2".into())));
         assert_eq!(
             player.imported,

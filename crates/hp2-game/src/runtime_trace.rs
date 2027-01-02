@@ -1,9 +1,7 @@
 use hp2_abi::engine::generated::{AActor, UClass};
 use hp2_core::core_access::RuntimeResult;
 use hp2_engine::{EngineOwner, live_trace_owner};
-use hp2_launcher::reporters::{
-    actor_transition_ledger, creature_generator, global_tick, shadow_admission,
-};
+use hp2_launcher::reporters::{actor_transition_ledger, creature_generator, global_tick, shadow_admission};
 use std::ffi::{c_char, c_void};
 
 pub(super) fn install(owner: &EngineOwner) -> RuntimeResult<()> {

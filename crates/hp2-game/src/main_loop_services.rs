@@ -88,14 +88,14 @@ fn dispatch_frame() {
         }
         frame.running = true;
         slot.set(Some(frame));
-        if frame.timing { frame.callback_start_ns = pacing_now_ns(); }
+        if frame.timing {
+            frame.callback_start_ns = pacing_now_ns();
+        }
         let services = services(frame.context);
         // The context remains owned by run() until request_frame returns.
         let mut running = 0;
         let mut exiting = 0;
-        let status = unsafe {
-            (services.read_integer)(services.context, Field::IsRunning, &mut running)
-        };
+        let status = unsafe { (services.read_integer)(services.context, Field::IsRunning, &mut running) };
         let status = if status == 0 && running != 0 {
             unsafe { (services.read_integer)(services.context, Field::IsRequestingExit, &mut exiting) }
         } else {
@@ -107,10 +107,14 @@ fn dispatch_frame() {
             Ok(())
         } else {
             let tick = unsafe { main_loop::run_phase(&services, Phase::Tick) };
-            if frame.timing { frame.tick_end_ns = pacing_now_ns(); }
+            if frame.timing {
+                frame.tick_end_ns = pacing_now_ns();
+            }
             tick.and_then(|()| unsafe { main_loop::run_phase(&services, Phase::FrameCap) })
         };
-        if frame.timing { frame.callback_end_ns = pacing_now_ns(); }
+        if frame.timing {
+            frame.callback_end_ns = pacing_now_ns();
+        }
         frame.running = false;
         frame.result = Some(result);
         slot.set(Some(frame));
@@ -163,8 +167,11 @@ fn summary(label: &str, samples: &[f32]) -> String {
     let mean = if sorted.is_empty() { 0.0 } else { sorted.iter().sum::<f32>() / sorted.len() as f32 };
     format!(
         "<HP2_PERF> {label} n={} mean_ms={mean:.3} p50_ms={:.3} p95_ms={:.3} p99_ms={:.3} max_ms={:.3}",
-        sorted.len(), percentile(&sorted, 0.5), percentile(&sorted, 0.95),
-        percentile(&sorted, 0.99), sorted.last().copied().unwrap_or(0.0),
+        sorted.len(),
+        percentile(&sorted, 0.5),
+        percentile(&sorted, 0.95),
+        percentile(&sorted, 0.99),
+        sorted.last().copied().unwrap_or(0.0),
     )
 }
 
@@ -182,10 +189,15 @@ fn speed_summary(clock: &[(f64, f64)]) -> Vec<String> {
     }
     windows.sort_by(f64::total_cmp);
     let overall = if last.0 > first.0 { (last.1 - first.1) / (last.0 - first.0) } else { 0.0 };
-    let pick = |fraction: f64| windows.get(((windows.len().max(1) - 1) as f64 * fraction).round() as usize).copied().unwrap_or(0.0);
+    let pick = |fraction: f64| {
+        windows.get(((windows.len().max(1) - 1) as f64 * fraction).round() as usize).copied().unwrap_or(0.0)
+    };
     vec![format!(
         "<HP2_PERF> game_speed overall={overall:.3} windows={} min={:.3} p50={:.3} max={:.3} (game seconds per wall second)",
-        windows.len(), windows.first().copied().unwrap_or(0.0), pick(0.5), windows.last().copied().unwrap_or(0.0),
+        windows.len(),
+        windows.first().copied().unwrap_or(0.0),
+        pick(0.5),
+        windows.last().copied().unwrap_or(0.0),
     )]
 }
 
@@ -225,7 +237,8 @@ pub(super) fn run(boot: *mut BootHost, test_ticks: i32, fixed_delta: f32) -> Run
 /// `run`'s work after the event bridge is restored: the result, then the buffered
 /// timing and pacing records, in that order.
 fn finish_run(context: &mut Context, result: Result<(), i32>, event_error: Option<i32>) -> RuntimeResult<()> {
-    let result = result.and_then(|()| event_error.map_or(Ok(()), Err))
+    let result = result
+        .and_then(|()| event_error.map_or(Ok(()), Err))
         .map_err(|_| RuntimeError::new("canonical main-loop service failed"));
     if let Some(timing) = context.timing.take() {
         // Best effort: a missing owner after a failed loop must not mask `result`.
@@ -293,11 +306,16 @@ impl SteppedLoop {
     /// InitializeNativeState and Begin. A failure ends the scope here, as `scope`
     /// does when `run_phase` returns early; `end` still produces the result.
     pub(crate) fn begin(boot: *mut BootHost, test_ticks: i32, fixed_delta: f32) -> Self {
-        let context = OwnedContext(std::ptr::NonNull::from(Box::leak(Box::new(new_context(boot, test_ticks, fixed_delta)))));
+        let context = OwnedContext(std::ptr::NonNull::from(Box::leak(Box::new(new_context(
+            boot,
+            test_ticks,
+            fixed_delta,
+        )))));
         let raw = context.0.as_ptr();
         // SAFETY: the context lives until after this guard is dropped (field order
         // and `end`); events are dispatched directly, never retained.
-        let events = unsafe { hp2_platform::native_window::EventCallbackScope::enter(raw.cast(), dispatch_event) };
+        let events =
+            unsafe { hp2_platform::native_window::EventCallbackScope::enter(raw.cast(), dispatch_event) };
         let services = services(raw);
         let (state, result) = match unsafe { main_loop::begin(&services) } {
             Ok(state) => (Some(state), Ok(())),
@@ -388,9 +406,7 @@ unsafe extern "C" fn read_integer(raw: *mut c_void, field: Field, out: *mut i32)
             };
             i32::from(owner.access().is_running())
         }
-        Field::IsRequestingExit => {
-            i32::from(boot.exit_requested || hp2_core::unix_signal::exit_requested())
-        }
+        Field::IsRequestingExit => i32::from(boot.exit_requested || hp2_core::unix_signal::exit_requested()),
         Field::ActorSlotDumpPending => c.state.actor_slot_dump_pending,
         Field::TestTicks => c.test_ticks,
         Field::TickCount => c.state.tick_count,
@@ -433,19 +449,10 @@ unsafe extern "C" fn reporter(
     let c = unsafe { &mut *raw.cast::<Context>() };
     let boot = unsafe { &mut *c.boot };
     let Some(reporters) = boot.reporters.as_mut() else {
-        boot.retain(RuntimeError::new(
-            "RuntimeReporters is unavailable during the main loop",
-        ));
+        boot.retain(RuntimeError::new("RuntimeReporters is unavailable during the main loop"));
         return 1;
     };
-    match reporters.reporter(
-        kind,
-        operation,
-        argument,
-        c.trace_tick,
-        c.test_ticks,
-        c.fixed_delta,
-    ) {
+    match reporters.reporter(kind, operation, argument, c.trace_tick, c.test_ticks, c.fixed_delta) {
         Ok(value) => {
             unsafe {
                 out.write(value);
@@ -472,60 +479,74 @@ unsafe extern "C" fn scope(raw: *mut c_void, which: Scope) -> i32 {
             unsafe { (*context).new_time = now() };
             unsafe { main_loop::run_phase(&services, Phase::TickTime) }
         }
-        Scope::NativeFrame => {
-            PENDING_FRAME.with(|slot| {
-                if slot.get().is_some() {
-                    return Err(1);
-                }
-                let timing = unsafe { (*context).pacing.is_some() };
-                let scope_start_ns = if timing { pacing_now_ns() } else { 0 };
-                let tick = unsafe { (*context).trace_tick };
-                if let Some(pacing) = unsafe { (*context).pacing.as_mut() } {
-                    pacing.sleep = None;
-                }
-                slot.set(Some(PendingFrame {
-                    context, running: false, result: None, timing,
-                    callback_start_ns: 0, tick_end_ns: 0, callback_end_ns: 0,
-                }));
-                let background = hp2_platform::background_mode();
-                let mut request_start_ns = 0;
-                let mut request_end_ns = 0;
-                if background {
-                    dispatch_frame();
-                } else {
-                    hp2_platform::native_window::set_frame_callback(Some(dispatch_frame));
-                    let input_result = match unsafe { &*(*context).boot }.owner.as_ref() {
-                        Some(owner) => unsafe {
-                            hp2_engine::game_engine_owner::with_menu_input(owner.access(), || {
-                                if timing { request_start_ns = pacing_now_ns(); }
-                                hp2_platform::native_window::request_frame();
-                                if timing { request_end_ns = pacing_now_ns(); }
-                                Ok(())
-                            })
-                        },
-                        None => Err(RuntimeError::new("Native frame has no Core owner")),
-                    };
-                    hp2_platform::native_window::set_frame_callback(None);
-                    if let Err(error) = input_result {
-                        unsafe {
-                            (*context).event_failed = true;
-                            (&mut *(*context).boot).retain(error);
-                        }
+        Scope::NativeFrame => PENDING_FRAME.with(|slot| {
+            if slot.get().is_some() {
+                return Err(1);
+            }
+            let timing = unsafe { (*context).pacing.is_some() };
+            let scope_start_ns = if timing { pacing_now_ns() } else { 0 };
+            let tick = unsafe { (*context).trace_tick };
+            if let Some(pacing) = unsafe { (*context).pacing.as_mut() } {
+                pacing.sleep = None;
+            }
+            slot.set(Some(PendingFrame {
+                context,
+                running: false,
+                result: None,
+                timing,
+                callback_start_ns: 0,
+                tick_end_ns: 0,
+                callback_end_ns: 0,
+            }));
+            let background = hp2_platform::background_mode();
+            let mut request_start_ns = 0;
+            let mut request_end_ns = 0;
+            if background {
+                dispatch_frame();
+            } else {
+                hp2_platform::native_window::set_frame_callback(Some(dispatch_frame));
+                let input_result = match unsafe { &*(*context).boot }.owner.as_ref() {
+                    Some(owner) => unsafe {
+                        hp2_engine::game_engine_owner::with_menu_input(owner.access(), || {
+                            if timing {
+                                request_start_ns = pacing_now_ns();
+                            }
+                            hp2_platform::native_window::request_frame();
+                            if timing {
+                                request_end_ns = pacing_now_ns();
+                            }
+                            Ok(())
+                        })
+                    },
+                    None => Err(RuntimeError::new("Native frame has no Core owner")),
+                };
+                hp2_platform::native_window::set_frame_callback(None);
+                if let Err(error) = input_result {
+                    unsafe {
+                        (*context).event_failed = true;
+                        (&mut *(*context).boot).retain(error);
                     }
                 }
-                let frame = slot.take();
-                if let (Some(pacing), Some(frame)) = (unsafe { (*context).pacing.as_mut() }, frame) {
-                    let sleep = pacing.sleep.take();
-                    pacing.samples.push(NativePacingSample {
-                        tick, background, scope_start_ns, request_start_ns, request_end_ns,
-                        scope_end_ns: pacing_now_ns(), callback_start_ns: frame.callback_start_ns,
-                        tick_end_ns: frame.tick_end_ns, callback_end_ns: frame.callback_end_ns, sleep,
-                    });
-                }
-                let result = frame.and_then(|frame| frame.result).unwrap_or(Ok(()));
-                if unsafe { (*context).event_failed } { Err(1) } else { result }
-            })
-        }
+            }
+            let frame = slot.take();
+            if let (Some(pacing), Some(frame)) = (unsafe { (*context).pacing.as_mut() }, frame) {
+                let sleep = pacing.sleep.take();
+                pacing.samples.push(NativePacingSample {
+                    tick,
+                    background,
+                    scope_start_ns,
+                    request_start_ns,
+                    request_end_ns,
+                    scope_end_ns: pacing_now_ns(),
+                    callback_start_ns: frame.callback_start_ns,
+                    tick_end_ns: frame.tick_end_ns,
+                    callback_end_ns: frame.callback_end_ns,
+                    sleep,
+                });
+            }
+            let result = frame.and_then(|frame| frame.result).unwrap_or(Ok(()));
+            if unsafe { (*context).event_failed } { Err(1) } else { result }
+        }),
     };
     match result {
         Ok(()) => 0,
@@ -556,35 +577,31 @@ fn call_leaf(
             }
         }
         Leaf::ActorSlotDumpEnabled | Leaf::CapturePostStartup | Leaf::WriteActorSlotDump => {
-            return Err(RuntimeError::new(
-                "FireProbe did not handle an actor-slot reporter operation",
-            ));
+            return Err(RuntimeError::new("FireProbe did not handle an actor-slot reporter operation"));
         }
         Leaf::FidelityEnabled | Leaf::CreateFidelityReporter => {
-            let reporters = boot.reporters.as_mut().ok_or_else(|| {
-                RuntimeError::new("RuntimeReporters unavailable during main loop")
-            })?;
-            out.integer = reporters.loop_leaf(leaf)?.ok_or_else(|| {
-                RuntimeError::new("RuntimeReporters did not handle a fidelity operation")
-            })?;
+            let reporters = boot
+                .reporters
+                .as_mut()
+                .ok_or_else(|| RuntimeError::new("RuntimeReporters unavailable during main loop"))?;
+            out.integer = reporters
+                .loop_leaf(leaf)?
+                .ok_or_else(|| RuntimeError::new("RuntimeReporters did not handle a fidelity operation"))?;
         }
         Leaf::SetOldTimeNow => c.old_time = now(),
         Leaf::CopySecondStartFromOld => c.second_start_time = c.old_time,
         Leaf::ResetTraceTickIndex => c.trace_tick = 0,
         Leaf::FixedDeltaSeconds => out.scalar = c.fixed_delta,
         Leaf::TickElapsed => out.scalar = hp2_core::time::subtract(c.new_time, c.old_time),
-        Leaf::RandEngineTick => {
-            hp2_core::ansi_trace::set_process_tick(c.trace_tick, b"engine_tick")
-        }
+        Leaf::RandEngineTick => hp2_core::ansi_trace::set_process_tick(c.trace_tick, b"engine_tick"),
         Leaf::EngineTick => {
             let owner = boot
                 .owner
                 .as_ref()
                 .ok_or_else(|| RuntimeError::new("EngineOwner is unavailable during tick"))?;
             let start = c.timing.is_some().then(Instant::now);
-            let ticked = unsafe {
-                hp2_engine::game_engine_owner::tick(owner.access(), boot.engine, argument)
-            };
+            let ticked =
+                unsafe { hp2_engine::game_engine_owner::tick(owner.access(), boot.engine, argument) };
             if let (Some(timing), Some(start)) = (c.timing.as_mut(), start) {
                 timing.tick_ms.push(start.elapsed().as_secs_f32() * 1000.0);
                 let first = *timing.first_start.get_or_insert(start);
@@ -621,13 +638,9 @@ fn call_leaf(
             }
         }
         Leaf::GetMaxTickRate => {
-            let owner = boot
-                .owner
-                .as_ref()
-                .ok_or_else(|| RuntimeError::new("EngineOwner is unavailable"))?;
-            out.scalar = unsafe {
-                hp2_engine::game_engine_owner::get_max_tick_rate(owner.access(), boot.engine)?
-            };
+            let owner = boot.owner.as_ref().ok_or_else(|| RuntimeError::new("EngineOwner is unavailable"))?;
+            out.scalar =
+                unsafe { hp2_engine::game_engine_owner::get_max_tick_rate(owner.access(), boot.engine)? };
         }
         Leaf::KeyboardFocusAbsent => {
             out.integer = i32::from(hp2_platform::keyboard_focus::keyboard_focus_absent())
@@ -655,9 +668,10 @@ fn call_leaf(
     Ok(())
 }
 fn log_resolution_record(boot: &BootHost, text: &[u8]) -> RuntimeResult<()> {
-    let owner = boot.owner.as_ref().ok_or_else(|| {
-        RuntimeError::new("EngineOwner is unavailable while logging loop results")
-    })?;
+    let owner = boot
+        .owner
+        .as_ref()
+        .ok_or_else(|| RuntimeError::new("EngineOwner is unavailable while logging loop results"))?;
     let access = owner.access();
     let category = access.intern_str("Log", hp2_core::name_owner::FindName::Add)?;
     let message = text.iter().copied().map(u32::from).collect::<Vec<_>>();

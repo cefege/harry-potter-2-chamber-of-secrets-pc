@@ -4,7 +4,9 @@ use super::*;
 use hp2_core::core_access::CoreOptions;
 use std::{fs, panic, process::Command};
 
-fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> { Ok(()) }
+fn output(_: CoreAccess<'_>, _: i32, _: &[u32]) -> RuntimeResult<()> {
+    Ok(())
+}
 
 // RLIMIT_FSIZE and signal dispositions are process-wide. This is used only in
 // the dedicated child, never in the parent test process. No descriptors close.
@@ -37,7 +39,9 @@ impl Drop for FileSizeLimit {
         let signal_result = unsafe { libc::signal(libc::SIGXFSZ, self.previous_signal) };
         if limit_result != 0 || signal_result == libc::SIG_ERR {
             eprintln!("failed to restore child RLIMIT_FSIZE or SIGXFSZ");
-            if !std::thread::panicking() { panic!("child limit restoration failed"); }
+            if !std::thread::panicking() {
+                panic!("child limit restoration failed");
+            }
         }
     }
 }
@@ -49,7 +53,8 @@ fn isolated_lifecycle_cases() {
         let dir = root.join(format!("screen-trace-{case}-{}", std::process::id()));
         fs::create_dir(&dir).expect("create isolated case directory");
         let mut command = Command::new(std::env::current_exe().unwrap());
-        command.args(["--exact", "reporters::screen_trace_tests::child", "--nocapture"])
+        command
+            .args(["--exact", "reporters::screen_trace_tests::child", "--nocapture"])
             .env("HP2_SCREEN_TRACE_CHILD", case)
             .env("HP2_SCREEN_TRACE_ROOT", &dir)
             .env("HP2_GAME_STATE_TRACE", dir.join("trace.log"))
@@ -72,12 +77,21 @@ fn child() {
     fs::write(root.join("System/Default.ini"), b"").unwrap();
     fs::write(root.join("System/DefUser.ini"), b"").unwrap();
     let trace = root.join("trace.log");
-    if case == "stale" { fs::write(&trace, b"old evidence\n").unwrap(); }
-    let owner = Box::new(crate::boot_services::new_fixture_engine_owner(CoreOptions {
-        content_profile: None,
-        data_root: root.clone(), system_ini: root.join("System/Default.ini"),
-        user_ini: root.join("System/DefUser.ini"), command_line: Vec::new(), output, log_file: None,
-    }).unwrap());
+    if case == "stale" {
+        fs::write(&trace, b"old evidence\n").unwrap();
+    }
+    let owner = Box::new(
+        crate::boot_services::new_fixture_engine_owner(CoreOptions {
+            content_profile: None,
+            data_root: root.clone(),
+            system_ini: root.join("System/Default.ini"),
+            user_ini: root.join("System/DefUser.ini"),
+            command_line: Vec::new(),
+            output,
+            log_file: None,
+        })
+        .unwrap(),
+    );
     let result = panic::catch_unwind(panic::AssertUnwindSafe(|| unsafe {
         RuntimeReporters::new(&*owner as *const EngineOwner)
     }));
@@ -85,15 +99,27 @@ fn child() {
         "normal" => {
             let mut reporters = result.unwrap().unwrap();
             assert!(reporters.cutscene_guard.is_some());
-            assert!(unsafe { owner.access().install_resolved_script_scope_observer(
-                "game-state-cutscene-blocked", select_cutscene_blocked, observe_cutscene_blocked,
-            ) }.is_err());
+            assert!(
+                unsafe {
+                    owner.access().install_resolved_script_scope_observer(
+                        "game-state-cutscene-blocked",
+                        select_cutscene_blocked,
+                        observe_cutscene_blocked,
+                    )
+                }
+                .is_err()
+            );
             reporters.detach().unwrap();
             reporters.detach().unwrap();
             assert!(reporters.cutscene_guard.is_none());
-            let replacement = unsafe { owner.access().install_resolved_script_scope_observer(
-                "game-state-cutscene-blocked", select_cutscene_blocked, observe_cutscene_blocked,
-            ) }.expect("guard was removed while owner remains live");
+            let replacement = unsafe {
+                owner.access().install_resolved_script_scope_observer(
+                    "game-state-cutscene-blocked",
+                    select_cutscene_blocked,
+                    observe_cutscene_blocked,
+                )
+            }
+            .expect("guard was removed while owner remains live");
             drop(replacement);
             drop(reporters);
             let text = fs::read_to_string(&trace).unwrap();
@@ -119,10 +145,14 @@ fn child() {
             assert!(!bytes.windows(b"event=trace_end".len()).any(|w| w == b"event=trace_end"));
             let consumer = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../Tests/GameStateScreenTraceSourceTests.py");
-            let output = Command::new("python3").arg("-B").arg(consumer)
-                .arg("--validate").arg(&trace)
+            let output = Command::new("python3")
+                .arg("-B")
+                .arg(consumer)
+                .arg("--validate")
+                .arg(&trace)
                 .arg("0123456789abcdef0123456789abcdef")
-                .output().expect("run trace consumer");
+                .output()
+                .expect("run trace consumer");
             assert!(!output.status.success(), "consumer accepted incomplete trace");
             assert!(String::from_utf8_lossy(&output.stderr).contains("missing or invalid completion record"));
         }
@@ -139,9 +169,14 @@ fn child() {
     if case == "error" || case == "panic" {
         let text = fs::read_to_string(&trace).unwrap();
         assert!(!text.contains("event=trace_end "));
-        let replacement = unsafe { owner.access().install_resolved_script_scope_observer(
-            "game-state-cutscene-blocked", select_cutscene_blocked, observe_cutscene_blocked,
-        ) }.expect("partial setup removed guard before owner teardown");
+        let replacement = unsafe {
+            owner.access().install_resolved_script_scope_observer(
+                "game-state-cutscene-blocked",
+                select_cutscene_blocked,
+                observe_cutscene_blocked,
+            )
+        }
+        .expect("partial setup removed guard before owner teardown");
         drop(replacement);
     }
     drop(owner);

@@ -41,8 +41,8 @@ unsafe extern "C" fn linker_filename_ansi(object: *mut c_void) -> *const c_char 
     if object.is_null() {
         return c"".as_ptr();
     }
-    let linker = unsafe { ptr::read_unaligned(ptr::addr_of!((*object.cast::<UObject>())._linker)) }
-        .cast::<ULinker>();
+    let linker =
+        unsafe { ptr::read_unaligned(ptr::addr_of!((*object.cast::<UObject>())._linker)) }.cast::<ULinker>();
     if linker.is_null() {
         return c"".as_ptr();
     }
@@ -62,13 +62,11 @@ unsafe extern "C" fn linker_filename_ansi(object: *mut c_void) -> *const c_char 
         }
         // SAFETY: This is the live linker FString. The reporter copies the
         // returned bytes before invoking another callback.
-        let units = unsafe {
-            std::slice::from_raw_parts(filename.data.cast::<u32>(), filename.num as usize)
-        };
+        let units = unsafe { std::slice::from_raw_parts(filename.data.cast::<u32>(), filename.num as usize) };
         let path = hp2_core::native_path::from_utf32(units);
-        let Ok(path) = path.and_then(|path| {
-            CString::new(path).map_err(|_| RuntimeError::new("NUL in linker filename"))
-        }) else {
+        let Ok(path) =
+            path.and_then(|path| CString::new(path).map_err(|_| RuntimeError::new("NUL in linker filename")))
+        else {
             return c"".as_ptr();
         };
         FILENAME_UTF8.with(|buffer| {
@@ -92,9 +90,7 @@ unsafe extern "C" fn texture_u_size(object: *mut c_void) -> i32 {
     } else {
         unsafe {
             ptr::read_unaligned(ptr::addr_of!(
-                (*object.cast::<hp2_abi::engine::generated::UTexture>())
-                    .base
-                    .u_size
+                (*object.cast::<hp2_abi::engine::generated::UTexture>()).base.u_size
             ))
         }
     }
@@ -106,9 +102,7 @@ unsafe extern "C" fn texture_v_size(object: *mut c_void) -> i32 {
     } else {
         unsafe {
             ptr::read_unaligned(ptr::addr_of!(
-                (*object.cast::<hp2_abi::engine::generated::UTexture>())
-                    .base
-                    .v_size
+                (*object.cast::<hp2_abi::engine::generated::UTexture>()).base.v_size
             ))
         }
     }
@@ -124,17 +118,14 @@ unsafe extern "C" fn active_spark_count(object: *mut c_void) -> i32 {
 
 unsafe extern "C" fn realtime(object: *mut c_void) -> i32 {
     i32::from(
-        !object.is_null()
-            && unsafe { (*object.cast::<hp2_abi::engine::generated::UTexture>()).b_realtime() },
+        !object.is_null() && unsafe { (*object.cast::<hp2_abi::engine::generated::UTexture>()).b_realtime() },
     )
 }
 
 unsafe extern "C" fn realtime_changed(object: *mut c_void) -> i32 {
     i32::from(
         !object.is_null()
-            && unsafe {
-                (*object.cast::<hp2_abi::engine::generated::UTexture>()).b_realtime_changed()
-            },
+            && unsafe { (*object.cast::<hp2_abi::engine::generated::UTexture>()).b_realtime_changed() },
     )
 }
 
@@ -145,11 +136,7 @@ pub(super) fn boot_leaf(leaf: BootLeaf, _arg: i32) -> RuntimeResult<Option<i32>>
             let loaded = crate::reporters::with_owner(ptr::null_mut(), |owner| {
                 let access = owner.access();
                 let class = access.native_class("Fire.FireTexture")?.cast();
-                let path: Vec<u32> = "HPParticle.hp_fx.Fire1"
-                    .chars()
-                    .map(u32::from)
-                    .chain([0])
-                    .collect();
+                let path: Vec<u32> = "HPParticle.hp_fx.Fire1".chars().map(u32::from).chain([0]).collect();
                 unsafe { access.static_load_object(class, ptr::null_mut(), &path, 0x0001) }
                     .map(|object| object.cast::<UFireTexture>())
             });
@@ -167,9 +154,7 @@ pub(super) fn boot_leaf(leaf: BootLeaf, _arg: i32) -> RuntimeResult<Option<i32>>
         L::CheckFireTextureProvenance => {
             let target = unsafe { TARGET };
             if target.is_null() {
-                return Err(RuntimeError::new(
-                    "Fire texture provenance checked before target resolution",
-                ));
+                return Err(RuntimeError::new("Fire texture provenance checked before target resolution"));
             }
             let (index, path) = crate::reporters::with_owner((-1, Vec::new()), |owner| {
                 let access = owner.access();
@@ -177,21 +162,19 @@ pub(super) fn boot_leaf(leaf: BootLeaf, _arg: i32) -> RuntimeResult<Option<i32>>
                 unsafe {
                     access.write_object_path_text(target.cast::<UObject>(), &mut path)?;
                 }
-                let index = unsafe {
-                    ptr::read_unaligned(ptr::addr_of!((*target.cast::<UObject>())._linker_index))
-                };
+                let index =
+                    unsafe { ptr::read_unaligned(ptr::addr_of!((*target.cast::<UObject>())._linker_index)) };
                 Ok((index, path))
             });
             crate::reporters::check_callback_error()?;
             let mut text = String::new();
             for unit in path.iter().take_while(|&&unit| unit != 0) {
-                text.push(char::from_u32(*unit).ok_or_else(|| {
-                    RuntimeError::new("Fire texture path contains invalid UTF-32")
-                })?);
+                text.push(
+                    char::from_u32(*unit)
+                        .ok_or_else(|| RuntimeError::new("Fire texture path contains invalid UTF-32"))?,
+                );
             }
-            Some(i32::from(
-                index != 886 || !text.eq_ignore_ascii_case("HPParticle.hp_fx.Fire1"),
-            ))
+            Some(i32::from(index != 886 || !text.eq_ignore_ascii_case("HPParticle.hp_fx.Fire1")))
         }
         L::SetFireTextureTarget => {
             let target = unsafe { TARGET };
@@ -206,9 +189,7 @@ pub(super) fn boot_leaf(leaf: BootLeaf, _arg: i32) -> RuntimeResult<Option<i32>>
         L::RunFireTextureProbe => {
             let target = unsafe { TARGET };
             if target.is_null() {
-                return Err(RuntimeError::new(
-                    "Fire texture probe target was not resolved",
-                ));
+                return Err(RuntimeError::new("Fire texture probe target was not resolved"));
             }
             unsafe {
                 run_probe(target)?;
@@ -236,21 +217,9 @@ unsafe fn run_probe(target: *mut UFireTexture) -> RuntimeResult<()> {
     }
     let mut info: FTextureInfo = unsafe { std::mem::zeroed() };
     let steps = [
-        (
-            StepKind::Lock,
-            hp2_engine::FireTextureProbeStep::Lock,
-            b"lock".as_slice(),
-        ),
-        (
-            StepKind::Update,
-            hp2_engine::FireTextureProbeStep::Update,
-            b"update".as_slice(),
-        ),
-        (
-            StepKind::Tick,
-            hp2_engine::FireTextureProbeStep::Tick,
-            b"tick".as_slice(),
-        ),
+        (StepKind::Lock, hp2_engine::FireTextureProbeStep::Lock, b"lock".as_slice()),
+        (StepKind::Update, hp2_engine::FireTextureProbeStep::Update, b"update".as_slice()),
+        (StepKind::Tick, hp2_engine::FireTextureProbeStep::Tick, b"tick".as_slice()),
         (
             StepKind::ConstantTimeTick,
             hp2_engine::FireTextureProbeStep::ConstantTimeTick,
@@ -307,10 +276,7 @@ pub(super) fn loop_leaf(leaf: LoopLeaf, engine: *mut UEngine) -> RuntimeResult<O
             Some(0)
         }
         L::WriteActorSlotDump => Some(unsafe {
-            actor_slot_dump::write_if_ready_with(
-                engine.cast(),
-                crate::reporters::check_callback_error,
-            )?
+            actor_slot_dump::write_if_ready_with(engine.cast(), crate::reporters::check_callback_error)?
         }),
         _ => None,
     };
@@ -318,27 +284,16 @@ pub(super) fn loop_leaf(leaf: LoopLeaf, engine: *mut UEngine) -> RuntimeResult<O
     Ok(result)
 }
 
-pub(super) fn fire_observer(
-    _access: CoreAccess<'_>,
-    event: hp2_engine::FireTraceEvent,
-) -> RuntimeResult<()> {
+pub(super) fn fire_observer(_access: CoreAccess<'_>, event: hp2_engine::FireTraceEvent) -> RuntimeResult<()> {
     unsafe {
         match event {
-            hp2_engine::FireTraceEvent::InitTables {
-                before,
-                after,
-                fingerprint,
-            } => fire_texture::init_tables(before, after, fingerprint),
-            hp2_engine::FireTraceEvent::SpeedRand { index, value } => {
-                fire_texture::speed_rand(index, value)
+            hp2_engine::FireTraceEvent::InitTables { before, after, fingerprint } => {
+                fire_texture::init_tables(before, after, fingerprint)
             }
-            hp2_engine::FireTraceEvent::BurnWrite {
-                texture,
-                spark,
-                offset,
-                before,
-                value,
-            } => fire_texture::burn_write(texture, spark, offset, before, value),
+            hp2_engine::FireTraceEvent::SpeedRand { index, value } => fire_texture::speed_rand(index, value),
+            hp2_engine::FireTraceEvent::BurnWrite { texture, spark, offset, before, value } => {
+                fire_texture::burn_write(texture, spark, offset, before, value)
+            }
         }
     }
     Ok(())

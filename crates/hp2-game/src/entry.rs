@@ -13,12 +13,13 @@ pub(crate) fn arguments_without_seed() -> Vec<OsString> {
     }
     for argument in args {
         if let Some(text) = argument.to_str()
-            && let Some(seed) = text.strip_prefix("--rng-seed=") {
-                unsafe {
-                    std::env::set_var("HP2_RNG_SEED", seed);
-                }
-                continue;
+            && let Some(seed) = text.strip_prefix("--rng-seed=")
+        {
+            unsafe {
+                std::env::set_var("HP2_RNG_SEED", seed);
             }
+            continue;
+        }
         retained.push(argument);
     }
     retained
@@ -77,10 +78,8 @@ pub(crate) fn run() -> ! {
         eprintln!("HP2_BOOT_TRACE entered main");
     }
     let args = arguments_without_seed();
-    let Some(args) = args
-        .iter()
-        .map(|argument| argument.to_str().map(str::to_owned))
-        .collect::<Option<Vec<_>>>()
+    let Some(args) =
+        args.iter().map(|argument| argument.to_str().map(str::to_owned)).collect::<Option<Vec<_>>>()
     else {
         eprintln!("hp2_game: command-line arguments must be valid UTF-8");
         std::process::exit(2);

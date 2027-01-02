@@ -1,7 +1,7 @@
 use hp2_abi::FColor;
 use hp2_abi::engine::generated::{
-    AActor, FStateFrame, TArrayRaw, UALAudioSubsystem, UBoolProperty, UClass, UEngine, UGameEngine,
-    UFunction, ULevel, UObject, UProperty, UStruct, UViewport,
+    AActor, FStateFrame, TArrayRaw, UALAudioSubsystem, UBoolProperty, UClass, UEngine, UFunction,
+    UGameEngine, ULevel, UObject, UProperty, UStruct, UViewport,
 };
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult, VmObservation};
 use hp2_engine::{EngineOwner, SpawnInstrumentation, SpawnInstrumentationEvent};
@@ -12,8 +12,7 @@ use hp2_launcher::{
         Hp2LauncherMainLoopReporterOperation as Operation,
     },
     reporters::{
-        actor_transition_ledger, creature_generator, fidelity, global_tick, shadow_admission,
-        trace_services,
+        actor_transition_ledger, creature_generator, fidelity, global_tick, shadow_admission, trace_services,
     },
 };
 #[cfg(test)]
@@ -53,9 +52,7 @@ fn retain_callback_error(error: RuntimeError) {
 pub(super) fn with_owner<T>(fallback: T, body: impl FnOnce(&EngineOwner) -> RuntimeResult<T>) -> T {
     let context = ACTIVE.with(Cell::get);
     if context.is_null() {
-        retain_callback_error(RuntimeError::new(
-            "Canonical reporter callback has no attached owner",
-        ));
+        retain_callback_error(RuntimeError::new("Canonical reporter callback has no attached owner"));
         return fallback;
     }
     let owner = unsafe { (*context).owner };
@@ -77,8 +74,23 @@ pub(super) fn check_callback_error() -> RuntimeResult<()> {
 
 // Retail function flags, parameter layouts and bodies are not verified yet.
 // A registered observer deliberately selects nothing until that evidence exists.
-unsafe fn select_cutscene_blocked(_: CoreAccess<'_>, _: *mut UObject, _: *mut UFunction) -> RuntimeResult<bool> { Ok(false) }
-unsafe fn observe_cutscene_blocked(_: CoreAccess<'_>, _: *mut UObject, _: *mut UFunction, _: *const u8, _: usize, _: hp2_core::ScriptScopePhase) -> RuntimeResult<()> { Ok(()) }
+unsafe fn select_cutscene_blocked(
+    _: CoreAccess<'_>,
+    _: *mut UObject,
+    _: *mut UFunction,
+) -> RuntimeResult<bool> {
+    Ok(false)
+}
+unsafe fn observe_cutscene_blocked(
+    _: CoreAccess<'_>,
+    _: *mut UObject,
+    _: *mut UFunction,
+    _: *const u8,
+    _: usize,
+    _: hp2_core::ScriptScopePhase,
+) -> RuntimeResult<()> {
+    Ok(())
+}
 
 pub(super) struct RuntimeReporters {
     context: Box<ReportContext>,
@@ -95,14 +107,10 @@ impl RuntimeReporters {
     /// and are dropped. The boot host drops reporters before its owner.
     pub(super) unsafe fn new(owner: *const EngineOwner) -> RuntimeResult<Self> {
         if owner.is_null() {
-            return Err(RuntimeError::new(
-                "Runtime reporters require a live EngineOwner",
-            ));
+            return Err(RuntimeError::new("Runtime reporters require a live EngineOwner"));
         }
         if ACTIVE.with(|slot| !slot.get().is_null()) {
-            return Err(RuntimeError::new(
-                "A canonical reporter owner is already attached",
-            ));
+            return Err(RuntimeError::new("A canonical reporter owner is already attached"));
         }
         check_callback_error()?;
         let context = Box::new(ReportContext {
@@ -122,13 +130,8 @@ impl RuntimeReporters {
                 return Err(error);
             }
         };
-        let mut reporters = Self {
-            context,
-            gates,
-            cutscene_guard: None,
-            game_state_trace_active: false,
-            attached: true,
-        };
+        let mut reporters =
+            Self { context, gates, cutscene_guard: None, game_state_trace_active: false, attached: true };
         // The raw owner contract above guarantees a stable live owner until detach.
         // The inferred 'static lifetime erases that contract only for the guard's
         // PhantomData. The guard is explicitly dropped before owner/context teardown;
@@ -136,9 +139,13 @@ impl RuntimeReporters {
         let owner: &'static EngineOwner = unsafe { &*owner };
         reporters.game_state_trace_active = hp2_engine::game_engine_owner::start_game_state_trace();
         if reporters.game_state_trace_active {
-            match unsafe { owner.access().install_resolved_script_scope_observer(
-                "game-state-cutscene-blocked", select_cutscene_blocked, observe_cutscene_blocked,
-            ) } {
+            match unsafe {
+                owner.access().install_resolved_script_scope_observer(
+                    "game-state-cutscene-blocked",
+                    select_cutscene_blocked,
+                    observe_cutscene_blocked,
+                )
+            } {
                 Ok(guard) => reporters.cutscene_guard = Some(Box::new(guard)),
                 Err(error) => {
                     eprintln!("HP2_GAME_STATE_TRACE incomplete: observer registration: {error}");
@@ -166,11 +173,7 @@ impl RuntimeReporters {
         self.context.engine.set(engine);
     }
 
-    pub(super) fn boot_leaf(
-        &mut self,
-        leaf: BootLeaf,
-        argument: i32,
-    ) -> RuntimeResult<Option<i32>> {
+    pub(super) fn boot_leaf(&mut self, leaf: BootLeaf, argument: i32) -> RuntimeResult<Option<i32>> {
         check_callback_error()?;
         if let Some(value) = self.gates.boot_leaf(leaf, argument)? {
             return Ok(Some(value));
@@ -185,9 +188,7 @@ impl RuntimeReporters {
             LoopLeaf::CreateFidelityReporter => {
                 let engine = self.context.engine.get();
                 if engine.is_null() {
-                    return Err(RuntimeError::new(
-                        "Fidelity reporter requires the canonical engine",
-                    ));
+                    return Err(RuntimeError::new("Fidelity reporter requires the canonical engine"));
                 }
                 *self.context.fidelity.borrow_mut() =
                     Some(fidelity::create(FIDELITY_SERVICES, engine.cast()));
@@ -219,9 +220,7 @@ impl RuntimeReporters {
             return Ok(value);
         }
         let value = match (kind, operation) {
-            (Reporter::Fidelity, Operation::Present) => {
-                i32::from(self.context.fidelity.borrow().is_some())
-            }
+            (Reporter::Fidelity, Operation::Present) => i32::from(self.context.fidelity.borrow().is_some()),
             (Reporter::Fidelity, Operation::AfterTick) => {
                 if let Some(state) = self.context.fidelity.borrow_mut().as_mut() {
                     state.after_tick();
@@ -234,9 +233,7 @@ impl RuntimeReporters {
                 }
                 0
             }
-            (Reporter::ShadowAdmission, Operation::Present) => unsafe {
-                shadow_admission::present()
-            },
+            (Reporter::ShadowAdmission, Operation::Present) => unsafe { shadow_admission::present() },
             (Reporter::ShadowAdmission, Operation::SetFrame) => {
                 unsafe {
                     shadow_admission::set_frame(trace_tick);
@@ -249,18 +246,14 @@ impl RuntimeReporters {
                 }
                 0
             }
-            (Reporter::ActorTransition, Operation::Present) => unsafe {
-                actor_transition_ledger::present()
-            },
+            (Reporter::ActorTransition, Operation::Present) => unsafe { actor_transition_ledger::present() },
             (Reporter::ActorTransition, Operation::Flush) => {
                 unsafe {
                     actor_transition_ledger::flush();
                 }
                 0
             }
-            (Reporter::CreatureGenerator, Operation::Present) => unsafe {
-                creature_generator::present()
-            },
+            (Reporter::CreatureGenerator, Operation::Present) => unsafe { creature_generator::present() },
             (Reporter::CreatureGenerator, Operation::SetFrame) => {
                 unsafe {
                     creature_generator::set_frame(trace_tick);
@@ -338,10 +331,7 @@ impl Drop for RuntimeReporters {
     }
 }
 
-pub(super) fn fire_observer(
-    access: CoreAccess<'_>,
-    event: hp2_engine::FireTraceEvent,
-) -> RuntimeResult<()> {
+pub(super) fn fire_observer(access: CoreAccess<'_>, event: hp2_engine::FireTraceEvent) -> RuntimeResult<()> {
     crate::fire_probe::fire_observer(access, event)
 }
 
@@ -373,12 +363,8 @@ impl SpawnInstrumentation for SpawnHooks {
                 E::CreaturePublished { owner, actor } => {
                     creature_generator::spawn_published(owner.cast(), actor.cast())
                 }
-                E::PreBeginBefore { actor } => {
-                    actor_transition_ledger::pre_begin_before(actor.cast())
-                }
-                E::PreBeginAfter { actor } => {
-                    actor_transition_ledger::pre_begin_after(actor.cast())
-                }
+                E::PreBeginBefore { actor } => actor_transition_ledger::pre_begin_before(actor.cast()),
+                E::PreBeginAfter { actor } => actor_transition_ledger::pre_begin_after(actor.cast()),
                 E::SoftwareRendering { actor, software } => {
                     creature_generator::software_rendering(actor.cast(), i32::from(software))
                 }
@@ -391,79 +377,65 @@ impl SpawnInstrumentation for SpawnHooks {
 fn observe_vm(_access: CoreAccess<'_>, event: VmObservation) -> RuntimeResult<()> {
     let context = ACTIVE.with(Cell::get);
     if context.is_null() {
-        return Err(RuntimeError::new(
-            "VM reporter observer outlived its canonical owner",
-        ));
+        return Err(RuntimeError::new("VM reporter observer outlived its canonical owner"));
     }
     let context = unsafe { &*context };
     unsafe {
         match event {
-            VmObservation::ScriptCallEnter {
-                object, function, ..
-            } | VmObservation::CompiledCall {
-                phase: hp2_core::core_access::CompiledCallPhase::ScriptCallEnter, object, function, ..
+            VmObservation::ScriptCallEnter { object, function, .. }
+            | VmObservation::CompiledCall {
+                phase: hp2_core::core_access::CompiledCallPhase::ScriptCallEnter,
+                object,
+                function,
+                ..
             } => {
                 if let Some(state) = context.fidelity.borrow_mut().as_mut() {
                     let name = object_name_ansi(function.cast());
-                    let bytes = if name.is_null() {
-                        &[]
-                    } else {
-                        CStr::from_ptr(name).to_bytes()
-                    };
+                    let bytes = if name.is_null() { &[] } else { CStr::from_ptr(name).to_bytes() };
                     state.on_call_enter(object.cast(), bytes);
                 }
             }
-            VmObservation::ScriptCallExit {
+            VmObservation::ScriptCallExit { object, function, result, .. }
+            | VmObservation::CompiledCall {
+                phase: hp2_core::core_access::CompiledCallPhase::ScriptCallExit,
                 object,
                 function,
                 result,
                 ..
-            } | VmObservation::CompiledCall {
-                phase: hp2_core::core_access::CompiledCallPhase::ScriptCallExit, object, function, result, ..
             } => {
                 if let Some(state) = context.fidelity.borrow_mut().as_mut() {
                     let name = object_name_ansi(function.cast());
-                    let bytes = if name.is_null() {
-                        &[]
-                    } else {
-                        CStr::from_ptr(name).to_bytes()
-                    };
+                    let bytes = if name.is_null() { &[] } else { CStr::from_ptr(name).to_bytes() };
                     // Only this boolean-returning method consumes the result in the reporter.
-                    let returned =
-                        if bytes.eq_ignore_ascii_case(b"GetNextCommand") && !result.is_null() {
-                            Some(result.cast::<i32>().read_unaligned() != 0)
-                        } else {
-                            None
-                        };
+                    let returned = if bytes.eq_ignore_ascii_case(b"GetNextCommand") && !result.is_null() {
+                        Some(result.cast::<i32>().read_unaligned() != 0)
+                    } else {
+                        None
+                    };
                     state.on_call_exit(object.cast(), bytes, returned);
                 }
             }
-            VmObservation::FunctionEnter {
-                object, function, ..
-            } | VmObservation::CompiledCall {
-                phase: hp2_core::core_access::CompiledCallPhase::FunctionEnter, object, function, ..
+            VmObservation::FunctionEnter { object, function, .. }
+            | VmObservation::CompiledCall {
+                phase: hp2_core::core_access::CompiledCallPhase::FunctionEnter,
+                object,
+                function,
+                ..
             } => creature_generator::function_enter(object.cast(), function.cast()),
-            VmObservation::FunctionExit {
+            VmObservation::FunctionExit { object, function, result, .. }
+            | VmObservation::CompiledCall {
+                phase: hp2_core::core_access::CompiledCallPhase::FunctionExit,
                 object,
                 function,
                 result,
                 ..
-            } | VmObservation::CompiledCall {
-                phase: hp2_core::core_access::CompiledCallPhase::FunctionExit, object, function, result, ..
             } => creature_generator::function_exit(object.cast(), function.cast(), result.cast()),
-            VmObservation::Rand {
-                object,
-                raw,
-                bound,
-                index,
-            } => creature_generator::rand(object.cast(), raw, bound, index),
-            VmObservation::RandRange {
-                object,
-                raw,
-                min,
-                max,
-                value,
-            } => creature_generator::rand_range(object.cast(), raw, min, max, value),
+            VmObservation::Rand { object, raw, bound, index } => {
+                creature_generator::rand(object.cast(), raw, bound, index)
+            }
+            VmObservation::RandRange { object, raw, min, max, value } => {
+                creature_generator::rand_range(object.cast(), raw, min, max, value)
+            }
             VmObservation::StateBodyStep { .. } => {}
             // Native scope entry is for call-order tests; Rand and RandRange
             // already report the actual values without counting the scope twice.
@@ -490,9 +462,8 @@ unsafe extern "C" fn object_path_ansi(object: *mut c_void) -> *const c_char {
 }
 unsafe extern "C" fn object_name_ansi(object: *mut c_void) -> *const c_char {
     text_ansi(|owner, text| {
-        let name = i32::from_ne_bytes(unsafe {
-            ptr::addr_of!((*object.cast::<UObject>()).name).read_unaligned()
-        });
+        let name =
+            i32::from_ne_bytes(unsafe { ptr::addr_of!((*object.cast::<UObject>()).name).read_unaligned() });
         owner.access().write_name_text(name, text)
     })
 }
@@ -539,13 +510,8 @@ unsafe extern "C" fn level_actor_count(level: *mut c_void) -> i32 {
     unsafe { ptr::addr_of!((*level.cast::<ULevel>()).base.actors.array_num).read_unaligned() }
 }
 unsafe extern "C" fn level_actor_at(level: *mut c_void, slot: i32) -> *mut c_void {
-    let data =
-        unsafe { ptr::addr_of!((*level.cast::<ULevel>()).base.actors.data).read_unaligned() };
-    unsafe {
-        data.cast::<*mut c_void>()
-            .offset(slot as isize)
-            .read_unaligned()
-    }
+    let data = unsafe { ptr::addr_of!((*level.cast::<ULevel>()).base.actors.data).read_unaligned() };
+    unsafe { data.cast::<*mut c_void>().offset(slot as isize).read_unaligned() }
 }
 unsafe extern "C" fn level_first_dynamic_actor(level: *mut c_void) -> i32 {
     unsafe { ptr::addr_of!((*level.cast::<ULevel>()).i_first_dynamic_actor).read_unaligned() }
@@ -555,13 +521,11 @@ unsafe extern "C" fn level_first_net_relevant_actor(level: *mut c_void) -> i32 {
 }
 unsafe fn game_engine(owner: &EngineOwner, engine: *mut c_void) -> RuntimeResult<*mut UGameEngine> {
     let class = owner.access().native_class("Engine.GameEngine")?;
-    Ok(
-        if unsafe { hp2_core::object_model::is_a(engine, class.cast()) } {
-            engine.cast()
-        } else {
-            ptr::null_mut()
-        },
-    )
+    Ok(if unsafe { hp2_core::object_model::is_a(engine, class.cast()) } {
+        engine.cast()
+    } else {
+        ptr::null_mut()
+    })
 }
 unsafe extern "C" fn game_engine_level(engine: *mut c_void) -> *mut c_void {
     with_owner(ptr::null_mut(), |owner| {
@@ -578,35 +542,18 @@ unsafe extern "C" fn class_super(class: *mut c_void) -> *mut c_void {
 }
 unsafe extern "C" fn class_default_actor(class: *mut c_void) -> *mut c_void {
     with_owner(ptr::null_mut(), |owner| unsafe {
-        owner
-            .access()
-            .default_object(class.cast())
-            .map(|value| value.cast())
+        owner.access().default_object(class.cast()).map(|value| value.cast())
     })
 }
-unsafe fn cast_object(
-    owner: &EngineOwner,
-    object: *mut c_void,
-    class: &str,
-) -> RuntimeResult<*mut c_void> {
+unsafe fn cast_object(owner: &EngineOwner, object: *mut c_void, class: &str) -> RuntimeResult<*mut c_void> {
     let class = owner.access().native_class(class)?;
-    Ok(
-        if unsafe { hp2_core::object_model::is_a(object, class.cast()) } {
-            object
-        } else {
-            ptr::null_mut()
-        },
-    )
+    Ok(if unsafe { hp2_core::object_model::is_a(object, class.cast()) } { object } else { ptr::null_mut() })
 }
 unsafe extern "C" fn cast_to_class(object: *mut c_void) -> *mut c_void {
-    with_owner(ptr::null_mut(), |owner| unsafe {
-        cast_object(owner, object, "Core.Class")
-    })
+    with_owner(ptr::null_mut(), |owner| unsafe { cast_object(owner, object, "Core.Class") })
 }
 unsafe extern "C" fn cast_to_actor(object: *mut c_void) -> *mut c_void {
-    with_owner(ptr::null_mut(), |owner| unsafe {
-        cast_object(owner, object, "Engine.Actor")
-    })
+    with_owner(ptr::null_mut(), |owner| unsafe { cast_object(owner, object, "Engine.Actor") })
 }
 
 unsafe fn property_named(
@@ -620,16 +567,13 @@ unsafe fn property_named(
     while unsafe { wide.add(length).read() } != 0 {
         length += 1;
     }
-    let name =
-        access.find_name(unsafe { std::slice::from_raw_parts(wide.cast::<u32>(), length) })?;
+    let name = access.find_name(unsafe { std::slice::from_raw_parts(wide.cast::<u32>(), length) })?;
     let property_class = access.native_class("Core.Property")?;
-    let property = unsafe { access.find_field(class.cast::<UStruct>(), name, property_class) }
-        .cast::<UProperty>();
+    let property =
+        unsafe { access.find_field(class.cast::<UStruct>(), name, property_class) }.cast::<UProperty>();
     if let Some(expected) = expected {
         let expected = access.native_class(expected)?;
-        if !property.is_null()
-            && !unsafe { hp2_core::object_model::is_a(property.cast(), expected.cast()) }
-        {
+        if !property.is_null() && !unsafe { hp2_core::object_model::is_a(property.cast(), expected.cast()) } {
             return Ok(ptr::null_mut());
         }
     }
@@ -642,30 +586,19 @@ unsafe extern "C" fn find_property(class: *mut c_void, name: *const c_char) -> *
 }
 unsafe extern "C" fn find_bool_property(class: *mut c_void, name: *const c_char) -> *mut c_void {
     with_owner(ptr::null_mut(), |owner| unsafe {
-        property_named(
-            owner.access(),
-            class.cast(),
-            name,
-            Some("Core.BoolProperty"),
-        )
-        .map(|value| value.cast())
+        property_named(owner.access(), class.cast(), name, Some("Core.BoolProperty"))
+            .map(|value| value.cast())
     })
 }
 unsafe extern "C" fn find_int_property(class: *mut c_void, name: *const c_char) -> *mut c_void {
     with_owner(ptr::null_mut(), |owner| unsafe {
-        property_named(owner.access(), class.cast(), name, Some("Core.IntProperty"))
-            .map(|value| value.cast())
+        property_named(owner.access(), class.cast(), name, Some("Core.IntProperty")).map(|value| value.cast())
     })
 }
 unsafe extern "C" fn find_float_property(class: *mut c_void, name: *const c_char) -> *mut c_void {
     with_owner(ptr::null_mut(), |owner| unsafe {
-        property_named(
-            owner.access(),
-            class.cast(),
-            name,
-            Some("Core.FloatProperty"),
-        )
-        .map(|value| value.cast())
+        property_named(owner.access(), class.cast(), name, Some("Core.FloatProperty"))
+            .map(|value| value.cast())
     })
 }
 unsafe extern "C" fn property_offset(property: *mut c_void) -> i32 {
@@ -687,42 +620,41 @@ unsafe extern "C" fn rand_trace_ordinal() -> u64 {
     hp2_core::ansi_trace::with_process_state(|state| hp2_core::ansi_trace::get_ordinal(state))
 }
 
-const TRACE_SERVICES: trace_services::Hp2TraceReporterServices =
-    trace_services::Hp2TraceReporterServices {
-        object_path_ansi,
-        object_name_ansi,
-        object_class,
-        fname_ansi_or_empty,
-        actor_tag_fname,
-        actor_shadow,
-        actor_x_level,
-        actor_owner,
-        actor_delete_marked,
-        actor_pending_kill,
-        actor_ticked,
-        actor_game_relevant,
-        actor_role,
-        actor_remote_role,
-        level_actor_count,
-        level_actor_at,
-        level_first_dynamic_actor,
-        level_first_net_relevant_actor,
-        game_engine_level,
-        class_super,
-        class_default_actor,
-        cast_to_class,
-        cast_to_actor,
-        find_property,
-        find_bool_property,
-        find_int_property,
-        find_float_property,
-        property_offset,
-        property_array_dim,
-        property_element_size,
-        bool_property_bitmask,
-        property_outer,
-        rand_trace_ordinal,
-    };
+const TRACE_SERVICES: trace_services::Hp2TraceReporterServices = trace_services::Hp2TraceReporterServices {
+    object_path_ansi,
+    object_name_ansi,
+    object_class,
+    fname_ansi_or_empty,
+    actor_tag_fname,
+    actor_shadow,
+    actor_x_level,
+    actor_owner,
+    actor_delete_marked,
+    actor_pending_kill,
+    actor_ticked,
+    actor_game_relevant,
+    actor_role,
+    actor_remote_role,
+    level_actor_count,
+    level_actor_at,
+    level_first_dynamic_actor,
+    level_first_net_relevant_actor,
+    game_engine_level,
+    class_super,
+    class_default_actor,
+    cast_to_class,
+    cast_to_actor,
+    find_property,
+    find_bool_property,
+    find_int_property,
+    find_float_property,
+    property_offset,
+    property_array_dim,
+    property_element_size,
+    bool_property_bitmask,
+    property_outer,
+    rand_trace_ordinal,
+};
 
 unsafe extern "C" fn engine_viewport(engine: *mut c_void) -> *mut c_void {
     with_owner(ptr::null_mut(), |owner| {
@@ -771,9 +703,8 @@ unsafe extern "C" fn actor_state_name(actor: *mut c_void, buffer: *mut u8, capac
     let node = if actor.is_null() {
         ptr::null_mut()
     } else {
-        let frame =
-            unsafe { ptr::addr_of!((*actor.cast::<UObject>()).state_frame).read_unaligned() }
-                .cast::<FStateFrame>();
+        let frame = unsafe { ptr::addr_of!((*actor.cast::<UObject>()).state_frame).read_unaligned() }
+            .cast::<FStateFrame>();
         if frame.is_null() {
             ptr::null_mut()
         } else {
@@ -787,11 +718,7 @@ unsafe extern "C" fn actor_state_name(actor: *mut c_void, buffer: *mut u8, capac
     };
     unsafe { write_ansi_bytes(text, buffer, capacity) }
 }
-unsafe extern "C" fn actor_anim_sequence_name(
-    actor: *mut c_void,
-    buffer: *mut u8,
-    capacity: usize,
-) -> i32 {
+unsafe extern "C" fn actor_anim_sequence_name(actor: *mut c_void, buffer: *mut u8, capacity: usize) -> i32 {
     let name = i32::from_ne_bytes(unsafe {
         ptr::addr_of!((*actor.cast::<AActor>()).anim_sequence).read_unaligned()
     });
@@ -833,34 +760,19 @@ unsafe extern "C" fn string_array(
             return Ok(0);
         }
         let field = unsafe { fidelity_property(access, class, name, name_len, None)? };
-        let count_field = unsafe {
-            fidelity_property(
-                access,
-                class,
-                count_name,
-                count_len,
-                Some("Core.IntProperty"),
-            )?
-        };
+        let count_field =
+            unsafe { fidelity_property(access, class, count_name, count_len, Some("Core.IntProperty"))? };
         if field.is_null() || count_field.is_null() {
             return Ok(0);
         }
-        let count = unsafe {
-            access
-                .property_address(object.cast(), count_field)?
-                .cast::<i32>()
-                .read_unaligned()
-        }
-        .clamp(0, unsafe { (*field).array_dim });
+        let count =
+            unsafe { access.property_address(object.cast(), count_field)?.cast::<i32>().read_unaligned() }
+                .clamp(0, unsafe { (*field).array_dim });
         let base = unsafe { access.property_address(object.cast(), field)? };
         let stride = unsafe { (*field).element_size } as usize;
         let mut total = 0usize;
         for index in 0..count as usize {
-            let value = unsafe {
-                base.add(index * stride)
-                    .cast::<TArrayRaw>()
-                    .read_unaligned()
-            };
+            let value = unsafe { base.add(index * stride).cast::<TArrayRaw>().read_unaligned() };
             if value.num <= 1 {
                 continue;
             }
@@ -911,8 +823,7 @@ unsafe extern "C" fn audio_fidelity_source_count(engine: *mut c_void) -> i32 {
         let Some(audio) = (unsafe { fidelity_audio(owner, engine)? }) else {
             return Ok(0);
         };
-        hp2_engine::audio_owner::fidelity_active_source_count(owner.access(), audio)
-            .map(|count| count as i32)
+        hp2_engine::audio_owner::fidelity_active_source_count(owner.access(), audio).map(|count| count as i32)
     })
 }
 unsafe extern "C" fn audio_fidelity_source_id(
@@ -945,10 +856,8 @@ unsafe extern "C" fn audio_fidelity_source_paused(engine: *mut c_void, index: i3
         let Some(audio) = (unsafe { fidelity_audio(owner, engine)? }) else {
             return Ok(0);
         };
-        Ok(
-            hp2_engine::audio_owner::fidelity_active_source(owner.access(), audio, index as usize)?
-                .map_or(0, |(_, paused)| i32::from(paused)),
-        )
+        Ok(hp2_engine::audio_owner::fidelity_active_source(owner.access(), audio, index as usize)?
+            .map_or(0, |(_, paused)| i32::from(paused)))
     })
 }
 unsafe extern "C" fn build_runtime_locator(
@@ -979,20 +888,13 @@ unsafe extern "C" fn build_runtime_locator(
         let class = unsafe { object_class(thread) }.cast();
         let disk_cursor = unsafe { property_named(access, class, c"curScriptLine".as_ptr(), None)? };
         let inline_cursor = unsafe { property_named(access, class, c"curScriptPosition".as_ptr(), None)? };
-        let cursor = if !disk_cursor.is_null() {
-            disk_cursor
-        } else {
-            inline_cursor
-        };
+        let cursor = if !disk_cursor.is_null() { disk_cursor } else { inline_cursor };
         let parent = unsafe { property_named(access, class, c"parentCutScene".as_ptr(), None)? };
         if cursor.is_null() || parent.is_null() {
             return Ok(0);
         }
         let scene = unsafe {
-            access
-                .property_address(thread.cast(), parent)?
-                .cast::<*mut UObject>()
-                .read_unaligned()
+            access.property_address(thread.cast(), parent)?.cast::<*mut UObject>().read_unaligned()
         };
         if scene.is_null() {
             return Ok(0);
@@ -1006,20 +908,13 @@ unsafe extern "C" fn build_runtime_locator(
         let mut value = fidelity::Hp2RuntimeLocatorResult {
             kind: 0,
             thread_slot: -1,
-            cursor: unsafe {
-                access.property_address(thread.cast(), cursor)?.cast::<i32>().read_unaligned()
-            },
+            cursor: unsafe { access.property_address(thread.cast(), cursor)?.cast::<i32>().read_unaligned() },
             actor_len: unsafe {
                 write_ansi_bytes(object_path_ansi(scene.cast()), actor_buffer, actor_capacity)
             },
             path_len: 0,
         };
-        let file = unsafe {
-            access
-                .property_address(scene, filename)?
-                .cast::<TArrayRaw>()
-                .read_unaligned()
-        };
+        let file = unsafe { access.property_address(scene, filename)?.cast::<TArrayRaw>().read_unaligned() };
         if file.num > 1 {
             let ansi = unsafe { hp2_core::ansi::to_ansi_string(file.data.cast()) };
             value.path_len = unsafe { write_ansi_bytes(ansi.cast(), path_buffer, path_capacity) };
@@ -1030,10 +925,7 @@ unsafe extern "C" fn build_runtime_locator(
                 return Ok(0);
             }
             let script = unsafe {
-                access
-                    .property_address(thread.cast(), script)?
-                    .cast::<TArrayRaw>()
-                    .read_unaligned()
+                access.property_address(thread.cast(), script)?.cast::<TArrayRaw>().read_unaligned()
             };
             if script.num <= 1 {
                 return Ok(0);
@@ -1045,18 +937,15 @@ unsafe extern "C" fn build_runtime_locator(
         let values = unsafe { access.property_address(scene, threads)? };
         for index in 0..unsafe { (*threads).array_dim } {
             let stride = unsafe { (*threads).element_size } as usize;
-            if unsafe {
-                values
-                    .add(index as usize * stride)
-                    .cast::<*mut c_void>()
-                    .read_unaligned()
-            } == thread
+            if unsafe { values.add(index as usize * stride).cast::<*mut c_void>().read_unaligned() } == thread
             {
                 value.thread_slot = index;
                 break;
             }
         }
-        if value.thread_slot < 0 || value.cursor < 0 || value.actor_len <= 0
+        if value.thread_slot < 0
+            || value.cursor < 0
+            || value.actor_len <= 0
             || (value.kind == 1 && value.path_len <= 0)
         {
             return Ok(0);

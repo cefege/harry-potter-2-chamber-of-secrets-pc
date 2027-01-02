@@ -1,16 +1,14 @@
 use hp2_abi::FVector;
 use hp2_abi::engine::generated::{
-    AActor, FBox, FCheckResult, FName, FRotator, FStateFrame, UClass, UEngine, ULevel, UObject,
-    UProperty, UState, UStruct,
+    AActor, FBox, FCheckResult, FName, FRotator, FStateFrame, UClass, UEngine, ULevel, UObject, UProperty,
+    UState, UStruct,
 };
 use hp2_core::core_access::{CoreAccess, RuntimeError, RuntimeResult};
 use hp2_core::name_owner::FindName;
 use hp2_engine::{ActorAllActorsEvent, ActorLifecycleEvent, ActorMovementEvent, EngineOwner};
 use hp2_launcher::{
     boot::Hp2LauncherBootLeaf as BootLeaf,
-    main_loop::{
-        Hp2LauncherMainLoopReporter as Reporter, Hp2LauncherMainLoopReporterOperation as Operation,
-    },
+    main_loop::{Hp2LauncherMainLoopReporter as Reporter, Hp2LauncherMainLoopReporterOperation as Operation},
     reporters::{
         lifecycle_gate::{self, Hp2LifecycleGateServices},
         static_bsp_probe::{self, Hp2StaticBspProbeServices},
@@ -23,11 +21,7 @@ use std::{
     ptr,
 };
 
-const ZERO_VECTOR: FVector = FVector {
-    x: 0.0,
-    y: 0.0,
-    z: 0.0,
-};
+const ZERO_VECTOR: FVector = FVector { x: 0.0, y: 0.0, z: 0.0 };
 
 struct ObserverContext {
     lifecycle: Cell<*mut lifecycle_gate::State>,
@@ -54,15 +48,11 @@ impl GateReporters {
     /// Creates the stable callback context before any reporter can be installed.
     pub(super) fn new(owner: *const EngineOwner) -> RuntimeResult<Self> {
         if owner.is_null() {
-            return Err(RuntimeError::new(
-                "Gate reporters require a live EngineOwner",
-            ));
+            return Err(RuntimeError::new("Gate reporters require a live EngineOwner"));
         }
         let already_active = OBSERVER_CONTEXT.with(|active| !active.get().is_null());
         if already_active {
-            return Err(RuntimeError::new(
-                "Gate reporter observer context is already active",
-            ));
+            return Err(RuntimeError::new("Gate reporter observer context is already active"));
         }
         let mut context = Box::new(ObserverContext {
             lifecycle: Cell::new(ptr::null_mut()),
@@ -82,11 +72,7 @@ impl GateReporters {
     }
 
     /// Handles only lifecycle, world-collision and static-BSP boot leaves.
-    pub(super) fn boot_leaf(
-        &mut self,
-        leaf: BootLeaf,
-        argument: i32,
-    ) -> RuntimeResult<Option<i32>> {
+    pub(super) fn boot_leaf(&mut self, leaf: BootLeaf, argument: i32) -> RuntimeResult<Option<i32>> {
         match leaf {
             BootLeaf::LifecycleEnabled => Ok(Some(i32::from(lifecycle_gate::is_enabled()))),
             BootLeaf::CreateLifecycle => {
@@ -96,32 +82,30 @@ impl GateReporters {
                     state_pc_diagnostic: lifecycle_state_pc_diagnostic,
                     actor_state_latent_is_sleep: lifecycle_actor_state_latent_is_sleep,
                 });
-                let state_ptr =
-                    (&*state) as *const lifecycle_gate::State as *mut lifecycle_gate::State;
+                let state_ptr = (&*state) as *const lifecycle_gate::State as *mut lifecycle_gate::State;
                 self.lifecycle = Some(state);
                 self.context.lifecycle.set(state_ptr);
                 if !self.lifecycle_hooks
-                    && let Err(error) = self.install_lifecycle_hooks() {
-                        if !self.lifecycle_hooks {
-                            self.context.lifecycle.set(ptr::null_mut());
-                            self.lifecycle = None;
-                        }
-                        return Err(error);
+                    && let Err(error) = self.install_lifecycle_hooks()
+                {
+                    if !self.lifecycle_hooks {
+                        self.context.lifecycle.set(ptr::null_mut());
+                        self.lifecycle = None;
                     }
+                    return Err(error);
+                }
                 Ok(Some(0))
             }
-            BootLeaf::WorldCollisionFullEnabled => {
-                Ok(Some(i32::from(world_collision_gate::is_enabled())))
-            }
+            BootLeaf::WorldCollisionFullEnabled => Ok(Some(i32::from(world_collision_gate::is_enabled()))),
             BootLeaf::WorldCollisionTouchEnabled => {
                 Ok(Some(i32::from(world_collision_gate::is_touch_enabled())))
             }
             BootLeaf::WorldCollisionBumpEnabled => {
                 Ok(Some(i32::from(world_collision_gate::is_bump_enabled())))
             }
-            BootLeaf::ErrorWorldCollisionConflict => Err(RuntimeError::new(
-                "only one world collision gate protocol may be enabled",
-            )),
+            BootLeaf::ErrorWorldCollisionConflict => {
+                Err(RuntimeError::new("only one world collision gate protocol may be enabled"))
+            }
             BootLeaf::CreateWorldCollision => {
                 let protocol = match argument {
                     0 => Protocol::Full,
@@ -137,9 +121,7 @@ impl GateReporters {
                     let owner_ptr = self.owner;
                     // SAFETY: the host keeps this EngineOwner alive until after reporter detach.
                     let owner = unsafe { &*owner_ptr };
-                    if let Err(error) =
-                        owner.publish_actor_movement_observer(actor_movement_observer)
-                    {
+                    if let Err(error) = owner.publish_actor_movement_observer(actor_movement_observer) {
                         *self.context.movement.borrow_mut() = None;
                         self.world_collision = None;
                         return Err(error);
@@ -193,9 +175,7 @@ impl GateReporters {
         engine: *mut UEngine,
     ) -> RuntimeResult<Option<i32>> {
         match (kind, operation) {
-            (Reporter::Lifecycle, Operation::Present) => {
-                Ok(Some(i32::from(self.lifecycle.is_some())))
-            }
+            (Reporter::Lifecycle, Operation::Present) => Ok(Some(i32::from(self.lifecycle.is_some()))),
             (Reporter::Lifecycle, Operation::BeginTick) => {
                 let Some(state) = self.lifecycle.as_mut() else {
                     return Ok(None);
@@ -230,9 +210,7 @@ impl GateReporters {
                 state.flush();
                 Ok(Some(0))
             }
-            (Reporter::StaticBsp, Operation::Present) => {
-                Ok(Some(i32::from(self.static_bsp.is_some())))
-            }
+            (Reporter::StaticBsp, Operation::Present) => Ok(Some(i32::from(self.static_bsp.is_some()))),
             (Reporter::StaticBsp, Operation::Run) => {
                 let Some(state) = self.static_bsp.as_mut() else {
                     return Ok(None);
@@ -309,9 +287,7 @@ impl GateReporters {
 fn observer_context() -> RuntimeResult<&'static ObserverContext> {
     let context = OBSERVER_CONTEXT.with(Cell::get);
     if context.is_null() {
-        return Err(RuntimeError::new(
-            "Gate reporter observer context is not active",
-        ));
+        return Err(RuntimeError::new("Gate reporter observer context is not active"));
     }
     // SAFETY: GateReporters owns this Box and clears the TLS slot during detach.
     Ok(unsafe { &*context })
@@ -361,9 +337,7 @@ fn actor_lifecycle_observer(
             ActorLifecycleEvent::SetInitialState => {
                 state.on_actor_lifecycle_event(actor.as_ptr().cast(), Some(b"SetInitialState"))
             }
-            ActorLifecycleEvent::ProcessState => {
-                state.on_actor_process_state(actor.as_ptr().cast())
-            }
+            ActorLifecycleEvent::ProcessState => state.on_actor_process_state(actor.as_ptr().cast()),
             ActorLifecycleEvent::Destroying => state.on_actor_destroying(actor.as_ptr().cast()),
         }
         Ok(())
@@ -371,10 +345,7 @@ fn actor_lifecycle_observer(
     crate::reporters::check_callback_error()
 }
 
-fn actor_spawned_observer(
-    _access: CoreAccess<'_>,
-    actor: std::ptr::NonNull<AActor>,
-) -> RuntimeResult<()> {
+fn actor_spawned_observer(_access: CoreAccess<'_>, actor: std::ptr::NonNull<AActor>) -> RuntimeResult<()> {
     with_lifecycle_state(|state| {
         state.on_actor_spawned(actor.as_ptr().cast());
         Ok(())
@@ -382,12 +353,8 @@ fn actor_spawned_observer(
     crate::reporters::check_callback_error()
 }
 
-fn actor_all_actors_observer(
-    access: CoreAccess<'_>,
-    event: ActorAllActorsEvent,
-) -> RuntimeResult<()> {
-    let class_index =
-        unsafe { i32::from_ne_bytes((*event.requested_class.as_ptr().cast::<UObject>()).name) };
+fn actor_all_actors_observer(access: CoreAccess<'_>, event: ActorAllActorsEvent) -> RuntimeResult<()> {
+    let class_index = unsafe { i32::from_ne_bytes((*event.requested_class.as_ptr().cast::<UObject>()).name) };
     let class_name = ansi_name(access, class_index)?;
     let tag = ansi_name(access, event.tag)?;
     with_lifecycle_state(|state| {
@@ -395,9 +362,7 @@ fn actor_all_actors_observer(
             event.requestor.as_ptr().cast(),
             Some(&class_name),
             &tag,
-            event
-                .yielded
-                .map_or(ptr::null_mut(), |actor| actor.as_ptr().cast()),
+            event.yielded.map_or(ptr::null_mut(), |actor| actor.as_ptr().cast()),
             event.exhausted,
         );
         Ok(())
@@ -459,11 +424,7 @@ unsafe fn output_text(
     Ok(name.len())
 }
 
-unsafe extern "C" fn lifecycle_stable_actor_key(
-    actor: *mut c_void,
-    output: *mut u8,
-    capacity: usize,
-) -> i32 {
+unsafe extern "C" fn lifecycle_stable_actor_key(actor: *mut c_void, output: *mut u8, capacity: usize) -> i32 {
     crate::reporters::with_owner(0, |owner| unsafe {
         if actor.is_null() {
             return Ok(0);
@@ -472,35 +433,24 @@ unsafe extern "C" fn lifecycle_stable_actor_key(
             return Err(RuntimeError::new("Null lifecycle stable-key output"));
         }
         let object = actor.cast::<UObject>();
-        let class = ptr::addr_of!((*object).class)
-            .read_unaligned()
-            .cast::<UClass>();
+        let class = ptr::addr_of!((*object).class).read_unaligned().cast::<UClass>();
         if class.is_null() {
             return Ok(0);
         }
         let access = owner.access();
         let property_class = access.native_class("NameProperty")?;
         let property_name = access.intern_str("StableKey", FindName::Find)?;
-        let property = {
-            access.find_field(
-                class.cast::<UStruct>(),
-                property_name,
-                property_class.cast(),
-            )
-        };
+        let property = { access.find_field(class.cast::<UStruct>(), property_name, property_class.cast()) };
         if property.is_null() {
             return Ok(0);
         }
         let offset = ptr::addr_of!((*property.cast::<UProperty>()).offset).read_unaligned();
         if offset < 0 {
-            return Err(RuntimeError::new(
-                "Lifecycle StableKey property has a negative offset",
-            ));
+            return Err(RuntimeError::new("Lifecycle StableKey property has a negative offset"));
         }
-        let key = ptr::addr_of!((*actor.cast::<u8>().add(offset as usize).cast::<FName>()).index)
-            .read_unaligned();
-        let class_name =
-            i32::from_ne_bytes(ptr::addr_of!((*class.cast::<UObject>()).name).read_unaligned());
+        let key =
+            ptr::addr_of!((*actor.cast::<u8>().add(offset as usize).cast::<FName>()).index).read_unaligned();
+        let class_name = i32::from_ne_bytes(ptr::addr_of!((*class.cast::<UObject>()).name).read_unaligned());
         let mut length = { output_text(access, class_name, output, capacity)? };
         if length < capacity {
             output.add(length).write(b':');
@@ -514,16 +464,11 @@ unsafe extern "C" fn lifecycle_stable_actor_key(
                 capacity.saturating_sub(length),
             )?
         };
-        i32::try_from(length)
-            .map_err(|_| RuntimeError::new("Lifecycle stable key exceeds signed length"))
+        i32::try_from(length).map_err(|_| RuntimeError::new("Lifecycle stable key exceeds signed length"))
     })
 }
 
-unsafe extern "C" fn lifecycle_state_name(
-    actor: *mut c_void,
-    output: *mut u8,
-    capacity: usize,
-) -> i32 {
+unsafe extern "C" fn lifecycle_state_name(actor: *mut c_void, output: *mut u8, capacity: usize) -> i32 {
     crate::reporters::with_owner(0, |owner| unsafe {
         if actor.is_null() {
             return Ok(0);
@@ -532,24 +477,18 @@ unsafe extern "C" fn lifecycle_state_name(
             return Err(RuntimeError::new("Null lifecycle state-name output"));
         }
         let object = actor.cast::<UObject>();
-        let frame = ptr::addr_of!((*object).state_frame)
-            .read_unaligned()
-            .cast::<FStateFrame>();
+        let frame = ptr::addr_of!((*object).state_frame).read_unaligned().cast::<FStateFrame>();
         if frame.is_null() {
             return Ok(0);
         }
-        let node = ptr::addr_of!((*frame).state_node)
-            .read_unaligned()
-            .cast::<UState>();
+        let node = ptr::addr_of!((*frame).state_node).read_unaligned().cast::<UState>();
         let class = ptr::addr_of!((*object).class).read_unaligned();
         if node.is_null() || node.cast::<c_void>() == class {
             return Ok(0);
         }
-        let name_index =
-            i32::from_ne_bytes(ptr::addr_of!((*node.cast::<UObject>()).name).read_unaligned());
+        let name_index = i32::from_ne_bytes(ptr::addr_of!((*node.cast::<UObject>()).name).read_unaligned());
         let length = { output_text(owner.access(), name_index, output, capacity)? };
-        i32::try_from(length)
-            .map_err(|_| RuntimeError::new("Lifecycle state name exceeds signed length"))
+        i32::try_from(length).map_err(|_| RuntimeError::new("Lifecycle state name exceeds signed length"))
     })
 }
 
@@ -562,15 +501,11 @@ unsafe extern "C" fn lifecycle_state_pc_diagnostic(actor: *mut c_void, output: *
             return Err(RuntimeError::new("Null lifecycle PC-diagnostic output"));
         }
         let object = actor.cast::<UObject>();
-        let frame = ptr::addr_of!((*object).state_frame)
-            .read_unaligned()
-            .cast::<FStateFrame>();
+        let frame = ptr::addr_of!((*object).state_frame).read_unaligned().cast::<FStateFrame>();
         if frame.is_null() {
             return Ok(0);
         }
-        let node = ptr::addr_of!((*frame).node)
-            .read_unaligned()
-            .cast::<UStruct>();
+        let node = ptr::addr_of!((*frame).node).read_unaligned().cast::<UStruct>();
         let code = ptr::addr_of!((*frame).code).read_unaligned();
         if node.is_null() || code.is_null() {
             return Ok(0);
@@ -600,12 +535,9 @@ unsafe extern "C" fn lifecycle_actor_state_latent_is_sleep(actor: *mut c_void) -
         if actor.is_null() {
             return Ok(0);
         }
-        let frame = ptr::addr_of!((*actor.cast::<UObject>()).state_frame)
-            .read_unaligned()
-            .cast::<FStateFrame>();
-        Ok(i32::from(
-            !frame.is_null() && (*frame).latent_action == hp2_abi::engine::generated::EPOLL_Sleep,
-        ))
+        let frame =
+            ptr::addr_of!((*actor.cast::<UObject>()).state_frame).read_unaligned().cast::<FStateFrame>();
+        Ok(i32::from(!frame.is_null() && (*frame).latent_action == hp2_abi::engine::generated::EPOLL_Sleep))
     })
 }
 
@@ -657,21 +589,13 @@ unsafe extern "C" fn world_static_load_actor_class(
         if name.is_null() && name_len != 0 {
             return Err(RuntimeError::new("Null static actor-class name"));
         }
-        let bytes = if name_len == 0 {
-            &[]
-        } else {
-            unsafe { std::slice::from_raw_parts(name, name_len) }
-        };
-        let name = std::str::from_utf8(bytes)
-            .map_err(|_| RuntimeError::new("Invalid UTF-8 actor-class name"))?;
+        let bytes = if name_len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(name, name_len) } };
+        let name =
+            std::str::from_utf8(bytes).map_err(|_| RuntimeError::new("Invalid UTF-8 actor-class name"))?;
         let units = name.chars().map(u32::from).chain([0]).collect::<Vec<_>>();
         let access = owner.access();
         let base = access.native_class("Engine.Actor")?;
-        unsafe {
-            access
-                .static_load_class(base, ptr::null_mut(), &units, flags)
-                .map(|class| class.cast())
-        }
+        unsafe { access.static_load_class(base, ptr::null_mut(), &units, flags).map(|class| class.cast()) }
     })
 }
 
@@ -680,8 +604,7 @@ unsafe extern "C" fn world_actor_tag(actor: *mut c_void, output: *mut u8, capaci
         if actor.is_null() {
             return Ok(0);
         }
-        let index =
-            i32::from_ne_bytes(ptr::addr_of!((*actor.cast::<AActor>()).tag).read_unaligned());
+        let index = i32::from_ne_bytes(ptr::addr_of!((*actor.cast::<AActor>()).tag).read_unaligned());
         let length = output_text(owner.access(), index, output, capacity)?;
         i32::try_from(length).map_err(|_| RuntimeError::new("Actor tag exceeds signed length"))
     })
@@ -745,11 +668,7 @@ unsafe extern "C" fn world_actor_set_base(actor: *mut c_void, base: *mut c_void)
     });
 }
 
-unsafe extern "C" fn world_actor_end_touch(
-    actor: *mut c_void,
-    other: *mut c_void,
-    no_notify_self: i32,
-) {
+unsafe extern "C" fn world_actor_end_touch(actor: *mut c_void, other: *mut c_void, no_notify_self: i32) {
     crate::reporters::with_owner((), |owner| {
         if actor.is_null() || other.is_null() {
             return Err(RuntimeError::new("Null Actor in EndTouch"));
@@ -772,11 +691,7 @@ unsafe extern "C" fn world_actor_collision_bounding_box(actor: *mut c_void, worl
         }
         unsafe {
             if world != 0 {
-                hp2_engine::collision_owner::actor_collision_box_visual(
-                    owner.access(),
-                    actor.cast(),
-                    false,
-                )
+                hp2_engine::collision_owner::actor_collision_box_visual(owner.access(), actor.cast(), false)
             } else {
                 hp2_engine::collision_owner::actor_collision_box_local(owner.access(), actor.cast())
             }
@@ -902,11 +817,7 @@ unsafe extern "C" fn static_level_model(level: *mut c_void) -> *mut c_void {
         if level.is_null() {
             return Err(RuntimeError::new("Null Level in Static BSP model lookup"));
         }
-        Ok(unsafe {
-            ptr::addr_of!((*level.cast::<ULevel>()).model)
-                .read_unaligned()
-                .cast()
-        })
+        Ok(unsafe { ptr::addr_of!((*level.cast::<ULevel>()).model).read_unaligned().cast() })
     })
 }
 
@@ -933,9 +844,7 @@ unsafe extern "C" fn static_actor_is_level_info(actor: *mut c_void) -> i32 {
             return Ok(0);
         }
         let class = owner.access().native_class("Engine.LevelInfo")?;
-        Ok(i32::from(unsafe {
-            hp2_core::object_model::is_a(actor, class.cast())
-        }))
+        Ok(i32::from(unsafe { hp2_core::object_model::is_a(actor, class.cast()) }))
     })
 }
 
@@ -949,9 +858,7 @@ unsafe extern "C" fn static_model_point_check(
 ) -> i32 {
     crate::reporters::with_owner(0, |owner| {
         if model.is_null() || hit.is_null() {
-            return Err(RuntimeError::new(
-                "Invalid Model or Hit in static BSP point check",
-            ));
+            return Err(RuntimeError::new("Invalid Model or Hit in static BSP point check"));
         }
         unsafe {
             hp2_engine::collision_owner::world_point_check(
