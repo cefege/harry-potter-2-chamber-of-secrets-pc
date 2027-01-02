@@ -17,7 +17,8 @@ window (`hp2-platform`). Comments that mention `hp2-ffi` or C++ describe removed
 - `surface.rs`: surface configuration and present mode. `scene_frame.rs`: frame uniforms.
 - `frame.rs`: `lock_frame*`, batch dispatch and `unlock_frame`. Unit tests: `tests.rs`.
 - `driver_policy.rs`: render-device action ordering, texture selection, lifecycle.
-- `draw.rs`: tile, gouraud, complex-surface and post-process pipelines.
+- `draw.rs`: render state, shader sources and pipeline types; `draw/`: simple, tile,
+  gouraud, complex-surface and post-process pipelines, quad math and `DrawArena`.
 - `texture.rs`, `texture/conversion.rs`: `ETextureFormat` conversion, cache, upload.
 - `world_scale.rs`, `msaa.rs`, `mipmaps.rs`: render scale, MSAA, mip generation.
 - `capture.rs`: `HP2_CAPTURE_FRAMES` readback. `gpu_timing.rs`: GPU timing.
