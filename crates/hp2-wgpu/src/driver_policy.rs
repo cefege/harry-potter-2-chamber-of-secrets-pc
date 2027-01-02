@@ -2,7 +2,6 @@
 //! typed-storage, logging and provider leaves. All branches, live traversal,
 //! triangle assembly, texture selection and lifecycle ordering execute here.
 //! No callback table or native field is borrowed exclusively across reentry.
-use core::ffi::c_void;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -205,14 +204,6 @@ pub enum Hp2WgpuDriverLeaf {
     ConfigureSurface,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct Hp2WgpuDriverServices {
-    pub context: *mut c_void,
-    pub invoke:
-        unsafe extern "C" fn(*mut c_void, Hp2WgpuDriverLeaf, i64, i64, f64, *mut Hp2WgpuDriverValue) -> i32,
-}
-
 /// Supplies the checked leaves used by the shared renderer policy.
 ///
 /// Implementations are invocation-local. `invoke` performs one actual storage,
@@ -229,26 +220,6 @@ pub trait DriverPolicyAdapter {
         b: i64,
         x: f64,
     ) -> Result<Hp2WgpuDriverValue, Self::Error>;
-}
-
-struct NativeHost(Hp2WgpuDriverServices);
-
-impl DriverPolicyAdapter for NativeHost {
-    type Error = i32;
-
-    fn invoke(
-        &self,
-        leaf: Hp2WgpuDriverLeaf,
-        a: i64,
-        b: i64,
-        x: f64,
-    ) -> Result<Hp2WgpuDriverValue, Self::Error> {
-        let mut value = Hp2WgpuDriverValue { integer: 0, real: 0.0 };
-        // SAFETY: `run`'s contract guarantees an invocation-local checked frame;
-        // the C++ callback contains exceptions and preserves the first error.
-        let status = unsafe { (self.0.invoke)(self.0.context, leaf, a, b, x, &mut value) };
-        if status == 0 { Ok(value) } else { Err(status) }
-    }
 }
 
 struct Host<A>(A);
@@ -713,15 +684,4 @@ pub fn run_with<A: DriverPolicyAdapter>(adapter: A, action: Hp2WgpuDriverAction)
             Ok(0)
         }
     }
-}
-
-/// Execute one complete native method (or its native typed-scope continuation).
-///
-/// # Safety
-/// Services must refer to an invocation-local native frame for `action`. The
-/// callback must contain exceptions/signals, preserve first-error status, and
-/// keep all native objects and array spans valid through their original scopes.
-/// Reentry must create a separate frame. No native exception may unwind here.
-pub unsafe fn run(services: Hp2WgpuDriverServices, action: Hp2WgpuDriverAction) -> Result<i64, i32> {
-    run_with(NativeHost(services), action)
 }
