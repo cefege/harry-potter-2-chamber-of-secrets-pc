@@ -11,7 +11,8 @@ bitmap fonts live in `hp2-engine`.
 
 ## Where things are
 
-- `scene_pipeline.rs`: scene traversal and frame orchestration over pinned native layouts.
+- `scene_pipeline.rs`: BSP occlusion over pinned native layouts; `scene_pipeline/`: helper
+  core, geometry and frames, and the draw walk (`draw.rs`).
 - `lifecycle.rs`, `pre_render.rs`, `post_render.rs`, `precache.rs`: render phase policies.
 - `light*.rs`, `light_manager.rs`: light tables, surface/actor lighting, light manager.
 - `mesh*.rs`, `sprite*.rs`, `actor_sprite.rs`, `dynamic_items.rs`: mesh, LOD and sprite setup.
